@@ -13,7 +13,8 @@ use commit_untangle_llm::{
 };
 
 use crate::config::{resolve_chat_defaults, MAX_CHAT_MAX_BYTES, MIN_CHAT_MAX_BYTES};
-use crate::mcp_log::McpLogClient;
+use crate::mcp_log::{McpLogClient, McpToolset};
+use crate::mcp_mergetool::{build_conflict_summary, list_unmerged_files};
 use crate::{write_stdout, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 const MAX_MCP_TOOL_ROUNDS: usize = 12;
@@ -331,11 +332,6 @@ fn run_git_passthrough(git_args: &[OsString]) -> i32 {
 }
 
 pub fn run_chat_command(inv: ChatInvocation) -> i32 {
-    if inv.git_args.is_empty() {
-        eprintln!("error: missing git command (e.g. `git chat status`, `git chat log`, `git chat commit`, or `git chat untangle HEAD`)");
-        return EXIT_USAGE_OR_CONFIG;
-    }
-
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let defaults = match resolve_chat_defaults(&cwd) {
         Ok(d) => d,
@@ -346,6 +342,12 @@ pub fn run_chat_command(inv: ChatInvocation) -> i32 {
     };
 
     let max_bytes = inv.max_bytes.unwrap_or(defaults.max_bytes);
+
+    // Bare `git chat [CHAT_OPTIONS]` with no subcommand: open general MCP Git-dispatch chat.
+    if inv.git_args.is_empty() {
+        return run_chat_general(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+    }
+
     let subcmd = inv.git_args.first().and_then(|s| s.to_str()).unwrap_or("");
 
     if subcmd == "commit" {
@@ -354,6 +356,10 @@ pub fn run_chat_command(inv: ChatInvocation) -> i32 {
 
     if subcmd == "log" {
         return run_chat_log(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+    }
+
+    if subcmd == "mergetool" {
+        return run_chat_mergetool(&inv, &cwd, defaults.model.as_deref(), max_bytes);
     }
 
     let model_opt = match build_chat_model(&inv, defaults.model.as_deref()) {
@@ -864,6 +870,163 @@ async fn run_tool_agent_turn(
     ))
 }
 
+fn run_chat_general(
+    inv: &ChatInvocation,
+    cwd: &Path,
+    default_model: Option<&str>,
+    max_bytes: usize,
+) -> i32 {
+    if inv.no_chat {
+        eprintln!(
+            "error: `--no-chat` cannot be used with bare `git chat` without a git subcommand"
+        );
+        return EXIT_USAGE_OR_CONFIG;
+    }
+
+    let model_opt = match build_chat_model(inv, default_model) {
+        Ok(m) => m,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_USAGE_OR_CONFIG;
+        }
+    };
+    let Some(model) = model_opt else {
+        eprintln!(
+            "error: `git chat` requires an LLM model (set --model <provider::id> or `git config untangle.model ...`; pass `--help` for usage)"
+        );
+        return EXIT_USAGE_OR_CONFIG;
+    };
+
+    let status_snapshot = run_git_capture_text(cwd, &["status", "--short", "--branch"])
+        .unwrap_or_else(|| format!("(working directory: {})", cwd.display()));
+    let (prefix, truncated) = truncate_utf8_bytes(&status_snapshot, max_bytes);
+    let initial_context = format!(
+        "Repository working directory: {}\nInitial `git status --short --branch` ({} bytes{}):\n```\n{}\n```",
+        cwd.display(),
+        status_snapshot.len(),
+        if truncated {
+            format!(", truncated to {max_bytes} bytes")
+        } else {
+            String::new()
+        },
+        prefix
+    );
+
+    let system_prompt = "\
+You are git-chat, a concise interactive Git assistant connected to an MCP Git-command dispatch server. \
+Use the `git_run` MCP tool to execute Git commands directly (e.g. `[\"status\", \"-s\"]`, `[\"branch\", \"-a\"]`, \
+`[\"diff\", \"--stat\"]`, `[\"switch\", \"-c\", \"...\"]`, `[\"stash\", \"list\"]`, `[\"add\", \"...\"]`, etc.) \
+whenever the user asks to inspect, navigate, or operate on the repository. \
+Always report exact command outcomes clearly and confirm before destructive operations like `reset --hard` or `push --force`."
+        .to_owned();
+
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: failed to initialize runtime: {e}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    rt.block_on(run_mcp_chat_loop(
+        model.as_ref(),
+        cwd.to_path_buf(),
+        McpToolset::GitDispatch,
+        "git-chat",
+        system_prompt,
+        initial_context,
+        format!("working directory `{}`", cwd.display()),
+        max_bytes,
+        inv,
+    ))
+}
+
+fn run_chat_mergetool(
+    inv: &ChatInvocation,
+    cwd: &Path,
+    default_model: Option<&str>,
+    max_bytes: usize,
+) -> i32 {
+    let model_opt = match build_chat_model(inv, default_model) {
+        Ok(m) => m,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_USAGE_OR_CONFIG;
+        }
+    };
+
+    let Some(model) = model_opt else {
+        if inv.prompt.is_some() {
+            eprintln!(
+                "error: --prompt requires an LLM model (set --model <provider::id> or `git config untangle.model ...`)"
+            );
+            return EXIT_USAGE_OR_CONFIG;
+        }
+        return run_git_passthrough(&inv.git_args);
+    };
+
+    let pathspecs: Vec<String> = inv.git_args[1..]
+        .iter()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| s != "--" && !s.starts_with('-'))
+        .collect();
+
+    let conflicts = match list_unmerged_files(cwd, &pathspecs) {
+        Ok(c) => c,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    if conflicts.is_empty() {
+        let _ = write_stdout("No unmerged files to resolve.\n");
+        return EXIT_OK;
+    }
+
+    let summary = build_conflict_summary(cwd, &pathspecs).unwrap_or_default();
+    let _ = write_stdout(&summary);
+
+    let system_prompt = "\
+You are git-chat mergetool, an interactive Git merge-conflict resolution assistant connected to an MCP tool server. \
+Use the MCP tools (`git_list_conflicts`, `git_inspect_conflict`, `git_show_conflict_stage`, `git_conflict_diff`, \
+`git_resolve_file`, `git_choose_side`, `git_mark_resolved`, `git_merge_status`) to inspect both sides and the common ancestor (base), \
+explain the conflicting intent clearly, and resolve and stage conflicted files cleanly without leaving conflict markers. \
+After resolving conflicts, check `git_merge_status` and tell the user how to finalize (e.g. `git commit` or `git rebase --continue`)."
+        .to_owned();
+
+    let initial_context = format!(
+        "Current merge conflict summary:\n```\n{}\n```",
+        summary.trim()
+    );
+
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: failed to initialize runtime: {e}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    rt.block_on(run_mcp_chat_loop(
+        model.as_ref(),
+        cwd.to_path_buf(),
+        McpToolset::Mergetool,
+        "git-chat mergetool",
+        system_prompt,
+        initial_context,
+        format!("{} unmerged file(s)", conflicts.len()),
+        max_bytes,
+        inv,
+    ))
+}
+
 async fn run_mcp_log_chat_loop(
     model: &dyn ChatModel,
     repo_dir: PathBuf,
@@ -871,10 +1034,69 @@ async fn run_mcp_log_chat_loop(
     max_bytes: usize,
     inv: &ChatInvocation,
 ) -> i32 {
-    let mut mcp = match McpLogClient::connect_in_process(repo_dir).await {
+    let tools_preview = crate::mcp_log::mcp_tool_schemas();
+    let tool_names: Vec<&str> = tools_preview
+        .iter()
+        .filter_map(|t| t.get("name").and_then(serde_json::Value::as_str))
+        .collect();
+    let system_prompt = format!(
+        "You are git-chat, an interactive Git revision-history assistant connected to an MCP tool server. \
+         You have access to these read-only Git history MCP tools: {}. \
+         Use these tools actively to navigate commit history, paginate logs, search messages or code changes (pickaxe -S/-G), \
+         inspect commits and diffs, follow file histories across renames, view blame or files at past revisions, and check branch/tag ancestry. \
+         Ground your answers in actual tool results and cite commit hashes and file paths accurately.",
+        tool_names.join(", ")
+    );
+    let initial_context = format!(
+        "Initial command executed: `{}` (exit {})\nCaptured output ({} bytes{}):\n```\n{}\n```",
+        captured.command_display,
+        captured.exit_code,
+        captured.total_bytes,
+        if captured.truncated {
+            format!(", truncated to {max_bytes} bytes")
+        } else {
+            String::new()
+        },
+        captured.context_text
+    );
+    let summary = format!(
+        "`{}` — {} bytes captured (limit: {} bytes, truncated: {})",
+        captured.command_display, captured.total_bytes, max_bytes, captured.truncated
+    );
+
+    run_mcp_chat_loop(
+        model,
+        repo_dir,
+        McpToolset::Log,
+        "git-chat log",
+        system_prompt,
+        initial_context,
+        summary,
+        max_bytes,
+        inv,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_mcp_chat_loop(
+    model: &dyn ChatModel,
+    repo_dir: PathBuf,
+    toolset: McpToolset,
+    session_label: &str,
+    system_prompt: String,
+    initial_context: String,
+    context_summary: String,
+    max_bytes: usize,
+    inv: &ChatInvocation,
+) -> i32 {
+    let mut mcp = match McpLogClient::connect_toolset(repo_dir, toolset).await {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("error: failed to start MCP git-log server: {e}");
+            eprintln!(
+                "error: failed to start MCP server `{}`: {e}",
+                toolset.server_name()
+            );
             return EXIT_PRECONDITION;
         }
     };
@@ -886,7 +1108,14 @@ async fn run_mcp_log_chat_loop(
         }
     };
 
-    let mut messages = build_initial_log_mcp_messages(&captured, max_bytes, &tools);
+    let mut messages = vec![
+        ToolChatMessage::System {
+            content: system_prompt,
+        },
+        ToolChatMessage::User {
+            content: initial_context,
+        },
+    ];
     let interactive_tty = io::stdin().is_terminal() && io::stderr().is_terminal();
 
     if let Some(ref initial_q) = inv.prompt {
@@ -909,9 +1138,10 @@ async fn run_mcp_log_chat_loop(
 
     let (srv_name, srv_ver) = mcp.server_info();
     eprintln!(
-        "\n[git-chat log] MCP server `{srv_name}` v{srv_ver} connected ({} tools). \
-         Ask about revision history, use /tools or /tool <name> [json], or /quit to exit.",
-        tools.len()
+        "\n[{session_label}] MCP server `{srv_name}` v{srv_ver} connected ({} tool{}). \
+         Type a request, use /tools or /tool <name> [json], or /quit to exit.",
+        tools.len(),
+        if tools.len() == 1 { "" } else { "s" }
     );
 
     let stdin = io::stdin();
@@ -920,7 +1150,7 @@ async fn run_mcp_log_chat_loop(
 
     loop {
         if interactive_tty {
-            let _ = write!(io::stderr(), "git-chat log> ");
+            let _ = write!(io::stderr(), "{session_label}> ");
             let _ = io::stderr().flush();
         }
         line.clear();
@@ -947,11 +1177,7 @@ async fn run_mcp_log_chat_loop(
             "/context" => {
                 let (sn, sv) = mcp.server_info();
                 eprintln!(
-                    "[git-chat log] `{}` — {} bytes captured (limit: {} bytes, truncated: {}); MCP server: {sn} v{sv} ({} tools)",
-                    captured.command_display,
-                    captured.total_bytes,
-                    max_bytes,
-                    captured.truncated,
+                    "[{session_label}] {context_summary}; MCP server: {sn} v{sv} ({} tools)",
                     tools.len()
                 );
                 continue;

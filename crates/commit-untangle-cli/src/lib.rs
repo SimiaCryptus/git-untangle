@@ -1,6 +1,8 @@
 pub mod chat;
 pub mod config;
+pub mod mcp_git;
 pub mod mcp_log;
+pub mod mcp_mergetool;
 pub mod packaging;
 pub mod report;
 pub mod viewer;
@@ -136,13 +138,19 @@ where
     let sub = collected.get(1).and_then(|s| s.to_str()).unwrap_or("");
 
     match sub {
-        "" | "-h" | "--help" | "help-chat" => {
+        "-h" | "--help" | "help-chat" => {
             let _ = write_stdout(
-                "git-chat — Interactive Git wrapper with semantic subcommands\n\n\
+                "git-chat — Interactive Git wrapper with semantic & MCP-powered subcommands\n\n\
                  Usage:\n  \
+                 git chat [CHAT_OPTIONS]\n      \
+                 Opens a general interactive Git chat session backed by an MCP server (`git_run`)\n      \
+                 for dispatching Git commands directly.\n\n  \
                  git chat [CHAT_OPTIONS] log [GIT_LOG_ARGS...]\n      \
                  Opens an interactive chat session connected to an MCP revision-history tool server\n      \
                  (navigate logs, search commits/pickaxe, inspect diffs, follow file history, blame, refs, ancestry).\n\n  \
+                 git chat [CHAT_OPTIONS] mergetool [PATHS...]\n      \
+                 Opens an interactive chat session connected to an MCP merge-conflict tool server\n      \
+                 (inspect 3-way stages, compare diffs, resolve files, choose ours/theirs, stage resolutions).\n\n  \
                  git chat [CHAT_OPTIONS] commit [GIT_COMMIT_ARGS...]\n      \
                  Autogenerates a commit message from staged changes (or -a / --amend) and commits.\n      \
                  Pass --dry-run to print the generated message without committing, or -e to edit it.\n\n  \
@@ -152,8 +160,8 @@ where
                  or `git config untangle.chatMaxBytes`).\n\n  \
                  git chat untangle [OPTIONS] [REV_OR_RANGE] [-- <PATHS>...]\n      \
                  Decompose a commit or range into an ordered DAG of atomic operations\n\n  \
-                 git chat --mcp-log-server [--repo <DIR>]\n      \
-                 Run the Git revision-history MCP JSON-RPC 2.0 server over stdio\n\n\
+                 git chat --mcp-git-server | --mcp-log-server | --mcp-mergetool-server [--repo <DIR>]\n      \
+                 Run the corresponding MCP JSON-RPC 2.0 server over stdio\n\n\
                  Chat Options (place before <git-command>):\n  \
                  -m, --model <PROVIDER::ID>   LLM provider and model\n      \
                  --max-bytes <N>          Max bytes of Git output captured into chat context [default: 20480]\n  \
@@ -173,7 +181,12 @@ where
             let _ = write_stdout(&render_manpage_chat());
             EXIT_OK
         }
-        "--mcp-log-server" => {
+        "--mcp-log-server" | "--mcp-git-server" | "--mcp-mergetool-server" => {
+            let toolset = match sub {
+                "--mcp-git-server" => mcp_log::McpToolset::GitDispatch,
+                "--mcp-mergetool-server" => mcp_log::McpToolset::Mergetool,
+                _ => mcp_log::McpToolset::Log,
+            };
             let mut repo_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
             let mut i = 2usize;
             while i < collected.len() {
@@ -201,7 +214,7 @@ where
                     return EXIT_PRECONDITION;
                 }
             };
-            match rt.block_on(mcp_log::run_mcp_stdio_server(repo_dir)) {
+            match rt.block_on(mcp_log::run_mcp_stdio_server_for(repo_dir, toolset)) {
                 Ok(()) => EXIT_OK,
                 Err(e) => {
                     eprintln!("error: {e}");

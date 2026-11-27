@@ -53,9 +53,15 @@ git untangle HEAD --no-llm --verify "cargo check --quiet"
 export ANTHROPIC_API_KEY="sk-ant-..."
 git untangle HEAD --model anthropic::claude-sonnet-4-5 --verify "cargo check --quiet"
 
+# General interactive Git chat backed by an MCP Git-command dispatch server (`git_run`)
+git chat --model anthropic::claude-sonnet-4-5
+
 # Interactive chat about revision history backed by an MCP tool server
 git chat --model anthropic::claude-sonnet-4-5 log
 git chat --model anthropic::claude-sonnet-4-5 --prompt "When was auth added?" log
+
+# Interactive MCP-driven merge conflict resolution
+git chat --model anthropic::claude-sonnet-4-5 mergetool
 
 # Autogenerate a commit message from staged changes and commit
 git chat --model anthropic::claude-sonnet-4-5 commit

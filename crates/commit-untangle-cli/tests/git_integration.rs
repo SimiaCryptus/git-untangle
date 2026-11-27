@@ -1540,3 +1540,327 @@ fn test_git_chat_commit_autogenerates_message_and_handles_flags() {
         "docs: manual commit message"
     );
 }
+
+#[test]
+fn test_general_git_chat_mcp_command_dispatch_and_stdio_server() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::process::Stdio;
+    use std::thread;
+
+    let repo = init_repo();
+    let r = repo.path();
+
+    fs::write(r.join("hello.txt"), "hello\n").unwrap();
+    git(r, &["add", "hello.txt"]);
+    git(r, &["commit", "-m", "chore: initial commit"]);
+
+    // 1. Standalone `--mcp-git-server` exposes ONLY `git_run` (not git-log toolset) and guards against recursive `git chat`
+    let mut srv = Command::new(bin_git_chat())
+        .args(["--mcp-git-server", "--repo", r.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut srv_in = srv.stdin.take().unwrap();
+    let mut srv_out = BufReader::new(srv.stdout.take().unwrap());
+    let mut rpc = |req: serde_json::Value| -> serde_json::Value {
+        writeln!(srv_in, "{req}").unwrap();
+        srv_in.flush().unwrap();
+        let mut line = String::new();
+        srv_out.read_line(&mut line).unwrap();
+        serde_json::from_str(line.trim()).unwrap()
+    };
+
+    let init = rpc(serde_json::json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}
+    }));
+    assert_eq!(
+        init["result"]["serverInfo"]["name"],
+        "git-chat-dispatch-mcp"
+    );
+
+    let tools = rpc(serde_json::json!({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}
+    }));
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert_eq!(names, vec!["git_run"]);
+
+    let recursive = rpc(serde_json::json!({
+        "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+        "params": { "name": "git_run", "arguments": { "args": ["chat", "status"] } }
+    }));
+    assert_eq!(recursive["result"]["isError"], true);
+
+    drop(srv_in);
+    assert!(srv.wait().unwrap().success());
+
+    // 2. General `git chat` (no subcommand) dispatches git commands via MCP `git_run`
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mock = thread::spawn(move || {
+        for round in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+                .ok();
+            let mut req_bytes = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        req_bytes.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&req_bytes);
+                        if let Some(hdr_end) = text.find("\r\n\r\n") {
+                            let cl = text[..hdr_end]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if req_bytes.len() >= hdr_end + 4 + cl {
+                                break;
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            let req_str = String::from_utf8_lossy(&req_bytes);
+            assert!(req_str.contains("\"git_run\""));
+            assert!(
+                !req_str.contains("\"git_search_commits\""),
+                "general git chat should not include git-log toolset"
+            );
+            let envelope = if round == 0 {
+                serde_json::json!({
+                    "content": [{
+                        "type": "tool_use",
+                        "id": "tu_branch_1",
+                        "name": "git_run",
+                        "input": { "args": ["checkout", "-b", "feat/mcp-dispatch"] }
+                    }],
+                    "stop_reason": "tool_use"
+                })
+            } else {
+                assert!(req_str.contains("exit_code: 0"));
+                serde_json::json!({
+                    "content": [{
+                        "type": "text",
+                        "text": "Switched to new branch `feat/mcp-dispatch`."
+                    }],
+                    "stop_reason": "end_turn"
+                })
+            }
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                envelope.len(),
+                envelope
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let out = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args([
+            "--model",
+            "anthropic::claude-sonnet-4-5",
+            "--prompt",
+            "Create and switch to branch feat/mcp-dispatch",
+            "--one-shot",
+        ])
+        .output()
+        .unwrap();
+    let _ = mock.join();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("feat/mcp-dispatch"));
+    assert_eq!(
+        git(r, &["rev-parse", "--abbrev-ref", "HEAD"]),
+        "feat/mcp-dispatch"
+    );
+}
+
+#[test]
+fn test_git_chat_mergetool_mcp_resolves_conflicts() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    let repo = init_repo();
+    let r = repo.path();
+
+    // Create a clean 3-way merge conflict in `config.txt`
+    fs::write(r.join("config.txt"), "timeout=10\nretries=3\n").unwrap();
+    git(r, &["add", "config.txt"]);
+    git(r, &["commit", "-m", "base config"]);
+
+    git(r, &["checkout", "-b", "feature-timeout"]);
+    fs::write(r.join("config.txt"), "timeout=30\nretries=3\n").unwrap();
+    git(r, &["add", "config.txt"]);
+    git(r, &["commit", "-m", "increase timeout to 30"]);
+
+    git(r, &["checkout", "main"]);
+    fs::write(r.join("config.txt"), "timeout=15\nretries=5\n").unwrap();
+    git(r, &["add", "config.txt"]);
+    git(r, &["commit", "-m", "bump timeout to 15 and retries to 5"]);
+
+    // Trigger merge conflict (expected non-zero exit code)
+    let merge_status = Command::new("git")
+        .current_dir(r)
+        .args(["merge", "feature-timeout"])
+        .output()
+        .unwrap();
+    assert!(!merge_status.status.success(), "merge should conflict");
+    assert!(fs::read_to_string(r.join("config.txt"))
+        .unwrap()
+        .contains("<<<<<<<"));
+
+    // Mock Anthropic server:
+    // Round 0: inspect conflict via `git_inspect_conflict`
+    // Round 1: resolve conflict via `git_resolve_file` combining timeout=30 and retries=5
+    // Round 2: check `git_merge_status` and return final summary
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mock = thread::spawn(move || {
+        for round in 0..3 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+                .ok();
+            let mut req_bytes = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        req_bytes.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&req_bytes);
+                        if let Some(hdr_end) = text.find("\r\n\r\n") {
+                            let cl = text[..hdr_end]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if req_bytes.len() >= hdr_end + 4 + cl {
+                                break;
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            let req_str = String::from_utf8_lossy(&req_bytes);
+            assert!(req_str.contains("\"git_resolve_file\""));
+            let envelope = match round {
+                0 => serde_json::json!({
+                    "content": [{
+                        "type": "tool_use",
+                        "id": "tu_inspect_1",
+                        "name": "git_inspect_conflict",
+                        "input": { "path": "config.txt" }
+                    }],
+                    "stop_reason": "tool_use"
+                }),
+                1 => {
+                    assert!(req_str.contains("Conflict markers:"));
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_resolve_1",
+                            "name": "git_resolve_file",
+                            "input": {
+                                "path": "config.txt",
+                                "content": "timeout=30\nretries=5\n",
+                                "stage": true
+                            }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                }
+                _ => {
+                    assert!(req_str.contains("Remaining unmerged files: 0"));
+                    serde_json::json!({
+                        "content": [{
+                            "type": "text",
+                            "text": "Resolved config.txt combining timeout=30 and retries=5 and staged it. Run `git commit` to finish the merge."
+                        }],
+                        "stop_reason": "end_turn"
+                    })
+                }
+            }
+            .to_string();
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                envelope.len(),
+                envelope
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let out = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args([
+            "--model",
+            "anthropic::claude-sonnet-4-5",
+            "--prompt",
+            "Resolve config.txt keeping timeout=30 and retries=5",
+            "--one-shot",
+            "mergetool",
+        ])
+        .output()
+        .unwrap();
+    let _ = mock.join();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(r.join("config.txt")).unwrap(),
+        "timeout=30\nretries=5\n"
+    );
+    let remaining = git(r, &["diff", "--name-only", "--diff-filter=U"]);
+    assert!(
+        remaining.is_empty(),
+        "all conflicts should be resolved and staged"
+    );
+
+    // Re-running `git chat mergetool` when no conflicts remain exits cleanly
+    let clean_out = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .args(["--model", "anthropic::claude-sonnet-4-5", "mergetool"])
+        .output()
+        .unwrap();
+    assert_eq!(clean_out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&clean_out.stdout).contains("No unmerged files to resolve."));
+}

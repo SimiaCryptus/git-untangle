@@ -8,12 +8,53 @@ use tokio::io::{
 };
 
 use crate::chat::truncate_utf8_bytes;
+use crate::mcp_git::{execute_git_dispatch_tool, mcp_git_tool_schemas, MCP_GIT_SERVER_NAME};
+use crate::mcp_mergetool::{
+    execute_mergetool_tool, mcp_mergetool_schemas, MCP_MERGETOOL_SERVER_NAME,
+};
 
 pub const MCP_PROTOCOL_VERSION: &str = "2024-11-05";
 pub const MCP_SERVER_NAME: &str = "git-chat-log-mcp";
 const DEFAULT_TOOL_MAX_BYTES: usize = 16_384;
 const MAX_TOOL_MAX_BYTES: usize = 65_536;
 const MIN_TOOL_MAX_BYTES: usize = 512;
+
+/// Selects which focused MCP toolset a server instance exposes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpToolset {
+    /// Revision-history navigation and search (`git chat log`).
+    Log,
+    /// General Git command dispatch (`git chat`).
+    GitDispatch,
+    /// Merge conflict inspection and resolution (`git chat mergetool`).
+    Mergetool,
+}
+
+impl McpToolset {
+    pub fn server_name(self) -> &'static str {
+        match self {
+            Self::Log => MCP_SERVER_NAME,
+            Self::GitDispatch => MCP_GIT_SERVER_NAME,
+            Self::Mergetool => MCP_MERGETOOL_SERVER_NAME,
+        }
+    }
+
+    pub fn tool_schemas(self) -> Vec<Value> {
+        match self {
+            Self::Log => mcp_tool_schemas(),
+            Self::GitDispatch => mcp_git_tool_schemas(),
+            Self::Mergetool => mcp_mergetool_schemas(),
+        }
+    }
+
+    pub fn execute_tool(self, repo_dir: &Path, name: &str, args: &Value) -> McpToolCallResult {
+        match self {
+            Self::Log => execute_git_tool(repo_dir, name, args),
+            Self::GitDispatch => execute_git_dispatch_tool(repo_dir, name, args),
+            Self::Mergetool => execute_mergetool_tool(repo_dir, name, args),
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct McpToolCallResult {
@@ -734,8 +775,12 @@ fn tool_git_commit_ancestry(repo_dir: &Path, args: &Value) -> Result<String, Str
     Ok(cap_output(&out, DEFAULT_TOOL_MAX_BYTES))
 }
 
-/// Handles a single JSON-RPC 2.0 MCP message and returns an optional JSON-RPC response.
-pub async fn handle_mcp_request(repo_dir: &Path, msg: &Value) -> Option<Value> {
+/// Handles a single JSON-RPC 2.0 MCP message for the chosen toolset.
+pub async fn handle_mcp_request_for(
+    repo_dir: &Path,
+    toolset: McpToolset,
+    msg: &Value,
+) -> Option<Value> {
     let id = msg.get("id").cloned();
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -753,7 +798,7 @@ pub async fn handle_mcp_request(repo_dir: &Path, msg: &Value) -> Option<Value> {
                     "tools": {}
                 },
                 "serverInfo": {
-                    "name": MCP_SERVER_NAME,
+                    "name": toolset.server_name(),
                     "version": env!("CARGO_PKG_VERSION")
                 }
             }
@@ -767,7 +812,7 @@ pub async fn handle_mcp_request(repo_dir: &Path, msg: &Value) -> Option<Value> {
             "jsonrpc": "2.0",
             "id": id,
             "result": {
-                "tools": mcp_tool_schemas()
+                "tools": toolset.tool_schemas()
             }
         })),
         "tools/call" => {
@@ -792,7 +837,7 @@ pub async fn handle_mcp_request(repo_dir: &Path, msg: &Value) -> Option<Value> {
             }
             let repo = repo_dir.to_path_buf();
             let call_res = tokio::task::spawn_blocking(move || {
-                execute_git_tool(&repo, &tool_name, &tool_args)
+                toolset.execute_tool(&repo, &tool_name, &tool_args)
             })
             .await
             .unwrap_or_else(|e| McpToolCallResult {
@@ -820,9 +865,15 @@ pub async fn handle_mcp_request(repo_dir: &Path, msg: &Value) -> Option<Value> {
     }
 }
 
-/// Serves MCP JSON-RPC 2.0 newline-delimited messages over any async reader/writer pair.
-pub async fn serve_mcp_stream<R, W>(
+/// Handles a single JSON-RPC 2.0 MCP message for the `git-log` toolset.
+pub async fn handle_mcp_request(repo_dir: &Path, msg: &Value) -> Option<Value> {
+    handle_mcp_request_for(repo_dir, McpToolset::Log, msg).await
+}
+
+/// Serves MCP JSON-RPC 2.0 newline-delimited messages for `toolset` over any async reader/writer pair.
+pub async fn serve_mcp_stream_for<R, W>(
     repo_dir: PathBuf,
+    toolset: McpToolset,
     reader: R,
     mut writer: W,
 ) -> Result<(), String>
@@ -865,7 +916,7 @@ where
             }
         };
 
-        if let Some(resp) = handle_mcp_request(&repo_dir, &msg).await {
+        if let Some(resp) = handle_mcp_request_for(&repo_dir, toolset, &msg).await {
             let mut encoded = serde_json::to_string(&resp)
                 .map_err(|e| format!("MCP response serialization error: {e}"))?;
             encoded.push('\n');
@@ -882,14 +933,31 @@ where
     Ok(())
 }
 
-/// Runs the standalone MCP Git revision-history server on stdin/stdout (`git-chat --mcp-log-server`).
-pub async fn run_mcp_stdio_server(repo_dir: PathBuf) -> Result<(), String> {
-    let stdin = BufReader::new(tokio::io::stdin());
-    let stdout = tokio::io::stdout();
-    serve_mcp_stream(repo_dir, stdin, stdout).await
+/// Serves MCP JSON-RPC 2.0 newline-delimited messages for the `git-log` toolset.
+pub async fn serve_mcp_stream<R, W>(repo_dir: PathBuf, reader: R, writer: W) -> Result<(), String>
+where
+    R: AsyncBufRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    serve_mcp_stream_for(repo_dir, McpToolset::Log, reader, writer).await
 }
 
-/// Async MCP JSON-RPC 2.0 client connected to the Git revision-history MCP server.
+/// Runs a standalone MCP server for `toolset` on stdin/stdout.
+pub async fn run_mcp_stdio_server_for(
+    repo_dir: PathBuf,
+    toolset: McpToolset,
+) -> Result<(), String> {
+    let stdin = BufReader::new(tokio::io::stdin());
+    let stdout = tokio::io::stdout();
+    serve_mcp_stream_for(repo_dir, toolset, stdin, stdout).await
+}
+
+/// Runs the standalone MCP Git revision-history server on stdin/stdout (`git-chat --mcp-log-server`).
+pub async fn run_mcp_stdio_server(repo_dir: PathBuf) -> Result<(), String> {
+    run_mcp_stdio_server_for(repo_dir, McpToolset::Log).await
+}
+
+/// Async MCP JSON-RPC 2.0 client connected to an embedded `git-chat` MCP server.
 pub struct McpLogClient {
     reader: BufReader<DuplexStream>,
     writer: DuplexStream,
@@ -899,20 +967,22 @@ pub struct McpLogClient {
 }
 
 impl McpLogClient {
-    /// Connects to an interactive in-process MCP server speaking full JSON-RPC 2.0 over duplex streams.
-    pub async fn connect_in_process(repo_dir: PathBuf) -> Result<Self, String> {
+    /// Connects to an interactive in-process MCP server for the specified `toolset`.
+    pub async fn connect_toolset(repo_dir: PathBuf, toolset: McpToolset) -> Result<Self, String> {
         let (client_write, server_read) = tokio::io::duplex(256 * 1024);
         let (server_write, client_read) = tokio::io::duplex(256 * 1024);
 
         tokio::spawn(async move {
-            let _ = serve_mcp_stream(repo_dir, BufReader::new(server_read), server_write).await;
+            let _ =
+                serve_mcp_stream_for(repo_dir, toolset, BufReader::new(server_read), server_write)
+                    .await;
         });
 
         let mut client = Self {
             reader: BufReader::new(client_read),
             writer: client_write,
             next_id: 1,
-            server_name: MCP_SERVER_NAME.to_owned(),
+            server_name: toolset.server_name().to_owned(),
             server_version: env!("CARGO_PKG_VERSION").to_owned(),
         };
 
@@ -942,6 +1012,11 @@ impl McpLogClient {
             .await?;
 
         Ok(client)
+    }
+
+    /// Connects to an interactive in-process MCP server for the `git-log` toolset.
+    pub async fn connect_in_process(repo_dir: PathBuf) -> Result<Self, String> {
+        Self::connect_toolset(repo_dir, McpToolset::Log).await
     }
 
     pub fn server_info(&self) -> (&str, &str) {
