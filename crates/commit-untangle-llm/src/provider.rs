@@ -1072,7 +1072,9 @@ impl ProviderModel {
         }
 
         let msg = val.pointer("/choices/0/message").ok_or_else(|| {
-            LlmError::InvalidOutput("OpenAI tool-chat response missing choices[0].message".to_owned())
+            LlmError::InvalidOutput(
+                "OpenAI tool-chat response missing choices[0].message".to_owned(),
+            )
         })?;
         let content = msg
             .get("content")
@@ -1309,9 +1311,7 @@ impl ProviderModel {
                     msg
                 }
                 ToolChatMessage::ToolResult {
-                    tool_name,
-                    content,
-                    ..
+                    tool_name, content, ..
                 } => json!({
                     "role": "tool",
                     "tool_name": tool_name,

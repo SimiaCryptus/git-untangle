@@ -1091,7 +1091,11 @@ fn test_mcp_log_stdio_server_revision_history_tools() {
     git(r, &["add", "-A"]);
     git(
         r,
-        &["commit", "-m", "refactor(auth): rename auth module to security"],
+        &[
+            "commit",
+            "-m",
+            "refactor(auth): rename auth module to security",
+        ],
     );
 
     let mut child = Command::new(bin_git_chat())
@@ -1362,7 +1366,11 @@ fn test_git_chat_commit_autogenerates_message_and_handles_flags() {
     let repo = init_repo();
     let r = repo.path();
 
-    fs::write(r.join("lib.rs"), "pub fn add(a: i32, b: i32) -> i32 { a + b }\n").unwrap();
+    fs::write(
+        r.join("lib.rs"),
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
+    )
+    .unwrap();
     git(r, &["add", "lib.rs"]);
     git(r, &["commit", "-m", "feat: add initial math library"]);
 

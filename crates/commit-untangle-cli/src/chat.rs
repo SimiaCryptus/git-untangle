@@ -346,11 +346,7 @@ pub fn run_chat_command(inv: ChatInvocation) -> i32 {
     };
 
     let max_bytes = inv.max_bytes.unwrap_or(defaults.max_bytes);
-    let subcmd = inv
-        .git_args
-        .first()
-        .and_then(|s| s.to_str())
-        .unwrap_or("");
+    let subcmd = inv.git_args.first().and_then(|s| s.to_str()).unwrap_or("");
 
     if subcmd == "commit" {
         return run_chat_commit(&inv, &cwd, defaults.model.as_deref(), max_bytes);
@@ -542,8 +538,7 @@ fn run_chat_commit(
     };
 
     let has_head = run_git_capture_text(cwd, &["rev-parse", "--verify", "HEAD"]).is_some();
-    let has_head_parent =
-        run_git_capture_text(cwd, &["rev-parse", "--verify", "HEAD~1"]).is_some();
+    let has_head_parent = run_git_capture_text(cwd, &["rev-parse", "--verify", "HEAD~1"]).is_some();
 
     let mut diff_base_args: Vec<String> = vec!["diff".to_owned()];
     if flags.amend {
@@ -596,17 +591,18 @@ fn run_chat_commit(
         return EXIT_PRECONDITION;
     }
 
-    let branch = run_git_capture_text(cwd, &["rev-parse", "--abbrev-ref", "HEAD"])
-        .unwrap_or_default();
-    let recent_subjects: Vec<String> = run_git_capture_text(cwd, &["log", "-n", "8", "--format=%s"])
-        .map(|s| {
-            s.lines()
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default();
+    let branch =
+        run_git_capture_text(cwd, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    let recent_subjects: Vec<String> =
+        run_git_capture_text(cwd, &["log", "-n", "8", "--format=%s"])
+            .map(|s| {
+                s.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
     let amend_previous = if flags.amend {
         run_git_capture_text(cwd, &["log", "-1", "--format=%B", "HEAD"])
     } else {

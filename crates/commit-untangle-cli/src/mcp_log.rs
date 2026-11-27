@@ -3,7 +3,9 @@ use std::process::Command;
 
 use commit_untangle_llm::ToolDefinition;
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::io::{
+    AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader, DuplexStream,
+};
 
 use crate::chat::truncate_utf8_bytes;
 
@@ -326,7 +328,10 @@ fn tool_git_show_commit(repo_dir: &Path, args: &Value) -> Result<String, String>
         .and_then(Value::as_str)
         .ok_or_else(|| "missing required parameter `rev`".to_owned())?;
     let rev = validate_non_flag("rev", rev)?;
-    let stat_only = args.get("stat_only").and_then(Value::as_bool).unwrap_or(false);
+    let stat_only = args
+        .get("stat_only")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let max_bytes = clamp_max_bytes(args);
 
     let mut cmd = vec!["show".to_owned(), "--stat".to_owned()];
@@ -422,12 +427,12 @@ fn tool_git_diff_revisions(repo_dir: &Path, args: &Value) -> Result<String, Stri
         .and_then(Value::as_str)
         .ok_or_else(|| "missing required parameter `from_rev`".to_owned())?;
     let from_rev = validate_non_flag("from_rev", from_rev)?;
-    let to_rev = args
-        .get("to_rev")
-        .and_then(Value::as_str)
-        .unwrap_or("HEAD");
+    let to_rev = args.get("to_rev").and_then(Value::as_str).unwrap_or("HEAD");
     let to_rev = validate_non_flag("to_rev", to_rev)?;
-    let stat_only = args.get("stat_only").and_then(Value::as_bool).unwrap_or(false);
+    let stat_only = args
+        .get("stat_only")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let max_bytes = clamp_max_bytes(args);
 
     let mut cmd = vec!["diff".to_owned()];
@@ -553,7 +558,11 @@ fn tool_git_list_refs(repo_dir: &Path, args: &Value) -> Result<String, String> {
     ) {
         let sha = run_git_readonly(
             repo_dir,
-            &["rev-parse".to_owned(), "--short".to_owned(), "HEAD".to_owned()],
+            &[
+                "rev-parse".to_owned(),
+                "--short".to_owned(),
+                "HEAD".to_owned(),
+            ],
         )
         .unwrap_or_default();
         out.push_str(&format!("HEAD: {} ({})\n", head.trim(), sha.trim()));
@@ -663,7 +672,8 @@ fn tool_git_commit_ancestry(repo_dir: &Path, args: &Value) -> Result<String, Str
         &[
             "show".to_owned(),
             "-s".to_owned(),
-            "--format=commit: %H%nparents: %P%nauthor: %an <%ae>%ndate: %ad%nsubject: %s".to_owned(),
+            "--format=commit: %H%nparents: %P%nauthor: %an <%ae>%ndate: %ad%nsubject: %s"
+                .to_owned(),
             "--date=iso-strict".to_owned(),
             rev.clone(),
         ],
@@ -811,7 +821,11 @@ pub async fn handle_mcp_request(repo_dir: &Path, msg: &Value) -> Option<Value> {
 }
 
 /// Serves MCP JSON-RPC 2.0 newline-delimited messages over any async reader/writer pair.
-pub async fn serve_mcp_stream<R, W>(repo_dir: PathBuf, reader: R, mut writer: W) -> Result<(), String>
+pub async fn serve_mcp_stream<R, W>(
+    repo_dir: PathBuf,
+    reader: R,
+    mut writer: W,
+) -> Result<(), String>
 where
     R: AsyncBufRead + Unpin,
     W: AsyncWrite + Unpin,
