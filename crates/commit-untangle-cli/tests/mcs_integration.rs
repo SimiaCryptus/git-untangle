@@ -453,3 +453,149 @@ fn batch_commit_selection_confirmation_and_verify_mode() {
     assert!(!verify_bad.status.success());
     assert!(String::from_utf8_lossy(&verify_bad.stdout).contains("FAILED"));
 }
+
+#[test]
+fn prune_removes_invalid_and_non_compressing_notes_while_keeping_valid_ones() {
+    let dir = TempDir::new("git-mcs-prune").unwrap();
+    let root = dir.path();
+
+    git(root, &["init", "-q"]);
+    git(root, &["config", "user.name", "Test User"]);
+    git(root, &["config", "user.email", "test@example.com"]);
+
+    // Commit 1: base
+    fs::create_dir_all(root.join("src")).unwrap();
+    for i in 1..=5 {
+        fs::write(
+            root.join(format!("src/f{i}.rs")),
+            format!("pub fn f{i}(x: LegacyA) -> LegacyA {{ x }}\n"),
+        )
+        .unwrap();
+    }
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "base"]);
+    let c1 = git(root, &["rev-parse", "HEAD"]);
+
+    // Commit 2: bulk rename (will have a valid, well-compressing MCS note -> MUST BE KEPT)
+    for i in 1..=5 {
+        fs::write(
+            root.join(format!("src/f{i}.rs")),
+            format!("pub fn f{i}(x: ModernA) -> ModernA {{ x }}\n"),
+        )
+        .unwrap();
+    }
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "good compressible rename"]);
+    let c2 = git(root, &["rev-parse", "HEAD"]);
+
+    // Commit 3: will have a 0-length body / ratio 1.0000 MCS note -> MUST BE PRUNED
+    fs::write(root.join("src/extra.rs"), "pub fn extra() -> i32 { 1 }\n").unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "zero-length mcs note commit"]);
+    let c3 = git(root, &["rev-parse", "HEAD"]);
+
+    // Commit 4: will have a malformed MCS note -> MUST BE PRUNED
+    fs::write(root.join("src/extra.rs"), "pub fn extra() -> i32 { 2 }\n").unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "malformed mcs note commit"]);
+    let c4 = git(root, &["rev-parse", "HEAD"]);
+
+    let (backend, _) = GitCliBackend::discover(root).unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    // Store a valid, well-compressing note on c2
+    let mock = MockModel::with_responses(vec![
+        json!({
+            "mode": "replace",
+            "script": "find src -name '*.rs' -exec sed -i 's/LegacyA/ModernA/g' {} +",
+            "hypothesis": "bulk rename LegacyA -> ModernA"
+        }),
+        json!({
+            "mode": "done",
+            "script": "",
+            "hypothesis": "done"
+        }),
+    ]);
+    let good = rt
+        .block_on(derive_mcs(
+            &backend,
+            &c1,
+            &c2,
+            &[],
+            Some(&mock),
+            &McsDeriveOptions::default(),
+        ))
+        .unwrap();
+    backend
+        .write_note("refs/notes/mcs", &c2, good.script.render().as_slice(), true)
+        .unwrap();
+
+    // Store a 0-length baseline note (ratio 1.0000) on c3
+    let zero_len = rt
+        .block_on(derive_mcs(
+            &backend,
+            &c2,
+            &c3,
+            &[],
+            None,
+            &McsDeriveOptions::default(),
+        ))
+        .unwrap();
+    assert_eq!(zero_len.script.metadata.body_cost, 0);
+    backend
+        .write_note(
+            "refs/notes/mcs",
+            &c3,
+            zero_len.script.render().as_slice(),
+            true,
+        )
+        .unwrap();
+
+    // Store a malformed note on c4
+    backend
+        .write_note("refs/notes/mcs", &c4, b"#!/bin/sh\nnot valid mcs\n", true)
+        .unwrap();
+
+    // Run `git mcs --prune -n 4 --json`
+    let prune_out = run_mcs(root, &["--prune", "-n", "4", "--json"]);
+    assert!(
+        prune_out.status.success(),
+        "prune failed: {}",
+        String::from_utf8_lossy(&prune_out.stderr)
+    );
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&prune_out.stdout).unwrap();
+    assert_eq!(rows.len(), 4);
+
+    // c4 (malformed) -> pruned, c3 (0-length) -> pruned, c2 (good) -> ok, c1 (no note) -> missing
+    assert_eq!(rows[0]["commit"], c4);
+    assert_eq!(rows[0]["status"], "pruned");
+    assert_eq!(rows[0]["pruned"], true);
+
+    assert_eq!(rows[1]["commit"], c3);
+    assert_eq!(rows[1]["status"], "pruned");
+    assert_eq!(rows[1]["pruned"], true);
+
+    assert_eq!(rows[2]["commit"], c2);
+    assert_eq!(rows[2]["status"], "ok");
+    assert_eq!(rows[2]["pruned"], false);
+
+    assert_eq!(rows[3]["commit"], c1);
+    assert_eq!(rows[3]["status"], "missing");
+
+    // Verify notes in git actually reflect pruning
+    assert!(backend.read_note("refs/notes/mcs", &c2).unwrap().is_some());
+    assert!(backend.read_note("refs/notes/mcs", &c3).unwrap().is_none());
+    assert!(backend.read_note("refs/notes/mcs", &c4).unwrap().is_none());
+
+    // Single-commit `--prune` with strict threshold prunes c2 too
+    let prune_single = run_mcs(
+        root,
+        &["--prune", &c2, "--min-savings-bytes", "50000"],
+    );
+    assert!(prune_single.status.success());
+    assert!(String::from_utf8_lossy(&prune_single.stdout).contains("PRUNED:"));
+    assert!(backend.read_note("refs/notes/mcs", &c2).unwrap().is_none());
+}

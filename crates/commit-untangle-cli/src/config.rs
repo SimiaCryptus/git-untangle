@@ -10,7 +10,7 @@ pub const DEFAULT_CHAT_MAX_BYTES: usize = 20_480;
 pub const MIN_CHAT_MAX_BYTES: usize = 512;
 pub const MAX_CHAT_MAX_BYTES: usize = 2_000_000;
 
-pub const DEFAULT_MCS_MIN_SAVINGS_BYTES: usize = 64;
+pub const DEFAULT_MCS_MIN_SAVINGS_BYTES: usize = 1024;
 pub const DEFAULT_MCS_MIN_COMPRESSION_PERCENT: f64 = 10.0;
 
 #[derive(Debug, Clone)]

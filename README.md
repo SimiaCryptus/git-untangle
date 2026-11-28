@@ -77,6 +77,7 @@ git chat --model anthropic::claude-sonnet-4-5 commit --dry-run
 git chat --model anthropic::claude-sonnet-4-5 status
 
 # Configure default chat byte limit in Git config (or GIT_CHAT_MAX_BYTES)
+git config untangle.model anthropic::claude-haiku-5-5
 git config untangle.chatMaxBytes 20480
 
 # Record and replay LLM responses deterministically for CI / offline testing
@@ -89,6 +90,7 @@ git mcs -n 5 --model anthropic::claude-sonnet-4-5          # last 5 commits
 git mcs -n inf --model anthropic::claude-sonnet-4-5        # entire history (confirms if > 10 commits)
 git mcs --all --model anthropic::claude-sonnet-4-5         # all commits across all branches
 git mcs --verify -n 5                                      # list and validate MCS notes across last 5 commits
+git mcs --prune --all                                      # remove invalid or non-compressing MCS notes across all branches
 git mcs show HEAD --stats
 git mcs verify HEAD
 git mcs apply HEAD --body-only   # replay only the scripted refactor onto another branch

@@ -115,6 +115,10 @@ pub struct McsDeriveArgs {
     #[arg(long = "verify")]
     pub verify: bool,
 
+    /// Like --verify, but removes MCS notes that are invalid or fail compression criteria
+    #[arg(long = "prune")]
+    pub prune: bool,
+
     /// Explicit base revision (equivalent to <BASE>..<REVISION>)
     #[arg(long = "base", value_name = "REV")]
     pub base: Option<String>,
@@ -240,6 +244,18 @@ pub struct McsVerifyArgs {
     /// List and verify MCS notes across all commits reachable from all branches
     #[arg(long = "all")]
     pub all: bool,
+
+    /// Remove MCS notes that are invalid or do not meet the compression criteria
+    #[arg(long = "prune")]
+    pub prune: bool,
+
+    /// Minimum raw byte savings required when pruning (default: 1024)
+    #[arg(long = "min-savings-bytes", value_name = "BYTES")]
+    pub min_savings_bytes: Option<usize>,
+
+    /// Minimum percent compression required when pruning (0..=100, default: 10.0)
+    #[arg(long = "min-compression-percent", value_name = "PERCENT")]
+    pub min_compression_percent: Option<f64>,
 
     /// Additional whitelisted tools required by the script
     #[arg(long = "allow-tool", value_name = "TOOL")]
@@ -424,6 +440,7 @@ where
             all: false,
             yes: false,
             verify: false,
+            prune: false,
             base: None,
             min_savings_bytes: None,
             min_compression_percent: None,
@@ -636,7 +653,7 @@ async fn cmd_derive(
     notes_ref: &str,
     args: McsDeriveArgs,
 ) -> i32 {
-    if args.verify {
+    if args.verify || args.prune {
         return cmd_verify(
             backend,
             defaults,
@@ -645,6 +662,9 @@ async fn cmd_derive(
                 rev: args.target,
                 max_count: args.max_count,
                 all: args.all,
+                prune: args.prune,
+                min_savings_bytes: args.min_savings_bytes,
+                min_compression_percent: args.min_compression_percent,
                 allow_tool: args.allow_tool,
                 timeout: args.timeout,
                 json_stdout: args.json_stdout,
@@ -1195,6 +1215,16 @@ fn verify_single_note_raw(
         .map_err(|e| e.to_string())
 }
 
+fn note_baseline_bytes(backend: &GitCliBackend, parsed: &McsScript) -> std::result::Result<usize, String> {
+    if parsed.metadata.metric == McsMetric::Bytes {
+        return Ok(parsed.metadata.baseline_cost);
+    }
+    backend
+        .binary_diff_trees(&parsed.metadata.base_tree, &parsed.metadata.tip_tree, &[])
+        .map(|raw| raw.len())
+        .map_err(|e| e.to_string())
+}
+
 fn cmd_verify(
     backend: &GitCliBackend,
     defaults: &crate::config::McsDefaults,
@@ -1202,8 +1232,23 @@ fn cmd_verify(
     args: McsVerifyArgs,
 ) -> i32 {
     let timeout = args.timeout.unwrap_or(defaults.timeout_secs);
+    let (min_savings_bytes, min_compression_percent) = if args.prune {
+        match resolve_savings_thresholds(
+            args.min_savings_bytes,
+            args.min_compression_percent,
+            defaults,
+        ) {
+            Ok(pair) => pair,
+            Err(msg) => {
+                eprintln!("error: {msg}");
+                return EXIT_USAGE_OR_CONFIG;
+            }
+        }
+    } else {
+        (None, None)
+    };
 
-    // Batch verify mode (`git mcs --verify -n 5`, `git mcs verify -n inf`, `git mcs verify --all`)
+    // Batch verify / prune mode (`git mcs --verify -n 5`, `git mcs --prune --all`, etc.)
     if args.max_count.is_some() || args.all {
         let commits = match resolve_commit_list(
             backend,
@@ -1218,6 +1263,7 @@ fn cmd_verify(
 
         let mut ok_count = 0usize;
         let mut failed_count = 0usize;
+        let mut pruned_count = 0usize;
         let mut missing_count = 0usize;
         let mut json_rows = Vec::with_capacity(commits.len());
 
@@ -1237,6 +1283,7 @@ fn cmd_verify(
                         "subject": subject,
                         "status": "missing",
                         "verified": serde_json::Value::Null,
+                        "pruned": false,
                     }));
                     continue;
                 }
@@ -1250,6 +1297,7 @@ fn cmd_verify(
                         "subject": subject,
                         "status": "failed",
                         "verified": false,
+                        "pruned": false,
                         "error": e.to_string(),
                     }));
                     continue;
@@ -1259,20 +1307,100 @@ fn cmd_verify(
             let parsed = match McsScript::parse(raw.as_slice()) {
                 Ok(s) => s,
                 Err(e) => {
-                    failed_count += 1;
-                    if !args.json_stdout {
-                        println!("{short}  FAILED  (malformed note: {e})  {subject}");
+                    if args.prune {
+                        match backend.remove_note(notes_ref, oid) {
+                            Ok(_) => {
+                                pruned_count += 1;
+                                if !args.json_stdout {
+                                    println!("{short}  PRUNED  (malformed note: {e})  {subject}");
+                                }
+                                json_rows.push(serde_json::json!({
+                                    "commit": oid,
+                                    "subject": subject,
+                                    "status": "pruned",
+                                    "verified": false,
+                                    "pruned": true,
+                                    "reason": format!("malformed note: {e}"),
+                                }));
+                            }
+                            Err(rm_err) => {
+                                failed_count += 1;
+                                if !args.json_stdout {
+                                    println!("{short}  FAILED  (prune error: {rm_err})  {subject}");
+                                }
+                                json_rows.push(serde_json::json!({
+                                    "commit": oid,
+                                    "subject": subject,
+                                    "status": "failed",
+                                    "verified": false,
+                                    "pruned": false,
+                                    "error": rm_err.to_string(),
+                                }));
+                            }
+                        }
+                    } else {
+                        failed_count += 1;
+                        if !args.json_stdout {
+                            println!("{short}  FAILED  (malformed note: {e})  {subject}");
+                        }
+                        json_rows.push(serde_json::json!({
+                            "commit": oid,
+                            "subject": subject,
+                            "status": "failed",
+                            "verified": false,
+                            "pruned": false,
+                            "error": e.to_string(),
+                        }));
                     }
-                    json_rows.push(serde_json::json!({
-                        "commit": oid,
-                        "subject": subject,
-                        "status": "failed",
-                        "verified": false,
-                        "error": e.to_string(),
-                    }));
                     continue;
                 }
             };
+
+            // When pruning, check compression criteria before spinning up a worktree.
+            if args.prune {
+                let savings_res = note_baseline_bytes(backend, &parsed).and_then(|baseline_bytes| {
+                    evaluate_mcs_savings(
+                        &parsed.body,
+                        baseline_bytes,
+                        parsed.residual.len(),
+                        min_savings_bytes,
+                        min_compression_percent,
+                    )
+                });
+                if let Err(reason) = savings_res {
+                    match backend.remove_note(notes_ref, oid) {
+                        Ok(_) => {
+                            pruned_count += 1;
+                            if !args.json_stdout {
+                                println!("{short}  PRUNED  ({reason})  {subject}");
+                            }
+                            json_rows.push(serde_json::json!({
+                                "commit": oid,
+                                "subject": subject,
+                                "status": "pruned",
+                                "verified": serde_json::Value::Null,
+                                "pruned": true,
+                                "reason": reason,
+                            }));
+                        }
+                        Err(rm_err) => {
+                            failed_count += 1;
+                            if !args.json_stdout {
+                                println!("{short}  FAILED  (prune error: {rm_err})  {subject}");
+                            }
+                            json_rows.push(serde_json::json!({
+                                "commit": oid,
+                                "subject": subject,
+                                "status": "failed",
+                                "verified": false,
+                                "pruned": false,
+                                "error": rm_err.to_string(),
+                            }));
+                        }
+                    }
+                    continue;
+                }
+            }
 
             match verify_single_note_raw(
                 backend,
@@ -1298,42 +1426,112 @@ fn cmd_verify(
                         "subject": subject,
                         "status": "ok",
                         "verified": true,
+                        "pruned": false,
                         "baseline_cost": m.baseline_cost,
                         "total_cost": m.total_cost,
                         "ratio": m.ratio(),
                     }));
                 }
                 Ok(false) => {
-                    failed_count += 1;
                     let m = &parsed.metadata;
-                    if !args.json_stdout {
-                        println!(
-                            "{short}  FAILED  {:>7} -> {:<7} ({:>5.1}%)  {subject} (tree mismatch)",
-                            m.baseline_cost,
-                            m.total_cost,
-                            m.ratio() * 100.0
-                        );
+                    let reason = format!("did not reproduce tip tree {}", m.tip_tree);
+                    if args.prune {
+                        match backend.remove_note(notes_ref, oid) {
+                            Ok(_) => {
+                                pruned_count += 1;
+                                if !args.json_stdout {
+                                    println!("{short}  PRUNED  (tree mismatch)  {subject}");
+                                }
+                                json_rows.push(serde_json::json!({
+                                    "commit": oid,
+                                    "subject": subject,
+                                    "status": "pruned",
+                                    "verified": false,
+                                    "pruned": true,
+                                    "reason": reason,
+                                }));
+                            }
+                            Err(rm_err) => {
+                                failed_count += 1;
+                                if !args.json_stdout {
+                                    println!("{short}  FAILED  (prune error: {rm_err})  {subject}");
+                                }
+                                json_rows.push(serde_json::json!({
+                                    "commit": oid,
+                                    "subject": subject,
+                                    "status": "failed",
+                                    "verified": false,
+                                    "pruned": false,
+                                    "error": rm_err.to_string(),
+                                }));
+                            }
+                        }
+                    } else {
+                        failed_count += 1;
+                        if !args.json_stdout {
+                            println!(
+                                "{short}  FAILED  {:>7} -> {:<7} ({:>5.1}%)  {subject} (tree mismatch)",
+                                m.baseline_cost,
+                                m.total_cost,
+                                m.ratio() * 100.0
+                            );
+                        }
+                        json_rows.push(serde_json::json!({
+                            "commit": oid,
+                            "subject": subject,
+                            "status": "failed",
+                            "verified": false,
+                            "pruned": false,
+                            "error": reason,
+                        }));
                     }
-                    json_rows.push(serde_json::json!({
-                        "commit": oid,
-                        "subject": subject,
-                        "status": "failed",
-                        "verified": false,
-                        "error": format!("did not reproduce tip tree {}", m.tip_tree),
-                    }));
                 }
                 Err(e) => {
-                    failed_count += 1;
-                    if !args.json_stdout {
-                        println!("{short}  FAILED  ({e})  {subject}");
+                    if args.prune {
+                        match backend.remove_note(notes_ref, oid) {
+                            Ok(_) => {
+                                pruned_count += 1;
+                                if !args.json_stdout {
+                                    println!("{short}  PRUNED  ({e})  {subject}");
+                                }
+                                json_rows.push(serde_json::json!({
+                                    "commit": oid,
+                                    "subject": subject,
+                                    "status": "pruned",
+                                    "verified": false,
+                                    "pruned": true,
+                                    "reason": e,
+                                }));
+                            }
+                            Err(rm_err) => {
+                                failed_count += 1;
+                                if !args.json_stdout {
+                                    println!("{short}  FAILED  (prune error: {rm_err})  {subject}");
+                                }
+                                json_rows.push(serde_json::json!({
+                                    "commit": oid,
+                                    "subject": subject,
+                                    "status": "failed",
+                                    "verified": false,
+                                    "pruned": false,
+                                    "error": rm_err.to_string(),
+                                }));
+                            }
+                        }
+                    } else {
+                        failed_count += 1;
+                        if !args.json_stdout {
+                            println!("{short}  FAILED  ({e})  {subject}");
+                        }
+                        json_rows.push(serde_json::json!({
+                            "commit": oid,
+                            "subject": subject,
+                            "status": "failed",
+                            "verified": false,
+                            "pruned": false,
+                            "error": e,
+                        }));
                     }
-                    json_rows.push(serde_json::json!({
-                        "commit": oid,
-                        "subject": subject,
-                        "status": "failed",
-                        "verified": false,
-                        "error": e,
-                    }));
                 }
             }
         }
@@ -1345,13 +1543,24 @@ fn cmd_verify(
                 serde_json::to_string_pretty(&json_rows).unwrap()
             );
         } else if !args.quiet {
-            eprintln!(
-                "[git-mcs] Verified {} commit(s): {} ok, {} failed, {} without MCS note",
-                commits.len(),
-                ok_count,
-                failed_count,
-                missing_count
-            );
+            if args.prune {
+                eprintln!(
+                    "[git-mcs] Pruned {} commit(s): {} kept, {} pruned, {} failed, {} without MCS note",
+                    commits.len(),
+                    ok_count,
+                    pruned_count,
+                    failed_count,
+                    missing_count
+                );
+            } else {
+                eprintln!(
+                    "[git-mcs] Verified {} commit(s): {} ok, {} failed, {} without MCS note",
+                    commits.len(),
+                    ok_count,
+                    failed_count,
+                    missing_count
+                );
+            }
         }
 
         return if failed_count > 0 {
@@ -1361,11 +1570,113 @@ fn cmd_verify(
         };
     }
 
-    // Single-commit verify mode
+    // Single-commit verify / prune mode
     let oid = match resolve_single_commit(backend, args.rev.as_deref()) {
         Ok(o) => o,
         Err(code) => return code,
     };
+    let short = &oid[..10.min(oid.len())];
+
+    if args.prune {
+        let raw = match backend.read_note(notes_ref, &oid) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => {
+                if args.json_stdout {
+                    let payload = serde_json::json!({
+                        "commit": oid,
+                        "status": "missing",
+                        "pruned": false,
+                    });
+                    let _ = writeln!(
+                        std::io::stdout(),
+                        "{}",
+                        serde_json::to_string_pretty(&payload).unwrap()
+                    );
+                } else {
+                    println!("NONE: no MCS note found for {short} in {notes_ref}");
+                }
+                return EXIT_OK;
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                return EXIT_PRECONDITION;
+            }
+        };
+
+        let prune_reason: Option<String> = match McsScript::parse(raw.as_slice()) {
+            Err(e) => Some(format!("malformed note: {e}")),
+            Ok(parsed) => {
+                let savings_res = note_baseline_bytes(backend, &parsed).and_then(|baseline_bytes| {
+                    evaluate_mcs_savings(
+                        &parsed.body,
+                        baseline_bytes,
+                        parsed.residual.len(),
+                        min_savings_bytes,
+                        min_compression_percent,
+                    )
+                });
+                match savings_res {
+                    Err(reason) => Some(reason),
+                    Ok(_) => match verify_single_note_raw(
+                        backend,
+                        defaults,
+                        raw.as_slice(),
+                        &parsed,
+                        &args.allow_tool,
+                        timeout,
+                    ) {
+                        Ok(true) => None,
+                        Ok(false) => Some(format!(
+                            "did not reproduce tip tree {}",
+                            parsed.metadata.tip_tree
+                        )),
+                        Err(e) => Some(e),
+                    },
+                }
+            }
+        };
+
+        if let Some(reason) = prune_reason {
+            if let Err(e) = backend.remove_note(notes_ref, &oid) {
+                eprintln!("error: failed to prune MCS note for {short}: {e}");
+                return EXIT_PRECONDITION;
+            }
+            if args.json_stdout {
+                let payload = serde_json::json!({
+                    "commit": oid,
+                    "status": "pruned",
+                    "pruned": true,
+                    "reason": reason,
+                });
+                let _ = writeln!(
+                    std::io::stdout(),
+                    "{}",
+                    serde_json::to_string_pretty(&payload).unwrap()
+                );
+            } else {
+                println!("PRUNED: removed MCS note for {short} ({reason})");
+            }
+            return EXIT_OK;
+        }
+
+        if args.json_stdout {
+            let payload = serde_json::json!({
+                "commit": oid,
+                "status": "ok",
+                "verified": true,
+                "pruned": false,
+            });
+            let _ = writeln!(
+                std::io::stdout(),
+                "{}",
+                serde_json::to_string_pretty(&payload).unwrap()
+            );
+        } else {
+            println!("OK: kept verified MCS note for {short}");
+        }
+        return EXIT_OK;
+    }
+
     let (raw, parsed) = match load_parsed_note(backend, notes_ref, &oid) {
         Ok(pair) => pair,
         Err(code) => return code,
@@ -1396,14 +1707,12 @@ fn cmd_verify(
         let _ = writeln!(std::io::stdout(), "{}", serde_json::to_string_pretty(&payload).unwrap());
     } else if ok {
         println!(
-            "OK: MCS note for {} verified exact tree {}",
-            &oid[..10.min(oid.len())],
+            "OK: MCS note for {short} verified exact tree {}",
             &parsed.metadata.tip_tree[..10.min(parsed.metadata.tip_tree.len())]
         );
     } else {
         eprintln!(
-            "FAILED: MCS note for {} did not reproduce tree {}",
-            &oid[..10.min(oid.len())],
+            "FAILED: MCS note for {short} did not reproduce tree {}",
             parsed.metadata.tip_tree
         );
     }
@@ -2271,13 +2580,13 @@ mod tests {
         // No savings is always rejected
         assert!(evaluate_mcs_savings("true", 100, 100, Some(1), Some(1.0)).is_err());
 
-        // Default either-or (64B or 10%):
+        // Default either-or (1024B or 10%):
         // Small commit saving 40B out of 100B (40% >= 10%) -> accepted
-        assert!(evaluate_mcs_savings("sed ...", 100, 53, Some(64), Some(10.0)).is_ok());
-        // Large commit saving 200B out of 10000B (2% < 10%, but 200B >= 64B) -> accepted
-        assert!(evaluate_mcs_savings("sed ...", 10_000, 9_793, Some(64), Some(10.0)).is_ok());
-        // Tiny savings failing both (20B < 64B and 2% < 10%) -> rejected
-        assert!(evaluate_mcs_savings("sed ...", 1_000, 973, Some(64), Some(10.0)).is_err());
+        assert!(evaluate_mcs_savings("sed ...", 100, 53, Some(1024), Some(10.0)).is_ok());
+        // Large commit saving 2000B out of 100000B (2% < 10%, but 2000B >= 1024B) -> accepted
+        assert!(evaluate_mcs_savings("sed ...", 100_000, 97_993, Some(1024), Some(10.0)).is_ok());
+        // Moderate savings failing both (500B < 1024B and 5% < 10%) -> rejected
+        assert!(evaluate_mcs_savings("sed ...", 10_000, 9_493, Some(1024), Some(10.0)).is_err());
 
         // Bytes-only override: 40B saved (40%) rejected when min_bytes=100
         assert!(evaluate_mcs_savings("sed ...", 100, 53, Some(100), None).is_err());
