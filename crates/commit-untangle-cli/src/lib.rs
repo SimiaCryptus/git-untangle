@@ -70,6 +70,9 @@ where
         if stem == "git-chat" {
             return entrypoint_chat(collected);
         }
+        if stem == "git-mcs" {
+            return entrypoint_mcs(collected);
+        }
     }
 
     let cli = match CliArgs::try_parse_from(collected) {
@@ -129,6 +132,15 @@ where
 /// - `git chat untangle [args...]` -> runs `git-untangle`
 /// - `git chat --generate-manpage` -> emits `git-chat.1`
 /// - `git chat --help` / `git chat --version` -> prints wrapper info
+/// Entrypoint for `git-mcs` (`git mcs ...`).
+pub fn entrypoint_mcs<I, T>(args: I) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    mcs::entrypoint_mcs(args)
+}
+
 /// - any other command -> forwards transparently to `git`
 pub fn entrypoint_chat<I, T>(args: I) -> i32
 where

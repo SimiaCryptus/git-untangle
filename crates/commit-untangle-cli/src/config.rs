@@ -4,6 +4,7 @@ use std::process::Command;
 
 use clap::Parser;
 use commit_untangle_core::graph::MechanicalPlacement;
+use commit_untangle_core::mcs::{McsMetric, McsShell, DEFAULT_NOTES_REF};
 
 pub const DEFAULT_CHAT_MAX_BYTES: usize = 20_480;
 pub const MIN_CHAT_MAX_BYTES: usize = 512;
@@ -490,6 +491,245 @@ pub fn resolve_chat_defaults(repo_dir: &Path) -> Result<ChatDefaults, String> {
         model: layered.model.filter(|s| !s.trim().is_empty()),
         use_llm: layered.use_llm,
         max_bytes,
+    })
+}
+
+/// Resolved layered defaults for `git-mcs` across `.git/config` (`mcs.*`), `~/.gitconfig`,
+/// `$XDG_CONFIG_HOME/git-untangle/config.toml` (`[mcs]`), and built-in defaults.
+#[derive(Debug, Clone)]
+pub struct McsDefaults {
+    pub model: Option<String>,
+    pub notes_ref: String,
+    pub allow_tools: Vec<String>,
+    pub max_iterations: usize,
+    pub max_stalls: usize,
+    pub timeout_secs: u64,
+    pub metric: McsMetric,
+    pub shell: McsShell,
+}
+
+#[derive(Default, Debug)]
+struct PartialMcsConfig {
+    model: Option<String>,
+    notes_ref: Option<String>,
+    allow_tools: Vec<String>,
+    max_iterations: Option<usize>,
+    max_stalls: Option<usize>,
+    timeout_secs: Option<u64>,
+    metric: Option<McsMetric>,
+    shell: Option<McsShell>,
+}
+
+impl PartialMcsConfig {
+    fn merge_lower_priority(&mut self, lower: Self) {
+        if self.model.is_none() {
+            self.model = lower.model;
+        }
+        if self.notes_ref.is_none() {
+            self.notes_ref = lower.notes_ref;
+        }
+        for tool in lower.allow_tools {
+            if !self.allow_tools.contains(&tool) {
+                self.allow_tools.push(tool);
+            }
+        }
+        if self.max_iterations.is_none() {
+            self.max_iterations = lower.max_iterations;
+        }
+        if self.max_stalls.is_none() {
+            self.max_stalls = lower.max_stalls;
+        }
+        if self.timeout_secs.is_none() {
+            self.timeout_secs = lower.timeout_secs;
+        }
+        if self.metric.is_none() {
+            self.metric = lower.metric;
+        }
+        if self.shell.is_none() {
+            self.shell = lower.shell;
+        }
+    }
+}
+
+fn load_mcs_git_config_layer(repo_dir: &Path, scope_flag: &str) -> Result<PartialMcsConfig, String> {
+    let out = Command::new("git")
+        .current_dir(repo_dir)
+        .args(["config", scope_flag, "--get-regexp", r"^mcs\."])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output();
+
+    let Ok(output) = out else {
+        return Ok(PartialMcsConfig::default());
+    };
+    if !output.status.success() {
+        return Ok(PartialMcsConfig::default());
+    }
+
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut cfg = PartialMcsConfig::default();
+    for line in text.lines() {
+        let Some((raw_key, raw_val)) = line.split_once(char::is_whitespace) else {
+            continue;
+        };
+        let key = raw_key
+            .trim()
+            .strip_prefix("mcs.")
+            .unwrap_or(raw_key.trim());
+        let val = raw_val.trim();
+
+        if is_forbidden_credential_key(key) {
+            return Err(format!(
+                "refusing API credential in git config key `mcs.{key}`; store credentials in environment variables instead"
+            ));
+        }
+
+        match key.to_ascii_lowercase().as_str() {
+            "model" => cfg.model = Some(val.to_owned()),
+            "notesref" | "notes-ref" | "notes_ref" => {
+                if !val.is_empty() {
+                    cfg.notes_ref = Some(val.to_owned());
+                }
+            }
+            "allowtools" | "allow-tools" | "allow_tools" | "allowtool" => {
+                for part in val.split(',') {
+                    let t = part.trim();
+                    if !t.is_empty() && !cfg.allow_tools.iter().any(|x| x == t) {
+                        cfg.allow_tools.push(t.to_owned());
+                    }
+                }
+            }
+            "maxiterations" | "max-iterations" | "max_iterations" => {
+                cfg.max_iterations = Some(
+                    val.parse()
+                        .map_err(|_| format!("invalid mcs.{key}: {val}"))?,
+                );
+            }
+            "maxstalls" | "max-stalls" | "max_stalls" => {
+                cfg.max_stalls = Some(
+                    val.parse()
+                        .map_err(|_| format!("invalid mcs.{key}: {val}"))?,
+                );
+            }
+            "timeoutsecs" | "timeout-secs" | "timeout_secs" | "timeout" => {
+                cfg.timeout_secs = Some(
+                    val.parse()
+                        .map_err(|_| format!("invalid mcs.{key}: {val}"))?,
+                );
+            }
+            "metric" => {
+                cfg.metric = Some(val.parse::<McsMetric>()?);
+            }
+            "shell" => {
+                cfg.shell = Some(val.parse::<McsShell>()?);
+            }
+            _ => {}
+        }
+    }
+    Ok(cfg)
+}
+
+fn load_mcs_xdg_toml_layer() -> Result<PartialMcsConfig, String> {
+    let Some(path) = xdg_config_path() else {
+        return Ok(PartialMcsConfig::default());
+    };
+    if !path.is_file() {
+        return Ok(PartialMcsConfig::default());
+    }
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let doc = content
+        .parse::<toml_edit::Document>()
+        .map_err(|e| format!("invalid TOML in {}: {e}", path.display()))?;
+
+    let mut cfg = PartialMcsConfig::default();
+    if let Some(table) = doc.get("mcs").and_then(|i| i.as_table()) {
+        for (key, item) in table.iter() {
+            if is_forbidden_credential_key(key) {
+                return Err(format!(
+                    "refusing API credential `mcs.{key}` in {}; store credentials in environment variables instead",
+                    path.display()
+                ));
+            }
+            match key {
+                "model" => cfg.model = item.as_str().map(str::to_owned),
+                "notes_ref" => cfg.notes_ref = item.as_str().map(str::to_owned),
+                "allow_tools" => {
+                    if let Some(arr) = item.as_array() {
+                        for elem in arr.iter() {
+                            if let Some(s) = elem.as_str() {
+                                let t = s.trim();
+                                if !t.is_empty() && !cfg.allow_tools.iter().any(|x| x == t) {
+                                    cfg.allow_tools.push(t.to_owned());
+                                }
+                            }
+                        }
+                    } else if let Some(s) = item.as_str() {
+                        for part in s.split(',') {
+                            let t = part.trim();
+                            if !t.is_empty() && !cfg.allow_tools.iter().any(|x| x == t) {
+                                cfg.allow_tools.push(t.to_owned());
+                            }
+                        }
+                    }
+                }
+                "max_iterations" => {
+                    cfg.max_iterations = item.as_integer().and_then(|v| usize::try_from(v).ok());
+                }
+                "max_stalls" => {
+                    cfg.max_stalls = item.as_integer().and_then(|v| usize::try_from(v).ok());
+                }
+                "timeout_secs" | "timeout" => {
+                    cfg.timeout_secs = item.as_integer().and_then(|v| u64::try_from(v).ok());
+                }
+                "metric" => {
+                    if let Some(s) = item.as_str() {
+                        cfg.metric = Some(s.parse::<McsMetric>()?);
+                    }
+                }
+                "shell" => {
+                    if let Some(s) = item.as_str() {
+                        cfg.shell = Some(s.parse::<McsShell>()?);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(cfg)
+}
+
+/// Resolves layered defaults for `git-mcs`, falling back to `untangle.model` when `mcs.model`
+/// is not explicitly configured.
+pub fn resolve_mcs_defaults(repo_dir: &Path) -> Result<McsDefaults, String> {
+    let mut layered = PartialMcsConfig::default();
+    if repo_dir.is_dir() {
+        layered.merge_lower_priority(load_mcs_git_config_layer(repo_dir, "--local")?);
+        layered.merge_lower_priority(load_mcs_git_config_layer(repo_dir, "--global")?);
+    }
+    layered.merge_lower_priority(load_mcs_xdg_toml_layer()?);
+
+    // Fallback to `untangle.model` if `mcs.model` is unset.
+    if layered.model.is_none() {
+        let mut untangle = PartialConfig::default();
+        if repo_dir.is_dir() {
+            untangle.merge_lower_priority(load_git_config_layer(repo_dir, "--local")?);
+            untangle.merge_lower_priority(load_git_config_layer(repo_dir, "--global")?);
+        }
+        untangle.merge_lower_priority(load_xdg_toml_layer()?);
+        layered.model = untangle.model;
+    }
+
+    Ok(McsDefaults {
+        model: layered.model.filter(|s| !s.trim().is_empty()),
+        notes_ref: layered
+            .notes_ref
+            .unwrap_or_else(|| DEFAULT_NOTES_REF.to_owned()),
+        allow_tools: layered.allow_tools,
+        max_iterations: layered.max_iterations.unwrap_or(8).clamp(1, 50),
+        max_stalls: layered.max_stalls.unwrap_or(3).clamp(1, 20),
+        timeout_secs: layered.timeout_secs.unwrap_or(30).clamp(1, 3600),
+        metric: layered.metric.unwrap_or(McsMetric::Bytes),
+        shell: layered.shell.unwrap_or(McsShell::Bash),
     })
 }
 

@@ -223,3 +223,94 @@ pub fn render_manpage_chat() -> String {
          \\fBgit-untangle\\fR(1), \\fBgit\\fR(1)\n"
     )
 }
+
+/// Generates shell completion scripts for `git-mcs`.
+pub fn render_completions_mcs(shell: ShellKind) -> String {
+    let subcommands = "derive show verify apply list rm";
+    let flags = "-C --repo --notes-ref --base -m --model --no-llm --allow-tool --tools --no-default-tools --shell --metric --max-iterations --max-stalls --timeout --no-note -o --output -f --force --check-determinism --record-llm --replay-llm --json --body-only --residual-only --stats --allow-dirty --dry-run -q --quiet --generate-completions --generate-manpage";
+    match shell {
+        ShellKind::Bash => format!(
+            "# Bash completion for git-mcs\n\
+             _git_mcs() {{\n\
+             \tlocal cur=\"${{COMP_WORDS[COMP_CWORD]}}\"\n\
+             \tif [[ $COMP_CWORD -eq 1 ]]; then\n\
+             \t\tCOMPREPLY=( $(compgen -W \"{subcommands} {flags}\" -- \"$cur\") )\n\
+             \telif [[ \"$cur\" == -* ]]; then\n\
+             \t\tCOMPREPLY=( $(compgen -W \"{flags}\" -- \"$cur\") )\n\
+             \telse\n\
+             \t\tlocal refs=$(git rev-parse --symbolic --branches --tags 2>/dev/null)\n\
+             \t\tCOMPREPLY=( $(compgen -W \"HEAD $refs\" -- \"$cur\") )\n\
+             \tfi\n\
+             }}\n\
+             complete -F _git_mcs git-mcs\n"
+        ),
+        ShellKind::Zsh => format!(
+            "#compdef git-mcs\n\
+             _git_mcs() {{\n\
+             \tlocal -a subcmds\n\
+             \tsubcmds=(\n\
+             \t\t'derive:Derive and store a Minimum Change Script in Git notes'\n\
+             \t\t'show:Display the stored MCS note for a revision'\n\
+             \t\t'verify:Re-execute and verify a stored MCS note against its tip tree'\n\
+             \t\t'apply:Execute a stored MCS script in the current working tree'\n\
+             \t\t'list:List commits with stored MCS notes'\n\
+             \t\t'rm:Remove the stored MCS note from a revision'\n\
+             \t)\n\
+             \t_describe 'command' subcmds\n\
+             }}\n\
+             _git_mcs \"$@\"\n"
+        ),
+        ShellKind::Fish => "\
+# Fish completion for git-mcs
+complete -c git-mcs -n '__fish_use_subcommand' -a derive -d 'Derive and store a Minimum Change Script'
+complete -c git-mcs -n '__fish_use_subcommand' -a show -d 'Display a stored MCS note'
+complete -c git-mcs -n '__fish_use_subcommand' -a verify -d 'Verify a stored MCS note'
+complete -c git-mcs -n '__fish_use_subcommand' -a apply -d 'Apply a stored MCS script to the working tree'
+complete -c git-mcs -n '__fish_use_subcommand' -a list -d 'List commits with MCS notes'
+complete -c git-mcs -n '__fish_use_subcommand' -a rm -d 'Remove an MCS note'
+"
+        .to_owned(),
+        ShellKind::PowerShell => format!(
+            "# PowerShell completion for git-mcs\n\
+             Register-ArgumentCompleter -Native -CommandName 'git-mcs' -ScriptBlock {{\n\
+             \tparam($wordToComplete, $commandAst, $cursorPosition)\n\
+             \t@('derive','show','verify','apply','list','rm') | Where-Object {{ $_ -like \"$wordToComplete*\" }} | ForEach-Object {{\n\
+             \t\t[System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)\n\
+             \t}}\n\
+             }}\n"
+        ),
+    }
+}
+
+/// Generates a troff/roff manpage (`git-mcs.1`).
+pub fn render_manpage_mcs() -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    format!(
+        ".TH GIT-MCS 1 \"2026-11-28\" \"git-mcs {version}\" \"Git Manual\"\n\
+         .SH NAME\n\
+         git-mcs \\- derive, verify, and manage Minimum Change Scripts stored in Git notes\n\
+         .SH SYNOPSIS\n\
+         .B git mcs\n\
+         [\\fBderive\\fR] [\\fIOPTIONS\\fR] [\\fIREVISION_OR_RANGE\\fR] [\\fB--\\fR \\fIPATHSPECS\\fR...]\n\
+         .br\n\
+         .B git mcs\n\
+         \\fBshow\\fR|\\fBverify\\fR|\\fBapply\\fR|\\fBlist\\fR|\\fBrm\\fR [\\fIOPTIONS\\fR] [\\fIREV\\fR]\n\
+         .SH DESCRIPTION\n\
+         \\fBgit-mcs\\fR uses an iterative, verified agentic loop to derive a concise executable shell script \
+         (plus an optional auto-appended \\fBgit apply --binary\\fR heredoc residual) that transforms \\fIbase\\fR \
+         into \\fItip\\fR with exact tree equivalence, and stores it in Git notes (\\fBrefs/notes/mcs\\fR by default) \
+         without mutating commit history.\n\
+         .SH SUBCOMMANDS\n\
+         .TP\n\\fBderive\\fR [\\fIREVISION_OR_RANGE\\fR]\nDerive, verify, and store an MCS note (default subcommand).\n\
+         .TP\n\\fBshow\\fR [\\fIREV\\fR]\nPrint the stored MCS note (supports \\fB--body-only\\fR, \\fB--residual-only\\fR, \\fB--stats\\fR, \\fB--json\\fR).\n\
+         .TP\n\\fBverify\\fR [\\fIREV\\fR]\nRe-execute the stored MCS note in a clean scratch worktree and assert exact tree equivalence.\n\
+         .TP\n\\fBapply\\fR [\\fIREV\\fR]\nExecute the stored MCS script in the current working tree (use \\fB--body-only\\fR to replay only the scripted transformation).\n\
+         .TP\n\\fBlist\\fR\nList commits that have stored MCS notes and their compression ratios.\n\
+         .TP\n\\fBrm\\fR [\\fIREV\\fR]\nRemove the MCS note from \\fIREV\\fR.\n\
+         .SH CONFIGURATION\n\
+         Settings resolve in order: CLI flags > repo .git/config (mcs.*) > global ~/.gitconfig > \
+         $XDG_CONFIG_HOME/git-untangle/config.toml ([mcs]) > defaults.\n\
+         .SH SEE ALSO\n\
+         \\fBgit-untangle\\fR(1), \\fBgit-notes\\fR(1), \\fBgit\\fR(1)\n"
+    )
+}
