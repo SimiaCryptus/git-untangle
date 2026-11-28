@@ -85,6 +85,10 @@ git untangle HEAD --replay-llm cassette.jsonl
 
 # Derive, verify, inspect, and replay Minimum Change Scripts (stored in refs/notes/mcs)
 git mcs HEAD --model anthropic::claude-sonnet-4-5 --allow-tool ast-grep
+git mcs -n 5 --model anthropic::claude-sonnet-4-5          # last 5 commits
+git mcs -n inf --model anthropic::claude-sonnet-4-5        # entire history (confirms if > 10 commits)
+git mcs --all --model anthropic::claude-sonnet-4-5         # all commits across all branches
+git mcs --verify -n 5                                      # list and validate MCS notes across last 5 commits
 git mcs show HEAD --stats
 git mcs verify HEAD
 git mcs apply HEAD --body-only   # replay only the scripted refactor onto another branch

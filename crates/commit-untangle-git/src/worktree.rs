@@ -50,6 +50,52 @@ impl TempWorktree {
         })
     }
 
+    /// Opens a detached scratch worktree initialized to the empty tree (for root commits).
+    pub fn open_empty(repo_root: &Path) -> Result<Self, GitError> {
+        let temp_root = TempDir::new("git-untangle-wt")?;
+        let worktree_dir = temp_root.path().join("wt");
+        let wt_str = worktree_dir.to_string_lossy().into_owned();
+
+        let out = Command::new("git")
+            .current_dir(repo_root)
+            .args(["worktree", "add", "--detach", "--no-checkout", &wt_str, "HEAD"])
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()?;
+
+        if !out.status.success() {
+            return Err(GitError::CommandFailed {
+                cmd: format!("git worktree add --detach --no-checkout {wt_str} HEAD"),
+                code: out.status.code().unwrap_or(-1),
+                stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+            });
+        }
+
+        let empty_idx = Command::new("git")
+            .current_dir(&worktree_dir)
+            .args(["read-tree", "--empty"])
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()?;
+        if !empty_idx.status.success() {
+            return Err(GitError::CommandFailed {
+                cmd: "git read-tree --empty".to_owned(),
+                code: empty_idx.status.code().unwrap_or(-1),
+                stderr: String::from_utf8_lossy(&empty_idx.stderr).trim().to_owned(),
+            });
+        }
+
+        Ok(Self {
+            repo_root: repo_root.to_path_buf(),
+            _temp_root: temp_root,
+            worktree_dir,
+        })
+    }
+
     pub fn path(&self) -> &Path {
         &self.worktree_dir
     }

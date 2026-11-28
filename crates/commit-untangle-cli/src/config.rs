@@ -10,6 +10,9 @@ pub const DEFAULT_CHAT_MAX_BYTES: usize = 20_480;
 pub const MIN_CHAT_MAX_BYTES: usize = 512;
 pub const MAX_CHAT_MAX_BYTES: usize = 2_000_000;
 
+pub const DEFAULT_MCS_MIN_SAVINGS_BYTES: usize = 64;
+pub const DEFAULT_MCS_MIN_COMPRESSION_PERCENT: f64 = 10.0;
+
 #[derive(Debug, Clone)]
 pub struct ChatDefaults {
     pub model: Option<String>,
@@ -506,6 +509,8 @@ pub struct McsDefaults {
     pub timeout_secs: u64,
     pub metric: McsMetric,
     pub shell: McsShell,
+    pub min_savings_bytes: usize,
+    pub min_compression_percent: f64,
 }
 
 #[derive(Default, Debug)]
@@ -518,6 +523,8 @@ struct PartialMcsConfig {
     timeout_secs: Option<u64>,
     metric: Option<McsMetric>,
     shell: Option<McsShell>,
+    min_savings_bytes: Option<usize>,
+    min_compression_percent: Option<f64>,
 }
 
 impl PartialMcsConfig {
@@ -547,6 +554,12 @@ impl PartialMcsConfig {
         }
         if self.shell.is_none() {
             self.shell = lower.shell;
+        }
+        if self.min_savings_bytes.is_none() {
+            self.min_savings_bytes = lower.min_savings_bytes;
+        }
+        if self.min_compression_percent.is_none() {
+            self.min_compression_percent = lower.min_compression_percent;
         }
     }
 }
@@ -622,6 +635,23 @@ fn load_mcs_git_config_layer(repo_dir: &Path, scope_flag: &str) -> Result<Partia
             "shell" => {
                 cfg.shell = Some(val.parse::<McsShell>()?);
             }
+            "minsavingsbytes" | "min-savings-bytes" | "min_savings_bytes" => {
+                cfg.min_savings_bytes = Some(
+                    val.parse()
+                        .map_err(|_| format!("invalid mcs.{key}: {val}"))?,
+                );
+            }
+            "mincompressionpercent" | "min-compression-percent" | "min_compression_percent" => {
+                let parsed: f64 = val
+                    .parse()
+                    .map_err(|_| format!("invalid mcs.{key}: {val}"))?;
+                if !parsed.is_finite() || !(0.0..=100.0).contains(&parsed) {
+                    return Err(format!(
+                        "invalid mcs.{key}: {val} (expected a number in 0..=100)"
+                    ));
+                }
+                cfg.min_compression_percent = Some(parsed);
+            }
             _ => {}
         }
     }
@@ -691,6 +721,23 @@ fn load_mcs_xdg_toml_layer() -> Result<PartialMcsConfig, String> {
                         cfg.shell = Some(s.parse::<McsShell>()?);
                     }
                 }
+                "min_savings_bytes" => {
+                    cfg.min_savings_bytes = item.as_integer().and_then(|v| usize::try_from(v).ok());
+                }
+                "min_compression_percent" => {
+                    if let Some(v) = item
+                        .as_float()
+                        .or_else(|| item.as_integer().map(|i| i as f64))
+                    {
+                        if v.is_finite() && (0.0..=100.0).contains(&v) {
+                            cfg.min_compression_percent = Some(v);
+                        } else {
+                            return Err(format!(
+                                "invalid mcs.min_compression_percent: {v} (expected 0..=100)"
+                            ));
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -730,6 +777,12 @@ pub fn resolve_mcs_defaults(repo_dir: &Path) -> Result<McsDefaults, String> {
         timeout_secs: layered.timeout_secs.unwrap_or(30).clamp(1, 3600),
         metric: layered.metric.unwrap_or(McsMetric::Bytes),
         shell: layered.shell.unwrap_or(McsShell::Bash),
+        min_savings_bytes: layered
+            .min_savings_bytes
+            .unwrap_or(DEFAULT_MCS_MIN_SAVINGS_BYTES),
+        min_compression_percent: layered
+            .min_compression_percent
+            .unwrap_or(DEFAULT_MCS_MIN_COMPRESSION_PERCENT),
     })
 }
 

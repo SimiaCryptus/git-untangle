@@ -229,7 +229,7 @@ pub fn render_manpage_chat() -> String {
 /// Generates shell completion scripts for `git-mcs`.
 pub fn render_completions_mcs(shell: ShellKind) -> String {
     let subcommands = "derive show verify apply list rm";
-    let flags = "-C --repo --notes-ref --base -m --model --no-llm --allow-tool --tools --no-default-tools --shell --metric --max-iterations --max-stalls --timeout --no-note -o --output -f --force --check-determinism --record-llm --replay-llm --json --body-only --residual-only --stats --allow-dirty --dry-run -q --quiet --generate-completions --generate-manpage";
+    let flags = "-C --repo --notes-ref -n --max-count --all -y --yes --verify --base --min-savings-bytes --min-compression-percent -m --model --no-llm --allow-tool --tools --no-default-tools --shell --metric --max-iterations --max-stalls --timeout --no-note -o --output -f --force --check-determinism --record-llm --replay-llm --json --body-only --residual-only --stats --allow-dirty --dry-run -q --quiet --generate-completions --generate-manpage";
     match shell {
         ShellKind::Bash => format!(
             "# Bash completion for git-mcs\n\
@@ -303,9 +303,9 @@ pub fn render_manpage_mcs() -> String {
          into \\fItip\\fR with exact tree equivalence, and stores it in Git notes (\\fBrefs/notes/mcs\\fR by default) \
          without mutating commit history.\n\
          .SH SUBCOMMANDS\n\
-         .TP\n\\fBderive\\fR [\\fIREVISION_OR_RANGE\\fR]\nDerive, verify, and store an MCS note (default subcommand).\n\
+         .TP\n\\fBderive\\fR [\\fIREVISION_OR_RANGE\\fR] [\\fB-n\\fR \\fIN|inf\\fR] [\\fB--all\\fR] [\\fB--verify\\fR]\nDerive, verify, and store an MCS note (default subcommand). Use \\fB-n N\\fR / \\fB-n inf\\fR / \\fB--all\\fR for batch history processing (confirms when > 10 commits unless \\fB--yes\\fR is passed). Rejects scripts that do not meet \\fB--min-savings-bytes\\fR (default 64) or \\fB--min-compression-percent\\fR (default 10%). Pass \\fB--verify\\fR to list and validate existing MCS notes instead of deriving new ones.\n\
          .TP\n\\fBshow\\fR [\\fIREV\\fR]\nPrint the stored MCS note (supports \\fB--body-only\\fR, \\fB--residual-only\\fR, \\fB--stats\\fR, \\fB--json\\fR).\n\
-         .TP\n\\fBverify\\fR [\\fIREV\\fR]\nRe-execute the stored MCS note in a clean scratch worktree and assert exact tree equivalence.\n\
+         .TP\n\\fBverify\\fR [\\fIREV\\fR] [\\fB-n\\fR \\fIN|inf\\fR] [\\fB--all\\fR]\nRe-execute and verify stored MCS note(s) in a clean scratch worktree and assert exact tree equivalence.\n\
          .TP\n\\fBapply\\fR [\\fIREV\\fR]\nExecute the stored MCS script in the current working tree (use \\fB--body-only\\fR to replay only the scripted transformation).\n\
          .TP\n\\fBlist\\fR\nList commits that have stored MCS notes and their compression ratios.\n\
          .TP\n\\fBrm\\fR [\\fIREV\\fR]\nRemove the MCS note from \\fIREV\\fR.\n\

@@ -1,7 +1,8 @@
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::str::FromStr;
 
 use anyhow::{bail, Result};
 use clap::{Args, Parser, Subcommand};
@@ -11,6 +12,7 @@ use commit_untangle_core::mcs::{
     McsRunReport, McsScript, McsShell, DEFAULT_ALLOWED_TOOLS, MCS_FORMAT_VERSION,
 };
 use commit_untangle_git::mcs_runner::{McsWorktreeEvaluator, ToolSandbox};
+use commit_untangle_git::notes::EMPTY_TREE_OID;
 use commit_untangle_git::{GitBackend, GitCliBackend, TargetSpec};
 use commit_untangle_llm::prompts::{build_mcs_iteration_prompt, McsPromptContext};
 use commit_untangle_llm::{
@@ -20,6 +22,33 @@ use commit_untangle_llm::{
 use crate::config::resolve_mcs_defaults;
 use crate::packaging::{render_completions_mcs, render_manpage_mcs, ShellKind};
 use crate::{EXIT_INVARIANT_VIOLATION, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
+
+const CONFIRM_COMMIT_THRESHOLD: usize = 10;
+
+/// Commit count selector for `-n / --max-count`: either a positive integer or `inf`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommitCount {
+    Count(usize),
+    Infinite,
+}
+
+impl FromStr for CommitCount {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        let trimmed = s.trim();
+        if trimmed.eq_ignore_ascii_case("inf") || trimmed.eq_ignore_ascii_case("infinity") {
+            return Ok(Self::Infinite);
+        }
+        let n: usize = trimmed.parse().map_err(|_| {
+            format!("invalid commit count '{s}' (expected a positive integer or 'inf')")
+        })?;
+        if n == 0 {
+            return Err("commit count must be >= 1 (or 'inf')".to_owned());
+        }
+        Ok(Self::Count(n))
+    }
+}
 
 #[derive(Debug, Parser)]
 #[command(
@@ -70,9 +99,33 @@ pub struct McsDeriveArgs {
     #[arg(value_name = "REVISION_OR_RANGE")]
     pub target: Option<String>,
 
+    /// Process the last N commits (or 'inf' for entire history)
+    #[arg(short = 'n', long = "max-count", value_name = "N|inf")]
+    pub max_count: Option<CommitCount>,
+
+    /// Process all commits reachable from all branches
+    #[arg(long = "all")]
+    pub all: bool,
+
+    /// Skip confirmation prompt when processing more than 10 commits
+    #[arg(short = 'y', long = "yes")]
+    pub yes: bool,
+
+    /// List and validate existing MCS notes instead of computing new scripts
+    #[arg(long = "verify")]
+    pub verify: bool,
+
     /// Explicit base revision (equivalent to <BASE>..<REVISION>)
     #[arg(long = "base", value_name = "REV")]
     pub base: Option<String>,
+
+    /// Minimum raw byte savings required over the 0-length baseline script
+    #[arg(long = "min-savings-bytes", value_name = "BYTES")]
+    pub min_savings_bytes: Option<usize>,
+
+    /// Minimum percent compression required over the 0-length baseline script (0..=100)
+    #[arg(long = "min-compression-percent", value_name = "PERCENT")]
+    pub min_compression_percent: Option<f64>,
 
     /// Provider-qualified LLM identifier (e.g. anthropic::claude-sonnet-4-5)
     #[arg(short = 'm', long = "model", value_name = "PROVIDER::ID")]
@@ -180,6 +233,14 @@ pub struct McsVerifyArgs {
     #[arg(value_name = "REV")]
     pub rev: Option<String>,
 
+    /// List and verify MCS notes across the last N commits (or 'inf' for entire history)
+    #[arg(short = 'n', long = "max-count", value_name = "N|inf")]
+    pub max_count: Option<CommitCount>,
+
+    /// List and verify MCS notes across all commits reachable from all branches
+    #[arg(long = "all")]
+    pub all: bool,
+
     /// Additional whitelisted tools required by the script
     #[arg(long = "allow-tool", value_name = "TOOL")]
     pub allow_tool: Vec<String>,
@@ -191,6 +252,14 @@ pub struct McsVerifyArgs {
     /// Print verification result as JSON
     #[arg(long = "json")]
     pub json_stdout: bool,
+
+    /// Suppress non-essential status messages on stderr
+    #[arg(short = 'q', long = "quiet")]
+    pub quiet: bool,
+
+    /// Optional repository pathspecs restricting commit traversal
+    #[arg(last = true, value_name = "PATHSPECS")]
+    pub pathspecs: Vec<String>,
 }
 
 #[derive(Debug, Args)]
@@ -351,7 +420,13 @@ where
     let cmd = cli.command.unwrap_or_else(|| {
         McsCommand::Derive(McsDeriveArgs {
             target: None,
+            max_count: None,
+            all: false,
+            yes: false,
+            verify: false,
             base: None,
+            min_savings_bytes: None,
+            min_compression_percent: None,
             model: None,
             no_llm: false,
             allow_tool: Vec::new(),
@@ -384,12 +459,210 @@ where
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct McsSavingsSummary {
+    pub baseline_bytes: usize,
+    pub total_bytes: usize,
+    pub savings_bytes: usize,
+    pub savings_percent: f64,
+}
+
+/// Evaluates whether a derived MCS script meaningfully improves upon the 0-length baseline script.
+///
+/// Always rejects empty scripts or scripts whose total byte size is not strictly smaller than the
+/// baseline diff. When both `min_bytes` and `min_percent` are `Some`, satisfying **either**
+/// threshold accepts the MCS. When only one threshold is `Some`, that threshold must be satisfied.
+pub fn evaluate_mcs_savings(
+    body: &str,
+    baseline_bytes: usize,
+    residual_bytes: usize,
+    min_bytes: Option<usize>,
+    min_percent: Option<f64>,
+) -> std::result::Result<McsSavingsSummary, String> {
+    let body_bytes = body.trim().len();
+    let total_bytes = body_bytes.saturating_add(residual_bytes);
+    let savings_bytes = baseline_bytes.saturating_sub(total_bytes);
+    let savings_percent = if baseline_bytes == 0 {
+        0.0
+    } else {
+        (savings_bytes as f64 / baseline_bytes as f64) * 100.0
+    };
+
+    if body_bytes == 0 || total_bytes >= baseline_bytes || savings_bytes == 0 {
+        return Err(format!(
+            "MCS script is not better than the 0-length baseline script (baseline={baseline_bytes}B, total={total_bytes}B, saved=0B)"
+        ));
+    }
+
+    let meets = match (min_bytes, min_percent) {
+        (Some(b), Some(p)) => savings_bytes >= b || savings_percent >= p,
+        (Some(b), None) => savings_bytes >= b,
+        (None, Some(p)) => savings_percent >= p,
+        (None, None) => true,
+    };
+
+    if !meets {
+        let req_desc = match (min_bytes, min_percent) {
+            (Some(b), Some(p)) => format!(">= {b}B or >= {p:.1}%"),
+            (Some(b), None) => format!(">= {b}B"),
+            (None, Some(p)) => format!(">= {p:.1}%"),
+            (None, None) => "> 0B".to_owned(),
+        };
+        return Err(format!(
+            "MCS savings below threshold (baseline={baseline_bytes}B, total={total_bytes}B, saved={savings_bytes}B / {savings_percent:.1}%; requires {req_desc})"
+        ));
+    }
+
+    Ok(McsSavingsSummary {
+        baseline_bytes,
+        total_bytes,
+        savings_bytes,
+        savings_percent,
+    })
+}
+
+fn resolve_savings_thresholds(
+    cli_bytes: Option<usize>,
+    cli_percent: Option<f64>,
+    defaults: &crate::config::McsDefaults,
+) -> std::result::Result<(Option<usize>, Option<f64>), String> {
+    if let Some(pct) = cli_percent {
+        if !pct.is_finite() || !(0.0..=100.0).contains(&pct) {
+            return Err(format!(
+                "invalid --min-compression-percent `{pct}` (expected a number in 0..=100)"
+            ));
+        }
+    }
+    match (cli_bytes, cli_percent) {
+        (Some(b), Some(p)) => Ok((Some(b), Some(p))),
+        (Some(b), None) => Ok((Some(b), None)),
+        (None, Some(p)) => Ok((None, Some(p))),
+        (None, None) => Ok((
+            Some(defaults.min_savings_bytes),
+            Some(defaults.min_compression_percent),
+        )),
+    }
+}
+
+fn resolve_commit_list(
+    backend: &GitCliBackend,
+    target: Option<&str>,
+    max_count: Option<CommitCount>,
+    all: bool,
+    pathspecs: &[String],
+) -> std::result::Result<Vec<String>, i32> {
+    let mut cmd_args: Vec<String> = vec!["rev-list".to_owned()];
+    if let Some(CommitCount::Count(n)) = max_count {
+        cmd_args.push(format!("--max-count={n}"));
+    }
+    if all {
+        cmd_args.push("--branches".to_owned());
+        cmd_args.push("HEAD".to_owned());
+    } else {
+        cmd_args.push(target.unwrap_or("HEAD").to_owned());
+    }
+    if !pathspecs.is_empty() {
+        cmd_args.push("--".to_owned());
+        cmd_args.extend(pathspecs.iter().cloned());
+    }
+
+    let out = Command::new("git")
+        .current_dir(backend.root())
+        .args(&cmd_args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output();
+
+    match out {
+        Ok(o) if o.status.success() => {
+            let commits: Vec<String> = String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect();
+            Ok(commits)
+        }
+        Ok(o) => {
+            eprintln!(
+                "error: failed to resolve commits (`git {}`): {}",
+                cmd_args.join(" "),
+                String::from_utf8_lossy(&o.stderr).trim()
+            );
+            Err(EXIT_USAGE_OR_CONFIG)
+        }
+        Err(e) => {
+            eprintln!("error: failed to invoke git: {e}");
+            Err(EXIT_PRECONDITION)
+        }
+    }
+}
+
+fn resolve_parent_or_empty_tree(backend: &GitCliBackend, commit_oid: &str) -> String {
+    let out = Command::new("git")
+        .current_dir(backend.root())
+        .args(["rev-parse", "--verify", "--quiet", &format!("{commit_oid}^")])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output();
+    match out {
+        Ok(o) if o.status.success() => {
+            let parent = String::from_utf8_lossy(&o.stdout).trim().to_owned();
+            if parent.is_empty() {
+                EMPTY_TREE_OID.to_owned()
+            } else {
+                parent
+            }
+        }
+        _ => EMPTY_TREE_OID.to_owned(),
+    }
+}
+
+fn confirm_batch_operation(count: usize, operation: &str) -> bool {
+    let mut stderr = std::io::stderr();
+    let _ = write!(
+        stderr,
+        "About to process {count} commits ({operation}). Continue? [y/N] "
+    );
+    let _ = stderr.flush();
+    let mut line = String::new();
+    match std::io::stdin().lock().read_line(&mut line) {
+        Ok(0) | Err(_) => false,
+        Ok(_) => matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes"),
+    }
+}
+
 async fn cmd_derive(
     backend: &GitCliBackend,
     defaults: &crate::config::McsDefaults,
     notes_ref: &str,
     args: McsDeriveArgs,
 ) -> i32 {
+    if args.verify {
+        return cmd_verify(
+            backend,
+            defaults,
+            notes_ref,
+            McsVerifyArgs {
+                rev: args.target,
+                max_count: args.max_count,
+                all: args.all,
+                allow_tool: args.allow_tool,
+                timeout: args.timeout,
+                json_stdout: args.json_stdout,
+                quiet: args.quiet,
+                pathspecs: args.pathspecs,
+            },
+        );
+    }
+
+    let (min_savings_bytes, min_compression_percent) =
+        match resolve_savings_thresholds(args.min_savings_bytes, args.min_compression_percent, defaults) {
+            Ok(pair) => pair,
+            Err(msg) => {
+                eprintln!("error: {msg}");
+                return EXIT_USAGE_OR_CONFIG;
+            }
+        };
+
     let shell = match args.shell {
         Some(ref s) => match s.parse::<McsShell>() {
             Ok(sh) => sh,
@@ -455,6 +728,216 @@ async fn cmd_derive(
         None
     };
 
+    let opts = McsDeriveOptions {
+        shell,
+        metric,
+        max_iterations: args.max_iterations.unwrap_or(defaults.max_iterations),
+        max_stalls: args.max_stalls.unwrap_or(defaults.max_stalls),
+        min_improvement: 1,
+        timeout_secs: args.timeout.unwrap_or(defaults.timeout_secs),
+        allow_tools,
+        use_default_tools: !args.no_default_tools,
+        model_name: if args.no_llm { None } else { model_name },
+        notes_ref: if args.no_note {
+            None
+        } else {
+            Some(notes_ref.to_owned())
+        },
+        check_determinism: args.check_determinism,
+        quiet: args.quiet,
+    };
+
+    // Batch mode: `-n <N|inf>` or `--all`
+    if args.max_count.is_some() || args.all {
+        if args.base.is_some() {
+            eprintln!("error: `--base` cannot be combined with `-n` or `--all`");
+            return EXIT_USAGE_OR_CONFIG;
+        }
+        if args.output.is_some() {
+            eprintln!("error: `--output` cannot be combined with batch mode (`-n` / `--all`)");
+            return EXIT_USAGE_OR_CONFIG;
+        }
+        let commits = match resolve_commit_list(
+            backend,
+            args.target.as_deref(),
+            args.max_count,
+            args.all,
+            &args.pathspecs,
+        ) {
+            Ok(c) => c,
+            Err(code) => return code,
+        };
+
+        if commits.is_empty() {
+            if !args.quiet {
+                eprintln!("[git-mcs] No commits matched selection.");
+            }
+            if args.json_stdout {
+                let _ = writeln!(std::io::stdout(), "[]");
+            }
+            return EXIT_OK;
+        }
+
+        if commits.len() > CONFIRM_COMMIT_THRESHOLD && !args.yes {
+            if !confirm_batch_operation(commits.len(), "MCS derivation") {
+                eprintln!("Aborted.");
+                return EXIT_PRECONDITION;
+            }
+        }
+
+        let mut stored = 0usize;
+        let mut rejected = 0usize;
+        let mut skipped = 0usize;
+        let mut failed = 0usize;
+        let mut json_results = Vec::with_capacity(commits.len());
+
+        for oid in &commits {
+            let short = &oid[..10.min(oid.len())];
+            let subject = backend.commit_subject(oid).unwrap_or_default();
+
+            if !args.no_note && !args.force {
+                match backend.read_note(notes_ref, oid) {
+                    Ok(Some(_)) => {
+                        skipped += 1;
+                        if !args.quiet {
+                            eprintln!(
+                                "[git-mcs] {short}: skipped (MCS note already exists; pass --force to overwrite) — {subject}"
+                            );
+                        }
+                        json_results.push(serde_json::json!({
+                            "commit": oid,
+                            "subject": subject,
+                            "status": "skipped",
+                            "reason": "MCS note already exists",
+                        }));
+                        continue;
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        failed += 1;
+                        eprintln!("error: {short}: {e}");
+                        json_results.push(serde_json::json!({
+                            "commit": oid,
+                            "subject": subject,
+                            "status": "error",
+                            "reason": e.to_string(),
+                        }));
+                        continue;
+                    }
+                }
+            }
+
+            let base = resolve_parent_or_empty_tree(backend, oid);
+            match derive_mcs(
+                backend,
+                &base,
+                oid,
+                &args.pathspecs,
+                semantic_model.as_deref(),
+                &opts,
+            )
+            .await
+            {
+                Ok(out) => {
+                    match evaluate_mcs_savings(
+                        &out.script.body,
+                        out.baseline_bytes,
+                        out.script.residual.len(),
+                        min_savings_bytes,
+                        min_compression_percent,
+                    ) {
+                        Ok(savings) => {
+                            let rendered = out.script.render();
+                            if !args.no_note {
+                                if let Err(e) = backend.write_note(
+                                    notes_ref,
+                                    oid,
+                                    rendered.as_slice(),
+                                    args.force,
+                                ) {
+                                    failed += 1;
+                                    eprintln!("error: {short}: failed to store MCS note: {e}");
+                                    json_results.push(serde_json::json!({
+                                        "commit": oid,
+                                        "subject": subject,
+                                        "status": "error",
+                                        "reason": e.to_string(),
+                                    }));
+                                    continue;
+                                }
+                            }
+                            stored += 1;
+                            if !args.quiet {
+                                eprintln!(
+                                    "[git-mcs] {short}: stored (baseline={}B -> total={}B, saved={}B / {:.1}%) — {subject}",
+                                    savings.baseline_bytes,
+                                    savings.total_bytes,
+                                    savings.savings_bytes,
+                                    savings.savings_percent
+                                );
+                            }
+                            json_results.push(serde_json::json!({
+                                "commit": oid,
+                                "subject": subject,
+                                "status": "stored",
+                                "accepted": true,
+                                "report": out.report,
+                            }));
+                        }
+                        Err(reason) => {
+                            rejected += 1;
+                            if !args.quiet {
+                                eprintln!("[git-mcs] {short}: rejected ({reason}) — {subject}");
+                            }
+                            json_results.push(serde_json::json!({
+                                "commit": oid,
+                                "subject": subject,
+                                "status": "rejected",
+                                "accepted": false,
+                                "reason": reason,
+                                "report": out.report,
+                            }));
+                        }
+                    }
+                }
+                Err(e) => {
+                    failed += 1;
+                    eprintln!("error: {short}: {e}");
+                    json_results.push(serde_json::json!({
+                        "commit": oid,
+                        "subject": subject,
+                        "status": "error",
+                        "reason": e.to_string(),
+                    }));
+                }
+            }
+        }
+
+        if !args.quiet {
+            eprintln!(
+                "[git-mcs] Processed {} commit(s): {} stored, {} rejected, {} skipped, {} error(s)",
+                commits.len(),
+                stored,
+                rejected,
+                skipped,
+                failed
+            );
+        }
+        if args.json_stdout {
+            let _ = writeln!(
+                std::io::stdout(),
+                "{}",
+                serde_json::to_string_pretty(&json_results).unwrap()
+            );
+        }
+        return if failed > 0 {
+            EXIT_INVARIANT_VIOLATION
+        } else {
+            EXIT_OK
+        };
+    }
+
+    // Single target mode
     let target_spec = TargetSpec {
         spec: args.target.unwrap_or_else(|| "HEAD".to_owned()),
         base_override: args.base,
@@ -485,25 +968,6 @@ async fn cmd_derive(
         }
     }
 
-    let opts = McsDeriveOptions {
-        shell,
-        metric,
-        max_iterations: args.max_iterations.unwrap_or(defaults.max_iterations),
-        max_stalls: args.max_stalls.unwrap_or(defaults.max_stalls),
-        min_improvement: 1,
-        timeout_secs: args.timeout.unwrap_or(defaults.timeout_secs),
-        allow_tools,
-        use_default_tools: !args.no_default_tools,
-        model_name: if args.no_llm { None } else { model_name },
-        notes_ref: if args.no_note {
-            None
-        } else {
-            Some(notes_ref.to_owned())
-        },
-        check_determinism: args.check_determinism,
-        quiet: args.quiet,
-    };
-
     let out = match derive_mcs(
         backend,
         &target.base,
@@ -520,6 +984,31 @@ async fn cmd_derive(
             return EXIT_INVARIANT_VIOLATION;
         }
     };
+
+    if let Err(reason) = evaluate_mcs_savings(
+        &out.script.body,
+        out.baseline_bytes,
+        out.script.residual.len(),
+        min_savings_bytes,
+        min_compression_percent,
+    ) {
+        if !args.quiet {
+            eprintln!("[git-mcs] {}: rejected ({reason})", target.short_id);
+        }
+        if args.json_stdout {
+            let payload = serde_json::json!({
+                "accepted": false,
+                "rejection_reason": reason,
+                "report": out.report,
+            });
+            let _ = writeln!(
+                std::io::stdout(),
+                "{}",
+                serde_json::to_string_pretty(&payload).unwrap()
+            );
+        }
+        return EXIT_PRECONDITION;
+    }
 
     let rendered = out.script.render();
 
@@ -678,12 +1167,201 @@ fn cmd_show(backend: &GitCliBackend, notes_ref: &str, args: McsShowArgs) -> i32 
     EXIT_OK
 }
 
+fn verify_single_note_raw(
+    backend: &GitCliBackend,
+    defaults: &crate::config::McsDefaults,
+    raw: &[u8],
+    parsed: &McsScript,
+    extra_cli_tools: &[String],
+    timeout_secs: u64,
+) -> std::result::Result<bool, String> {
+    let mut extra_tools = defaults.allow_tools.clone();
+    for t in parsed.metadata.tools.iter().chain(extra_cli_tools.iter()) {
+        if !DEFAULT_ALLOWED_TOOLS.contains(&t.as_str()) && !extra_tools.contains(t) {
+            extra_tools.push(t.clone());
+        }
+    }
+    let sandbox = ToolSandbox::new(DEFAULT_ALLOWED_TOOLS, &extra_tools).map_err(|e| e.to_string())?;
+    let evaluator =
+        McsWorktreeEvaluator::open(backend.root(), &parsed.metadata.base).map_err(|e| e.to_string())?;
+    evaluator
+        .verify_full_script(
+            raw,
+            parsed.metadata.shell,
+            &parsed.metadata.tip_tree,
+            &sandbox,
+            timeout_secs,
+        )
+        .map_err(|e| e.to_string())
+}
+
 fn cmd_verify(
     backend: &GitCliBackend,
     defaults: &crate::config::McsDefaults,
     notes_ref: &str,
     args: McsVerifyArgs,
 ) -> i32 {
+    let timeout = args.timeout.unwrap_or(defaults.timeout_secs);
+
+    // Batch verify mode (`git mcs --verify -n 5`, `git mcs verify -n inf`, `git mcs verify --all`)
+    if args.max_count.is_some() || args.all {
+        let commits = match resolve_commit_list(
+            backend,
+            args.rev.as_deref(),
+            args.max_count,
+            args.all,
+            &args.pathspecs,
+        ) {
+            Ok(c) => c,
+            Err(code) => return code,
+        };
+
+        let mut ok_count = 0usize;
+        let mut failed_count = 0usize;
+        let mut missing_count = 0usize;
+        let mut json_rows = Vec::with_capacity(commits.len());
+
+        for oid in &commits {
+            let short = &oid[..10.min(oid.len())];
+            let subject = backend.commit_subject(oid).unwrap_or_default();
+
+            let raw = match backend.read_note(notes_ref, oid) {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => {
+                    missing_count += 1;
+                    if !args.json_stdout {
+                        println!("{short}  NONE                           {subject}");
+                    }
+                    json_rows.push(serde_json::json!({
+                        "commit": oid,
+                        "subject": subject,
+                        "status": "missing",
+                        "verified": serde_json::Value::Null,
+                    }));
+                    continue;
+                }
+                Err(e) => {
+                    failed_count += 1;
+                    if !args.json_stdout {
+                        println!("{short}  FAILED  (read error: {e})  {subject}");
+                    }
+                    json_rows.push(serde_json::json!({
+                        "commit": oid,
+                        "subject": subject,
+                        "status": "failed",
+                        "verified": false,
+                        "error": e.to_string(),
+                    }));
+                    continue;
+                }
+            };
+
+            let parsed = match McsScript::parse(raw.as_slice()) {
+                Ok(s) => s,
+                Err(e) => {
+                    failed_count += 1;
+                    if !args.json_stdout {
+                        println!("{short}  FAILED  (malformed note: {e})  {subject}");
+                    }
+                    json_rows.push(serde_json::json!({
+                        "commit": oid,
+                        "subject": subject,
+                        "status": "failed",
+                        "verified": false,
+                        "error": e.to_string(),
+                    }));
+                    continue;
+                }
+            };
+
+            match verify_single_note_raw(
+                backend,
+                defaults,
+                raw.as_slice(),
+                &parsed,
+                &args.allow_tool,
+                timeout,
+            ) {
+                Ok(true) => {
+                    ok_count += 1;
+                    let m = &parsed.metadata;
+                    if !args.json_stdout {
+                        println!(
+                            "{short}  OK      {:>7} -> {:<7} ({:>5.1}%)  {subject}",
+                            m.baseline_cost,
+                            m.total_cost,
+                            m.ratio() * 100.0
+                        );
+                    }
+                    json_rows.push(serde_json::json!({
+                        "commit": oid,
+                        "subject": subject,
+                        "status": "ok",
+                        "verified": true,
+                        "baseline_cost": m.baseline_cost,
+                        "total_cost": m.total_cost,
+                        "ratio": m.ratio(),
+                    }));
+                }
+                Ok(false) => {
+                    failed_count += 1;
+                    let m = &parsed.metadata;
+                    if !args.json_stdout {
+                        println!(
+                            "{short}  FAILED  {:>7} -> {:<7} ({:>5.1}%)  {subject} (tree mismatch)",
+                            m.baseline_cost,
+                            m.total_cost,
+                            m.ratio() * 100.0
+                        );
+                    }
+                    json_rows.push(serde_json::json!({
+                        "commit": oid,
+                        "subject": subject,
+                        "status": "failed",
+                        "verified": false,
+                        "error": format!("did not reproduce tip tree {}", m.tip_tree),
+                    }));
+                }
+                Err(e) => {
+                    failed_count += 1;
+                    if !args.json_stdout {
+                        println!("{short}  FAILED  ({e})  {subject}");
+                    }
+                    json_rows.push(serde_json::json!({
+                        "commit": oid,
+                        "subject": subject,
+                        "status": "failed",
+                        "verified": false,
+                        "error": e,
+                    }));
+                }
+            }
+        }
+
+        if args.json_stdout {
+            let _ = writeln!(
+                std::io::stdout(),
+                "{}",
+                serde_json::to_string_pretty(&json_rows).unwrap()
+            );
+        } else if !args.quiet {
+            eprintln!(
+                "[git-mcs] Verified {} commit(s): {} ok, {} failed, {} without MCS note",
+                commits.len(),
+                ok_count,
+                failed_count,
+                missing_count
+            );
+        }
+
+        return if failed_count > 0 {
+            EXIT_INVARIANT_VIOLATION
+        } else {
+            EXIT_OK
+        };
+    }
+
+    // Single-commit verify mode
     let oid = match resolve_single_commit(backend, args.rev.as_deref()) {
         Ok(o) => o,
         Err(code) => return code,
@@ -693,34 +1371,12 @@ fn cmd_verify(
         Err(code) => return code,
     };
 
-    let mut extra_tools = defaults.allow_tools.clone();
-    for t in parsed.metadata.tools.iter().chain(args.allow_tool.iter()) {
-        if !DEFAULT_ALLOWED_TOOLS.contains(&t.as_str()) && !extra_tools.contains(t) {
-            extra_tools.push(t.clone());
-        }
-    }
-
-    let sandbox = match ToolSandbox::new(DEFAULT_ALLOWED_TOOLS, &extra_tools) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("error: {e}");
-            return EXIT_PRECONDITION;
-        }
-    };
-    let evaluator = match McsWorktreeEvaluator::open(backend.root(), &parsed.metadata.base) {
-        Ok(e) => e,
-        Err(e) => {
-            eprintln!("error: {e}");
-            return EXIT_PRECONDITION;
-        }
-    };
-
-    let timeout = args.timeout.unwrap_or(defaults.timeout_secs);
-    let ok = match evaluator.verify_full_script(
+    let ok = match verify_single_note_raw(
+        backend,
+        defaults,
         raw.as_slice(),
-        parsed.metadata.shell,
-        &parsed.metadata.tip_tree,
-        &sandbox,
+        &parsed,
+        &args.allow_tool,
         timeout,
     ) {
         Ok(v) => v,
@@ -1009,6 +1665,7 @@ pub struct McsDeriveOutput {
     pub script: McsScript,
     pub report: McsRunReport,
     pub lessons: Vec<LessonEntry>,
+    pub baseline_bytes: usize,
 }
 
 /// Runs the iterative MCS derivation and verification loop between `base` and `tip`.
@@ -1029,6 +1686,7 @@ pub async fn derive_mcs(
     let tip_tree = backend.resolve_tree_oid(tip)?;
 
     let baseline_residual = backend.binary_diff_trees(&base_tree, &tip_tree, pathspecs)?;
+    let baseline_bytes = baseline_residual.len();
     let baseline_score = score_mdl("", baseline_residual.as_slice(), opts.metric);
 
     let default_tools: &[&str] = if opts.use_default_tools {
@@ -1363,6 +2021,7 @@ pub async fn derive_mcs(
         script,
         report,
         lessons,
+        baseline_bytes,
     })
 }
 
@@ -1597,5 +2256,35 @@ mod tests {
         assert_eq!(out.report.final_total_cost, out.report.baseline_cost);
         assert!(out.script.body.is_empty());
         });
+    }
+
+    #[test]
+    fn parses_commit_count_and_evaluates_savings_thresholds() {
+        assert_eq!("5".parse::<CommitCount>().unwrap(), CommitCount::Count(5));
+        assert_eq!("inf".parse::<CommitCount>().unwrap(), CommitCount::Infinite);
+        assert_eq!("INF".parse::<CommitCount>().unwrap(), CommitCount::Infinite);
+        assert!("0".parse::<CommitCount>().is_err());
+        assert!("abc".parse::<CommitCount>().is_err());
+
+        // 0-length script is always rejected
+        assert!(evaluate_mcs_savings("", 1000, 1000, Some(64), Some(10.0)).is_err());
+        // No savings is always rejected
+        assert!(evaluate_mcs_savings("true", 100, 100, Some(1), Some(1.0)).is_err());
+
+        // Default either-or (64B or 10%):
+        // Small commit saving 40B out of 100B (40% >= 10%) -> accepted
+        assert!(evaluate_mcs_savings("sed ...", 100, 53, Some(64), Some(10.0)).is_ok());
+        // Large commit saving 200B out of 10000B (2% < 10%, but 200B >= 64B) -> accepted
+        assert!(evaluate_mcs_savings("sed ...", 10_000, 9_793, Some(64), Some(10.0)).is_ok());
+        // Tiny savings failing both (20B < 64B and 2% < 10%) -> rejected
+        assert!(evaluate_mcs_savings("sed ...", 1_000, 973, Some(64), Some(10.0)).is_err());
+
+        // Bytes-only override: 40B saved (40%) rejected when min_bytes=100
+        assert!(evaluate_mcs_savings("sed ...", 100, 53, Some(100), None).is_err());
+        assert!(evaluate_mcs_savings("sed ...", 200, 53, Some(100), None).is_ok());
+
+        // Percent-only override: 200B saved (2%) rejected when min_percent=10.0
+        assert!(evaluate_mcs_savings("sed ...", 10_000, 9_793, None, Some(10.0)).is_err());
+        assert!(evaluate_mcs_savings("sed ...", 1_000, 800, None, Some(10.0)).is_ok());
     }
 }

@@ -9,6 +9,7 @@ use std::time::Duration;
 use commit_untangle_core::bytes::RawBytes;
 use commit_untangle_core::mcs::McsShell;
 
+use crate::notes::EMPTY_TREE_OID;
 use crate::tempdir::TempDir;
 use crate::worktree::TempWorktree;
 use crate::GitError;
@@ -174,7 +175,11 @@ pub struct McsWorktreeEvaluator {
 
 impl McsWorktreeEvaluator {
     pub fn open(repo_root: &Path, base_commit: &str) -> Result<Self, GitError> {
-        let worktree = TempWorktree::open(repo_root, base_commit)?;
+        let worktree = if base_commit.trim() == EMPTY_TREE_OID {
+            TempWorktree::open_empty(repo_root)?
+        } else {
+            TempWorktree::open(repo_root, base_commit)?
+        };
         let original_dot_git = fs::read(worktree.path().join(".git"))?;
         Ok(Self {
             base_commit: base_commit.to_owned(),
@@ -193,6 +198,12 @@ impl McsWorktreeEvaluator {
         let dot_git_path = self.worktree.path().join(".git");
         if fs::read(&dot_git_path).ok().as_deref() != Some(self.original_dot_git.as_slice()) {
             fs::write(&dot_git_path, &self.original_dot_git)?;
+        }
+
+        if self.base_commit.trim() == EMPTY_TREE_OID {
+            run_git_in_dir(self.worktree.path(), &["read-tree", "--empty"], None)?;
+            run_git_in_dir(self.worktree.path(), &["clean", "-fdx", "-q"], None)?;
+            return Ok(());
         }
 
         run_git_in_dir(

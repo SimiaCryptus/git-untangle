@@ -190,3 +190,266 @@ fn end_to_end_git_mcs_cli_lifecycle() {
     assert!(chat_mcs.status.success());
     assert!(String::from_utf8_lossy(&chat_mcs.stdout).contains(".TH GIT-MCS 1"));
 }
+
+#[test]
+fn rejects_non_improving_and_below_threshold_mcs() {
+    let dir = TempDir::new("git-mcs-reject").unwrap();
+    let root = dir.path();
+
+    git(root, &["init", "-q"]);
+    git(root, &["config", "user.name", "Test User"]);
+    git(root, &["config", "user.email", "test@example.com"]);
+
+    fs::create_dir_all(root.join("src")).unwrap();
+    for i in 1..=5 {
+        fs::write(
+            root.join(format!("src/f{i}.rs")),
+            format!("pub fn f{i}(x: OldName) -> OldName {{ x }}\n"),
+        )
+        .unwrap();
+    }
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "base"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+
+    for i in 1..=5 {
+        fs::write(
+            root.join(format!("src/f{i}.rs")),
+            format!("pub fn f{i}(x: NewName) -> NewName {{ x }}\n"),
+        )
+        .unwrap();
+    }
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "rename OldName to NewName"]);
+    let tip = git(root, &["rev-parse", "HEAD"]);
+
+    // 1. `--no-llm` produces a 0-length script -> must be rejected and NOT stored in notes
+    let no_llm = run_mcs(root, &["HEAD", "--no-llm"]);
+    assert!(!no_llm.status.success());
+    let stderr = String::from_utf8_lossy(&no_llm.stderr);
+    assert!(
+        stderr.contains("rejected"),
+        "expected rejection message, got: {stderr}"
+    );
+    let show = run_mcs(root, &["show", "HEAD"]);
+    assert!(!show.status.success(), "rejected MCS must not write a note");
+
+    // Record a real improving cassette
+    let cassette_dir = TempDir::new("git-mcs-reject-cassette").unwrap();
+    let cassette_path = cassette_dir.path().join("cassette.jsonl");
+    {
+        let (backend, _) = GitCliBackend::discover(root).unwrap();
+        let mock = MockModel::with_responses(vec![
+            json!({
+                "mode": "replace",
+                "script": "find src -name '*.rs' -exec sed -i 's/OldName/NewName/g' {} +",
+                "hypothesis": "bulk rename OldName -> NewName"
+            }),
+            json!({
+                "mode": "done",
+                "script": "",
+                "hypothesis": "done"
+            }),
+        ]);
+        let recording = RecordingModel::new(mock, &cassette_path);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(derive_mcs(
+            &backend,
+            &base,
+            &tip,
+            &[],
+            Some(&recording),
+            &McsDeriveOptions::default(),
+        ))
+        .unwrap();
+    }
+
+    // 2. High `--min-savings-bytes` rejects even an improving script
+    let too_strict_bytes = run_mcs(
+        root,
+        &[
+            "HEAD",
+            "--replay-llm",
+            cassette_path.to_str().unwrap(),
+            "--min-savings-bytes",
+            "50000",
+        ],
+    );
+    assert!(!too_strict_bytes.status.success());
+    assert!(String::from_utf8_lossy(&too_strict_bytes.stderr).contains("below threshold"));
+
+    // 3. High `--min-compression-percent` via git config also rejects
+    git(root, &["config", "--local", "mcs.minSavingsBytes", "50000"]);
+    git(
+        root,
+        &["config", "--local", "mcs.minCompressionPercent", "99.9"],
+    );
+    let too_strict_cfg = run_mcs(
+        root,
+        &["HEAD", "--replay-llm", cassette_path.to_str().unwrap()],
+    );
+    assert!(!too_strict_cfg.status.success());
+    assert!(String::from_utf8_lossy(&too_strict_cfg.stderr).contains("below threshold"));
+
+    // 4. Sensible CLI override accepts and stores note
+    let ok = run_mcs(
+        root,
+        &[
+            "HEAD",
+            "--replay-llm",
+            cassette_path.to_str().unwrap(),
+            "--min-compression-percent",
+            "20",
+        ],
+    );
+    assert!(
+        ok.status.success(),
+        "expected acceptance, stderr: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert!(run_mcs(root, &["verify", "HEAD"]).status.success());
+}
+
+#[test]
+fn batch_commit_selection_confirmation_and_verify_mode() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let dir = TempDir::new("git-mcs-batch").unwrap();
+    let root = dir.path();
+
+    git(root, &["init", "-q"]);
+    git(root, &["config", "user.name", "Test User"]);
+    git(root, &["config", "user.email", "test@example.com"]);
+
+    // Create 12 commits on main + 2 commits on a side branch (14 total across branches)
+    for i in 1..=12 {
+        fs::write(root.join("file.txt"), format!("commit {i}\n")).unwrap();
+        git(root, &["add", "file.txt"]);
+        git(root, &["commit", "-q", "-m", &format!("main commit {i}")]);
+    }
+    let main_head = git(root, &["rev-parse", "HEAD"]);
+    let main_prev = git(root, &["rev-parse", "HEAD~1"]);
+
+    git(root, &["checkout", "-q", "-b", "side", "HEAD~3"]);
+    for i in 1..=2 {
+        fs::write(root.join("side.txt"), format!("side {i}\n")).unwrap();
+        git(root, &["add", "side.txt"]);
+        git(root, &["commit", "-q", "-m", &format!("side commit {i}")]);
+    }
+    git(root, &["checkout", "-q", "-"]);
+
+    // 1. `git mcs -n 5 --no-llm --json`: processes exactly 5 commits (no confirmation since <= 10)
+    let n5 = run_mcs(root, &["-n", "5", "--no-llm", "--json"]);
+    assert!(
+        n5.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&n5.stderr)
+    );
+    let n5_rows: Vec<serde_json::Value> = serde_json::from_slice(&n5.stdout).unwrap();
+    assert_eq!(n5_rows.len(), 5);
+    assert!(n5_rows.iter().all(|r| r["status"] == "rejected"));
+
+    // 2. `git mcs -n inf --no-llm` has 12 commits (> 10): declining confirmation aborts with exact count
+    let mut abort_child = Command::new(GIT_MCS_BIN)
+        .current_dir(root)
+        .args(["-n", "inf", "--no-llm"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(abort_child.stdin.as_mut().unwrap(), "n").unwrap();
+    let abort_out = abort_child.wait_with_output().unwrap();
+    assert!(!abort_out.status.success());
+    let abort_stderr = String::from_utf8_lossy(&abort_out.stderr);
+    assert!(
+        abort_stderr.contains("12 commits"),
+        "prompt must report exact commit count (12): {abort_stderr}"
+    );
+    assert!(abort_stderr.contains("Aborted."));
+
+    // 3. Confirming with "y" proceeds across all 12 commits (including the root commit!)
+    let mut yes_child = Command::new(GIT_MCS_BIN)
+        .current_dir(root)
+        .args(["-n", "inf", "--no-llm", "--json"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(yes_child.stdin.as_mut().unwrap(), "y").unwrap();
+    let yes_out = yes_child.wait_with_output().unwrap();
+    assert!(
+        yes_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&yes_out.stderr)
+    );
+    let inf_rows: Vec<serde_json::Value> = serde_json::from_slice(&yes_out.stdout).unwrap();
+    assert_eq!(inf_rows.len(), 12);
+
+    // 4. `git mcs --all --yes --no-llm --json` processes all 14 commits across both branches
+    let all_out = run_mcs(root, &["--all", "--yes", "--no-llm", "--json"]);
+    assert!(
+        all_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&all_out.stderr)
+    );
+    let all_rows: Vec<serde_json::Value> = serde_json::from_slice(&all_out.stdout).unwrap();
+    assert_eq!(all_rows.len(), 14);
+
+    // 5. Attach a valid MCS note to `main_head` and test `git mcs --verify -n 5` & `--verify --all`
+    let (backend, _) = GitCliBackend::discover(root).unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let derived = rt
+        .block_on(derive_mcs(
+            &backend,
+            &main_prev,
+            &main_head,
+            &[],
+            None,
+            &McsDeriveOptions::default(),
+        ))
+        .unwrap();
+    let rendered = derived.script.render();
+    backend
+        .write_note("refs/notes/mcs", &main_head, rendered.as_slice(), true)
+        .unwrap();
+
+    let verify_n5 = run_mcs(root, &["--verify", "-n", "5", "--json"]);
+    assert!(
+        verify_n5.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&verify_n5.stderr)
+    );
+    let v5_rows: Vec<serde_json::Value> = serde_json::from_slice(&verify_n5.stdout).unwrap();
+    assert_eq!(v5_rows.len(), 5);
+    assert_eq!(v5_rows[0]["commit"], main_head);
+    assert_eq!(v5_rows[0]["status"], "ok");
+    assert_eq!(v5_rows[0]["verified"], true);
+    assert_eq!(v5_rows[1]["status"], "missing");
+
+    // Verify `git mcs verify --all` also works and never walks refs/notes/mcs
+    let verify_all = run_mcs(root, &["verify", "--all", "--json"]);
+    assert!(verify_all.status.success());
+    let vall_rows: Vec<serde_json::Value> = serde_json::from_slice(&verify_all.stdout).unwrap();
+    assert_eq!(vall_rows.len(), 14);
+    assert_eq!(
+        vall_rows.iter().filter(|r| r["status"] == "ok").count(),
+        1
+    );
+
+    // Tamper with the note and ensure `--verify -n 5` fails with non-zero exit code
+    backend
+        .write_note("refs/notes/mcs", &main_head, b"#!/bin/sh\nbroken note\n", true)
+        .unwrap();
+    let verify_bad = run_mcs(root, &["--verify", "-n", "5"]);
+    assert!(!verify_bad.status.success());
+    assert!(String::from_utf8_lossy(&verify_bad.stdout).contains("FAILED"));
+}
