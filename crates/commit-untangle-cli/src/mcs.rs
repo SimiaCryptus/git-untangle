@@ -6,9 +6,9 @@ use std::process::{Command, Stdio};
 use anyhow::{bail, Result};
 use clap::{Args, Parser, Subcommand};
 use commit_untangle_core::mcs::{
-    apply_proposal_body, lint_script, score_mdl, LessonEntry, LessonOutcome, McsActionMode,
-    McsIterationRecord, McsMetadata, McsMetric, McsProposal, McsRunReport, McsScript, McsShell,
-    DEFAULT_ALLOWED_TOOLS, MCS_FORMAT_VERSION,
+    apply_proposal_body, lint_script, score_mdl, summarize_residual_patterns, LessonEntry,
+    LessonOutcome, McsActionMode, McsIterationRecord, McsMetadata, McsMetric, McsProposal,
+    McsRunReport, McsScript, McsShell, DEFAULT_ALLOWED_TOOLS, MCS_FORMAT_VERSION,
 };
 use commit_untangle_git::mcs_runner::{McsWorktreeEvaluator, ToolSandbox};
 use commit_untangle_git::{GitBackend, GitCliBackend, TargetSpec};
@@ -1052,6 +1052,8 @@ pub async fn derive_mcs(
                 break;
             }
 
+            let (residual_stat, pattern_hints) =
+                summarize_residual_patterns(best_residual.as_slice());
             let prompt_ctx = McsPromptContext {
                 iteration: iter,
                 max_iterations: opts.max_iterations,
@@ -1063,8 +1065,12 @@ pub async fn derive_mcs(
                 current_score: best_score,
                 current_body: &best_body,
                 residual_bytes: best_residual.as_slice(),
-                residual_stat: None,
-                pattern_hints: &[],
+                residual_stat: if residual_stat.is_empty() {
+                    None
+                } else {
+                    Some(residual_stat.as_str())
+                },
+                pattern_hints: &pattern_hints,
                 lessons: &lessons,
             };
             let req = build_mcs_iteration_prompt(&prompt_ctx);

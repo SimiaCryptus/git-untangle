@@ -9,6 +9,7 @@ use commit_untangle_llm::{MockModel, RecordingModel};
 use serde_json::json;
 
 const GIT_MCS_BIN: &str = env!("CARGO_BIN_EXE_git-mcs");
+const GIT_CHAT_BIN: &str = env!("CARGO_BIN_EXE_git-chat");
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
@@ -179,4 +180,13 @@ fn end_to_end_git_mcs_cli_lifecycle() {
     let man = run_mcs(root, &["--generate-manpage"]);
     assert!(man.status.success());
     assert!(String::from_utf8_lossy(&man.stdout).contains(".TH GIT-MCS 1"));
+
+    // 8. `git-chat mcs` dispatch
+    let chat_mcs = Command::new(GIT_CHAT_BIN)
+        .current_dir(root)
+        .args(["mcs", "--generate-manpage"])
+        .output()
+        .expect("git-chat mcs invocation");
+    assert!(chat_mcs.status.success());
+    assert!(String::from_utf8_lossy(&chat_mcs.stdout).contains(".TH GIT-MCS 1"));
 }

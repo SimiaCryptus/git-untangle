@@ -173,6 +173,8 @@ where
                  or `git config untangle.chatMaxBytes`).\n\n  \
                  git chat untangle [OPTIONS] [REV_OR_RANGE] [-- <PATHS>...]\n      \
                  Decompose a commit or range into an ordered DAG of atomic operations\n\n  \
+                 git chat mcs [derive|show|verify|apply|list|rm] [OPTIONS] [REV]\n      \
+                 Derive, verify, and manage Minimum Change Scripts stored in Git notes\n\n  \
                  git chat --mcp-git-server | --mcp-log-server | --mcp-mergetool-server [--repo <DIR>]\n      \
                  Run the corresponding MCP JSON-RPC 2.0 server over stdio\n\n\
                  Chat Options (place before <git-command>):\n  \
@@ -240,6 +242,12 @@ where
             forwarded.push(OsString::from("git-untangle"));
             forwarded.extend(collected.into_iter().skip(2));
             entrypoint_untangle(forwarded)
+        }
+        "mcs" => {
+            let mut forwarded = Vec::with_capacity(collected.len());
+            forwarded.push(OsString::from("git-mcs"));
+            forwarded.extend(collected.into_iter().skip(2));
+            entrypoint_mcs(forwarded)
         }
         _ => match chat::parse_chat_invocation(&collected) {
             Ok(inv) => chat::run_chat_command(inv),

@@ -12,10 +12,11 @@
 cargo install --path crates/commit-untangle-cli
 ```
 
-This installs both `git-untangle` and `git-chat` onto `PATH`. Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
+This installs `git-untangle`, `git-chat`, and `git-mcs` onto `PATH`. Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
 
 ```bash
 git untangle HEAD --no-llm
+git mcs HEAD --model anthropic::claude-sonnet-4-5
 git chat untangle main...feature --no-llm
 git chat status   # ordinary Git commands forward transparently to `git`
 ```
@@ -35,6 +36,7 @@ git-untangle --generate-completions fish > ~/.config/fish/completions/git-untang
 # Manpages
 git-untangle --generate-manpage > /usr/local/share/man/man1/git-untangle.1
 git-chat --generate-manpage > /usr/local/share/man/man1/git-chat.1
+git-mcs --generate-manpage > /usr/local/share/man/man1/git-mcs.1
 ```
 
 ## Quick Start
@@ -76,6 +78,14 @@ git config untangle.chatMaxBytes 20480
 # Record and replay LLM responses deterministically for CI / offline testing
 git untangle HEAD --model gemini::gemini-2.5-pro --record-llm cassette.jsonl
 git untangle HEAD --replay-llm cassette.jsonl
+
+# Derive, verify, inspect, and replay Minimum Change Scripts (stored in refs/notes/mcs)
+git mcs HEAD --model anthropic::claude-sonnet-4-5 --allow-tool ast-grep
+git mcs show HEAD --stats
+git mcs verify HEAD
+git mcs apply HEAD --body-only   # replay only the scripted refactor onto another branch
+git mcs list
+git push origin refs/notes/mcs   # share MCS notes with collaborators
 ```
 
 ## Supported LLM Providers
@@ -102,3 +112,4 @@ Credentials are read strictly from environment variables (never `.git/config` or
 
 - [Algorithm Specification](algorithm.md) — Formal invariants, zero-context hunk algebra, clustering, SCC contraction, repair cascade, and DAG emission.
 - [Software Design & Architecture](design.md) — 4-crate workspace layout, proposal algebra, and implementation milestones.
+- [Minimum Change Script (`git mcs`) Plan](MCS-plan.md) — Iterative MDL script derivation, restricted-`PATH` sandbox, heredoc residuals, and Git notes storage.

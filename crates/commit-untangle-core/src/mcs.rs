@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
@@ -775,6 +776,144 @@ fn find_forbidden_git_subcommand(line: &str) -> Option<&'static str> {
     None
 }
 
+/// Extracts a compact per-file diffstat and deterministic mechanical pattern hints
+/// (repeated token substitutions, renames, mode changes) from a unified diff residual.
+pub fn summarize_residual_patterns(residual: &[u8]) -> (String, Vec<String>) {
+    if residual.is_empty() {
+        return (String::new(), Vec::new());
+    }
+
+    let text = String::from_utf8_lossy(residual);
+    let mut current_file: Option<String> = None;
+    let mut file_stats: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut subst_counts: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut renames: usize = 0;
+    let mut mode_changes: usize = 0;
+
+    let mut pending_removed: Vec<&str> = Vec::new();
+    let mut pending_added: Vec<&str> = Vec::new();
+
+    let flush_pair = |removed: &mut Vec<&str>,
+                      added: &mut Vec<&str>,
+                      counts: &mut BTreeMap<(String, String), usize>| {
+        if !removed.is_empty() && removed.len() == added.len() {
+            for (old_l, new_l) in removed.iter().zip(added.iter()) {
+                if let Some((a, b)) = single_line_substitution(old_l, new_l) {
+                    *counts.entry((a, b)).or_insert(0) += 1;
+                }
+            }
+        }
+        removed.clear();
+        added.clear();
+    };
+
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            flush_pair(&mut pending_removed, &mut pending_added, &mut subst_counts);
+            let path = rest
+                .split_whitespace()
+                .nth(1)
+                .map(|p| p.strip_prefix("b/").unwrap_or(p))
+                .unwrap_or(rest)
+                .to_owned();
+            file_stats.entry(path.clone()).or_insert((0, 0));
+            current_file = Some(path);
+            continue;
+        }
+        if line.starts_with("rename from ") {
+            renames += 1;
+            continue;
+        }
+        if line.starts_with("old mode ") {
+            mode_changes += 1;
+            continue;
+        }
+        if line.starts_with("--- ") || line.starts_with("+++ ") || line.starts_with("@@ ") {
+            flush_pair(&mut pending_removed, &mut pending_added, &mut subst_counts);
+            continue;
+        }
+        if let Some(rem) = line.strip_prefix('-') {
+            if let Some(ref f) = current_file {
+                file_stats.entry(f.clone()).or_insert((0, 0)).1 += 1;
+            }
+            if !pending_added.is_empty() {
+                flush_pair(&mut pending_removed, &mut pending_added, &mut subst_counts);
+            }
+            pending_removed.push(rem);
+        } else if let Some(add) = line.strip_prefix('+') {
+            if let Some(ref f) = current_file {
+                file_stats.entry(f.clone()).or_insert((0, 0)).0 += 1;
+            }
+            pending_added.push(add);
+        } else {
+            flush_pair(&mut pending_removed, &mut pending_added, &mut subst_counts);
+        }
+    }
+    flush_pair(&mut pending_removed, &mut pending_added, &mut subst_counts);
+
+    let mut stat_lines = Vec::new();
+    for (path, (adds, dels)) in file_stats.iter().take(40) {
+        stat_lines.push(format!("{path} | +{adds} -{dels}"));
+    }
+    if file_stats.len() > 40 {
+        stat_lines.push(format!("... and {} more file(s)", file_stats.len() - 40));
+    }
+
+    let mut hints = Vec::new();
+    let mut top_substs: Vec<((String, String), usize)> = subst_counts
+        .into_iter()
+        .filter(|(_, count)| *count >= 2)
+        .collect();
+    top_substs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    for ((old_tok, new_tok), count) in top_substs.into_iter().take(6) {
+        hints.push(format!(
+            "Repeated substitution `{old_tok}` -> `{new_tok}` ({count} occurrences)"
+        ));
+    }
+    if renames > 0 {
+        hints.push(format!("{renames} file rename(s) detected in residual"));
+    }
+    if mode_changes > 0 {
+        hints.push(format!("{mode_changes} file mode change(s) detected in residual"));
+    }
+
+    (stat_lines.join("\n"), hints)
+}
+
+fn single_line_substitution(old_line: &str, new_line: &str) -> Option<(String, String)> {
+    if old_line == new_line {
+        return None;
+    }
+    let o: Vec<char> = old_line.chars().collect();
+    let n: Vec<char> = new_line.chars().collect();
+    let mut p = 0usize;
+    while p < o.len() && p < n.len() && o[p] == n[p] {
+        p += 1;
+    }
+    let mut s = 0usize;
+    while s < o.len() - p && s < n.len() - p && o[o.len() - 1 - s] == n[n.len() - 1 - s] {
+        s += 1;
+    }
+    let is_ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    while p > 0 && is_ident(o[p - 1]) {
+        p -= 1;
+    }
+    while s > 0 && is_ident(o[o.len() - s]) {
+        s -= 1;
+    }
+    let a: String = o[p..o.len() - s].iter().collect();
+    let b: String = n[p..n.len() - s].iter().collect();
+    if a.is_empty() || b.is_empty() || a == b || a.len() > 80 || b.len() > 80 {
+        return None;
+    }
+    if old_line.replace(&a, &b) == new_line {
+        Some((a, b))
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -933,5 +1072,28 @@ mod tests {
         assert!(lint_script("cat ../../etc/passwd", &tools).is_err());
         assert!(lint_script("cd /tmp && ls", &tools).is_err());
         assert!(lint_script("git push origin main", &tools).is_err());
+    }
+
+    #[test]
+    fn summarize_residual_patterns_detects_repeated_substitutions_and_stats() {
+        let diff = b"diff --git a/src/a.rs b/src/a.rs\n\
+--- a/src/a.rs\n\
++++ b/src/a.rs\n\
+@@ -1 +1 @@\n\
+-fn a(c: &LegacyClient) {}\n\
++fn a(c: &HttpClient) {}\n\
+diff --git a/src/b.rs b/src/b.rs\n\
+--- a/src/b.rs\n\
++++ b/src/b.rs\n\
+@@ -1 +1 @@\n\
+-fn b(c: &LegacyClient) {}\n\
++fn b(c: &HttpClient) {}\n";
+
+        let (stat, hints) = summarize_residual_patterns(diff);
+        assert!(stat.contains("src/a.rs | +1 -1"));
+        assert!(stat.contains("src/b.rs | +1 -1"));
+        assert!(hints
+            .iter()
+            .any(|h| h.contains("LegacyClient") && h.contains("HttpClient") && h.contains("2 occurrences")));
     }
 }
