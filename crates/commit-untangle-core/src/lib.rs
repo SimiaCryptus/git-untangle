@@ -4,6 +4,7 @@ pub mod cluster;
 pub mod error;
 pub mod graph;
 pub mod hunk;
+pub mod mcs;
 pub mod model;
 pub mod proposal;
 pub mod replay;

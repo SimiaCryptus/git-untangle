@@ -27,4 +27,7 @@ pub enum CoreError {
 
     #[error("partition invariant violated: {0}")]
     PartitionViolation(String),
+
+    #[error("malformed MCS note: {0}")]
+    MalformedMcsNote(String),
 }
