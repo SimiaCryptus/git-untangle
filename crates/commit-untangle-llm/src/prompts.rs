@@ -1,4 +1,5 @@
 use commit_untangle_core::graph::ChangeGraph;
+use commit_untangle_core::mcs::{LessonEntry, LessonOutcome, McsMetric, McsShell, MdlScore};
 use commit_untangle_core::model::{ChangeItem, ItemKind, Operation};
 use indexmap::IndexMap;
 
@@ -6,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::schemas::{
     auto_commit_message_schema, build_diagnosis_schema, cluster_refinement_schema,
-    commit_messages_schema, dependency_proposal_schema,
+    commit_messages_schema, dependency_proposal_schema, mcs_proposal_schema,
 };
 use crate::{SemanticTask, StructuredRequest};
 
@@ -688,4 +689,204 @@ Return ONLY valid JSON matching the schema `{ \"subject\": \"...\", \"body\": \"
         json_schema: auto_commit_message_schema(),
         temperature: 0.2,
     }
+}
+
+pub const DEFAULT_MCS_RESIDUAL_BUDGET: usize = 24_000;
+pub const MAX_LESSONS_IN_PROMPT: usize = 8;
+
+#[derive(Debug, Clone)]
+pub struct McsPromptContext<'a> {
+    pub iteration: usize,
+    pub max_iterations: usize,
+    pub shell: McsShell,
+    pub metric: McsMetric,
+    pub available_tools: &'a [String],
+    pub sed_flavor_hint: &'a str,
+    pub baseline_cost: usize,
+    pub current_score: MdlScore,
+    pub current_body: &'a str,
+    pub residual_bytes: &'a [u8],
+    pub residual_stat: Option<&'a str>,
+    pub pattern_hints: &'a [String],
+    pub lessons: &'a [LessonEntry],
+}
+
+pub fn build_mcs_iteration_prompt(ctx: &McsPromptContext<'_>) -> StructuredRequest {
+    let tools_list = if ctx.available_tools.is_empty() {
+        "(none)".to_owned()
+    } else {
+        ctx.available_tools.join(", ")
+    };
+
+    let system_prompt = format!(
+        "You are an expert systems engineer deriving a Minimum Change Script (MCS) for a Git commit.\n\
+         Your goal is to write a concise, deterministic `{shell}` script body that reproduces as much of the target diff as possible using ONLY the whitelisted CLI tools on PATH.\n\
+         Any remaining difference after your script runs is automatically computed by Git and appended as a `git apply --binary` heredoc residual patch.\n\
+         \n\
+         Objective (Minimum Description Length, metric = `{metric}`):\n\
+         - Minimize `total_cost = body_cost + residual_cost`.\n\
+         - A candidate is accepted ONLY if it exits 0, verifies cleanly, and STRICTLY reduces `total_cost` below the current best.\n\
+         \n\
+         Environment & Constraints:\n\
+         - Target shell: `{shell}` (shebang and `{preamble}` are added automatically; do NOT include them in `script`).\n\
+         - Available whitelisted tools on PATH: {tools_list}\n\
+         - `sed` flavor: {sed_hint}\n\
+         - Do NOT modify `PATH`, invoke binaries by absolute path (e.g. `/usr/bin/...`), touch `.git`, use `../` or `cd /`, or run repository-mutating `git` commands.\n\
+         - Every command runs from the repository root with `LC_ALL=C` and `TZ=UTC`.\n\
+         \n\
+         Return ONLY valid JSON matching the schema:\n\
+         `{{ \"mode\": \"replace\" | \"append\" | \"done\", \"script\": \"...\", \"hypothesis\": \"...\" }}`\n\
+         - Use `replace` to rewrite the entire script body from scratch.\n\
+         - Use `append` to add new commands after the current best script body.\n\
+         - Use `done` (with `script: \"\"`) when the residual is empty or no shorter script is possible.",
+        shell = ctx.shell.as_str(),
+        metric = ctx.metric.as_str(),
+        preamble = ctx.shell.preamble(),
+        tools_list = tools_list,
+        sed_hint = ctx.sed_flavor_hint,
+    );
+
+    let mut user = String::new();
+    let ratio = ctx.current_score.ratio_against(ctx.baseline_cost);
+    user.push_str(&format!(
+        "## Status (Iteration {}/{})\n\
+         - Metric: `{}`\n\
+         - Baseline cost (empty script): {}\n\
+         - Current best: body={} + residual={} = total={} (ratio {:.4})\n\n",
+        ctx.iteration,
+        ctx.max_iterations,
+        ctx.metric.as_str(),
+        ctx.baseline_cost,
+        ctx.current_score.body_cost,
+        ctx.current_score.residual_cost,
+        ctx.current_score.total_cost,
+        ratio,
+    ));
+
+    user.push_str("## Current Best Script Body\n");
+    if ctx.current_body.trim().is_empty() {
+        user.push_str("(empty — baseline residual only)\n\n");
+    } else {
+        user.push_str(&format!("```{}\n{}\n```\n\n", ctx.shell.as_str(), ctx.current_body.trim()));
+    }
+
+    if !ctx.pattern_hints.is_empty() {
+        user.push_str("## Detected Mechanical Pattern Hints\n");
+        for hint in ctx.pattern_hints.iter().take(12) {
+            user.push_str(&format!("- {hint}\n"));
+        }
+        user.push('\n');
+    }
+
+    if !ctx.lessons.is_empty() {
+        user.push_str("## Lessons Learned From Prior Iterations\n");
+        let start = ctx.lessons.len().saturating_sub(MAX_LESSONS_IN_PROMPT);
+        for entry in &ctx.lessons[start..] {
+            user.push_str(&format_lesson_entry(entry));
+            user.push('\n');
+        }
+        user.push('\n');
+    }
+
+    if let Some(stat) = ctx.residual_stat {
+        if !stat.trim().is_empty() {
+            user.push_str("## Residual Diff Stat\n```\n");
+            user.push_str(stat.trim());
+            user.push_str("\n```\n\n");
+        }
+    }
+
+    let residual_text = String::from_utf8_lossy(ctx.residual_bytes);
+    let (snippet, truncated) = truncate_chars(&residual_text, DEFAULT_MCS_RESIDUAL_BUDGET);
+    user.push_str(&format!(
+        "## Current Residual Patch ({} bytes{})\n```diff\n{}\n```\n\n\
+         Propose your next `replace`, `append`, or `done` JSON action.",
+        ctx.residual_bytes.len(),
+        if truncated {
+            format!(", truncated to first {DEFAULT_MCS_RESIDUAL_BUDGET} chars")
+        } else {
+            String::new()
+        },
+        snippet
+    ));
+
+    StructuredRequest {
+        task: SemanticTask::DeriveMcsScript,
+        prompt_version: PROMPT_VERSION.to_owned(),
+        system_prompt,
+        user_prompt: user,
+        json_schema: mcs_proposal_schema(),
+        temperature: 0.15,
+    }
+}
+
+fn format_lesson_entry(entry: &LessonEntry) -> String {
+    match &entry.outcome {
+        LessonOutcome::Accepted {
+            prev_total,
+            new_total,
+            body_cost,
+            residual_cost,
+            delta,
+        } => format!(
+            "- Iter {} ({:?}, {:?}): ACCEPTED — total {} -> {} (delta {}, body={}, residual={})",
+            entry.iteration,
+            entry.mode,
+            entry.hypothesis,
+            prev_total,
+            new_total,
+            delta,
+            body_cost,
+            residual_cost
+        ),
+        LessonOutcome::RejectedNoImprovement {
+            best_total,
+            candidate_total,
+            body_cost,
+            residual_cost,
+            note,
+        } => format!(
+            "- Iter {} ({:?}, {:?}): REJECTED (no MDL reduction) — candidate total {} vs best {} (body={}, residual={}). {}",
+            entry.iteration,
+            entry.mode,
+            entry.hypothesis,
+            candidate_total,
+            best_total,
+            body_cost,
+            residual_cost,
+            note
+        ),
+        LessonOutcome::RejectedLint { reason } => format!(
+            "- Iter {} ({:?}, {:?}): REJECTED (lint/syntax) — {}",
+            entry.iteration, entry.mode, entry.hypothesis, reason
+        ),
+        LessonOutcome::RejectedRuntime {
+            exit_code,
+            timed_out,
+            stderr_tail,
+        } => format!(
+            "- Iter {} ({:?}, {:?}): REJECTED (runtime, exit={:?}, timed_out={}) — {}",
+            entry.iteration,
+            entry.mode,
+            entry.hypothesis,
+            exit_code,
+            timed_out,
+            clip_line(stderr_tail, 300)
+        ),
+        LessonOutcome::RejectedVerify { reason } => format!(
+            "- Iter {} ({:?}, {:?}): REJECTED (verification) — {}",
+            entry.iteration, entry.mode, entry.hypothesis, reason
+        ),
+    }
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> (String, bool) {
+    let mut out = String::new();
+    for (idx, ch) in s.chars().enumerate() {
+        if idx >= max_chars {
+            return (out, true);
+        }
+        out.push(ch);
+    }
+    (out, false)
 }

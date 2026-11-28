@@ -91,6 +91,7 @@ pub enum SemanticTask {
     DiagnoseBuildFailure,
     WriteCommitMessages,
     AutoCommitMessage,
+    DeriveMcsScript,
     InteractiveChat,
     ToolChat,
 }

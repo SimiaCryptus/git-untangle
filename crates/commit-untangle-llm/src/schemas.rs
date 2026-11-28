@@ -147,3 +147,19 @@ pub fn commit_messages_schema() -> Value {
         "required": ["messages"]
     })
 }
+
+/// JSON Schema for `McsProposal` (`git mcs derive`).
+pub fn mcs_proposal_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "mode": {
+                "type": "string",
+                "enum": ["replace", "append", "done"]
+            },
+            "script": { "type": "string" },
+            "hypothesis": { "type": "string" }
+        },
+        "required": ["mode", "script", "hypothesis"]
+    })
+}

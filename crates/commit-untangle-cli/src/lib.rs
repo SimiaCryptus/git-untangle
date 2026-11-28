@@ -3,6 +3,7 @@ pub mod config;
 pub mod mcp_git;
 pub mod mcp_log;
 pub mod mcp_mergetool;
+pub mod mcs;
 pub mod packaging;
 pub mod report;
 pub mod viewer;
