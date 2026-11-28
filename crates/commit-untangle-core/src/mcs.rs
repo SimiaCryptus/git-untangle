@@ -140,14 +140,55 @@ impl MdlScore {
     }
 }
 
-/// Computes the Minimum Description Length score for a candidate script body and residual patch.
-pub fn score_mdl(body: &str, residual: &[u8], metric: McsMetric) -> MdlScore {
+/// Formats purely deleted file paths as compact POSIX `rm -f -- '...'` residual lines.
+pub fn format_deleted_files_script(deleted_files: &[String]) -> String {
+    let mut out = String::new();
+    for path in deleted_files {
+        out.push_str("rm -f -- ");
+        out.push_str(&posix_single_quote(path));
+        out.push('\n');
+    }
+    out
+}
+
+fn posix_single_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('\'');
+    for ch in s.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    out
+}
+
+fn parse_deleted_file_line(line: &str) -> Option<String> {
+    let rest = line.strip_prefix("rm -f -- ")?;
+    let inner = rest.strip_prefix('\'')?.strip_suffix('\'')?;
+    Some(inner.replace("'\\''", "'"))
+}
+
+/// Computes the Minimum Description Length score for a candidate script body, deleted files,
+/// and non-deletion residual patch.
+pub fn score_mdl_with_deletions(
+    body: &str,
+    deleted_files: &[String],
+    residual: &[u8],
+    metric: McsMetric,
+) -> MdlScore {
     let trimmed_body = body.trim();
+    let deleted_script = format_deleted_files_script(deleted_files);
     let (body_cost, residual_cost) = match metric {
-        McsMetric::Bytes => (trimmed_body.len(), residual.len()),
+        McsMetric::Bytes => (
+            trimmed_body.len(),
+            deleted_script.len().saturating_add(residual.len()),
+        ),
         McsMetric::Lines => (
             count_lines(trimmed_body.as_bytes()),
-            count_lines(residual),
+            deleted_files.len().saturating_add(count_lines(residual)),
         ),
     };
     MdlScore {
@@ -156,6 +197,11 @@ pub fn score_mdl(body: &str, residual: &[u8], metric: McsMetric) -> MdlScore {
         residual_cost,
         total_cost: body_cost.saturating_add(residual_cost),
     }
+}
+
+/// Computes the Minimum Description Length score for a candidate script body and residual patch.
+pub fn score_mdl(body: &str, residual: &[u8], metric: McsMetric) -> MdlScore {
+    score_mdl_with_deletions(body, &[], residual, metric)
 }
 
 fn count_lines(bytes: &[u8]) -> usize {
@@ -205,10 +251,18 @@ impl McsMetadata {
 pub struct McsScript {
     pub metadata: McsMetadata,
     pub body: String,
+    #[serde(default)]
+    pub deleted_files: Vec<String>,
     pub residual: RawBytes,
 }
 
 impl McsScript {
+    /// Returns the total byte size of the residual (deletion commands + binary diff patch).
+    pub fn residual_byte_len(&self) -> usize {
+        format_deleted_files_script(&self.deleted_files)
+            .len()
+            .saturating_add(self.residual.len())
+    }
     /// Renders the MCS into a self-contained, directly executable shell script suitable for
     /// storage in Git notes (`refs/notes/mcs`).
     pub fn render(&self) -> RawBytes {
@@ -244,20 +298,26 @@ impl McsScript {
             out.push(b'\n');
         }
 
-        if !self.residual.is_empty() {
-            let delim = select_heredoc_delimiter(self.residual.as_slice());
+        if !self.deleted_files.is_empty() || !self.residual.is_empty() {
             out.push(b'\n');
             out.extend_from_slice(MCS_RESIDUAL_MARKER.as_bytes());
             out.push(b'\n');
-            out.extend_from_slice(
-                format!("git apply --binary --allow-empty - <<'{delim}'\n").as_bytes(),
-            );
-            out.extend_from_slice(self.residual.as_slice());
-            if !self.residual.as_slice().ends_with(b"\n") {
+            if !self.deleted_files.is_empty() {
+                let del_script = format_deleted_files_script(&self.deleted_files);
+                out.extend_from_slice(del_script.as_bytes());
+            }
+            if !self.residual.is_empty() {
+                let delim = select_heredoc_delimiter(self.residual.as_slice());
+                out.extend_from_slice(
+                    format!("git apply --binary --allow-empty - <<'{delim}'\n").as_bytes(),
+                );
+                out.extend_from_slice(self.residual.as_slice());
+                if !self.residual.as_slice().ends_with(b"\n") {
+                    out.push(b'\n');
+                }
+                out.extend_from_slice(delim.as_bytes());
                 out.push(b'\n');
             }
-            out.extend_from_slice(delim.as_bytes());
-            out.push(b'\n');
         }
 
         RawBytes::new(out)
@@ -385,34 +445,53 @@ impl McsScript {
             .map_err(|_| CoreError::MalformedMcsNote("MCS body is not valid UTF-8".to_owned()))?;
         let body = body_str.trim_end_matches('\n').to_owned();
 
+        let mut deleted_files = Vec::new();
         let residual = if let Some(mut res_cursor) = residual_section_start {
-            let apply_line = next_line(raw, &mut res_cursor).ok_or_else(|| {
-                CoreError::MalformedMcsNote("missing git apply heredoc line".to_owned())
-            })?;
-            let apply_str = std::str::from_utf8(strip_cr(apply_line)).map_err(|_| {
-                CoreError::MalformedMcsNote("heredoc header line is not valid UTF-8".to_owned())
-            })?;
-            let delim = extract_heredoc_delimiter(apply_str)?;
-
-            let patch_start = res_cursor;
-            let mut patch_end: Option<usize> = None;
+            let mut apply_header: Option<String> = None;
             while let Some(line) = next_line(raw, &mut res_cursor) {
-                if strip_cr(line) == delim.as_bytes() {
-                    let newline_len = if res_cursor > 0 && raw[res_cursor - 1] == b'\n' {
-                        1
-                    } else {
-                        0
-                    };
-                    patch_end = Some(res_cursor - line.len() - newline_len);
-                    break;
+                let clean = strip_cr(line);
+                if clean.is_empty() {
+                    continue;
                 }
+                let line_str = std::str::from_utf8(clean).map_err(|_| {
+                    CoreError::MalformedMcsNote("residual header line is not valid UTF-8".to_owned())
+                })?;
+                if let Some(del_path) = parse_deleted_file_line(line_str) {
+                    deleted_files.push(del_path);
+                    continue;
+                }
+                apply_header = Some(line_str.to_owned());
+                break;
             }
-            let end = patch_end.ok_or_else(|| {
-                CoreError::MalformedMcsNote(format!(
-                    "unterminated residual heredoc (missing `{delim}`)"
-                ))
-            })?;
-            RawBytes::new(raw[patch_start..end].to_vec())
+
+            if let Some(apply_str) = apply_header {
+                let delim = extract_heredoc_delimiter(&apply_str)?;
+                let patch_start = res_cursor;
+                let mut patch_end: Option<usize> = None;
+                while let Some(line) = next_line(raw, &mut res_cursor) {
+                    if strip_cr(line) == delim.as_bytes() {
+                        let newline_len = if res_cursor > 0 && raw[res_cursor - 1] == b'\n' {
+                            1
+                        } else {
+                            0
+                        };
+                        patch_end = Some(res_cursor - line.len() - newline_len);
+                        break;
+                    }
+                }
+                let end = patch_end.ok_or_else(|| {
+                    CoreError::MalformedMcsNote(format!(
+                        "unterminated residual heredoc (missing `{delim}`)"
+                    ))
+                })?;
+                RawBytes::new(raw[patch_start..end].to_vec())
+            } else if deleted_files.is_empty() {
+                return Err(CoreError::MalformedMcsNote(
+                    "missing git apply heredoc line".to_owned(),
+                ));
+            } else {
+                RawBytes::default()
+            }
         } else {
             RawBytes::default()
         };
@@ -446,6 +525,7 @@ impl McsScript {
         Ok(Self {
             metadata,
             body,
+            deleted_files,
             residual,
         })
     }
@@ -942,10 +1022,14 @@ mod tests {
         let script = McsScript {
             metadata: sample_metadata(),
             body: "find src -name '*.rs' -exec sed -i 's/foo/bar/g' {} +".to_owned(),
+            deleted_files: vec!["notes.md".to_owned(), "dir/it's gone.txt".to_owned()],
             residual: RawBytes::from(&residual[..]),
         };
 
         let rendered = script.render();
+        let text = String::from_utf8(rendered.0.clone()).unwrap();
+        assert!(text.contains("rm -f -- 'notes.md'\n"));
+        assert!(text.contains("rm -f -- 'dir/it'\\''s gone.txt'\n"));
         let parsed = McsScript::parse(rendered.as_slice()).expect("parse should succeed");
         assert_eq!(parsed, script);
     }
@@ -961,6 +1045,7 @@ mod tests {
         let script = McsScript {
             metadata: meta,
             body: "sed -i 's/a/b/g' README.md".to_owned(),
+            deleted_files: Vec::new(),
             residual: RawBytes::default(),
         };
 
@@ -987,6 +1072,7 @@ mod tests {
         let script = McsScript {
             metadata: sample_metadata(),
             body: "true".to_owned(),
+            deleted_files: Vec::new(),
             residual: RawBytes::from(residual.as_bytes()),
         };
         let rendered = script.render();

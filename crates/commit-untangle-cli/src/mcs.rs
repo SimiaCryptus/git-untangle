@@ -7,9 +7,10 @@ use std::str::FromStr;
 use anyhow::{bail, Result};
 use clap::{Args, Parser, Subcommand};
 use commit_untangle_core::mcs::{
-    apply_proposal_body, lint_script, score_mdl, summarize_residual_patterns, LessonEntry,
-    LessonOutcome, McsActionMode, McsIterationRecord, McsMetadata, McsMetric, McsProposal,
-    McsRunReport, McsScript, McsShell, DEFAULT_ALLOWED_TOOLS, MCS_FORMAT_VERSION,
+    apply_proposal_body, format_deleted_files_script, lint_script, score_mdl_with_deletions,
+    summarize_residual_patterns, LessonEntry, LessonOutcome, McsActionMode, McsIterationRecord,
+    McsMetadata, McsMetric, McsProposal, McsRunReport, McsScript, McsShell, DEFAULT_ALLOWED_TOOLS,
+    MCS_FORMAT_VERSION,
 };
 use commit_untangle_git::mcs_runner::{McsWorktreeEvaluator, ToolSandbox};
 use commit_untangle_git::notes::EMPTY_TREE_OID;
@@ -862,7 +863,7 @@ async fn cmd_derive(
                     match evaluate_mcs_savings(
                         &out.script.body,
                         out.baseline_bytes,
-                        out.script.residual.len(),
+                        out.script.residual_byte_len(),
                         min_savings_bytes,
                         min_compression_percent,
                     ) {
@@ -1008,7 +1009,7 @@ async fn cmd_derive(
     if let Err(reason) = evaluate_mcs_savings(
         &out.script.body,
         out.baseline_bytes,
-        out.script.residual.len(),
+        out.script.residual_byte_len(),
         min_savings_bytes,
         min_compression_percent,
     ) {
@@ -1216,13 +1217,12 @@ fn verify_single_note_raw(
 }
 
 fn note_baseline_bytes(backend: &GitCliBackend, parsed: &McsScript) -> std::result::Result<usize, String> {
-    if parsed.metadata.metric == McsMetric::Bytes {
-        return Ok(parsed.metadata.baseline_cost);
-    }
-    backend
-        .binary_diff_trees(&parsed.metadata.base_tree, &parsed.metadata.tip_tree, &[])
-        .map(|raw| raw.len())
-        .map_err(|e| e.to_string())
+    let (deleted_files, patch) = backend
+        .diff_trees_split(&parsed.metadata.base_tree, &parsed.metadata.tip_tree, &[])
+        .map_err(|e| e.to_string())?;
+    Ok(format_deleted_files_script(&deleted_files)
+        .len()
+        .saturating_add(patch.len()))
 }
 
 fn cmd_verify(
@@ -1362,7 +1362,7 @@ fn cmd_verify(
                     evaluate_mcs_savings(
                         &parsed.body,
                         baseline_bytes,
-                        parsed.residual.len(),
+                        parsed.residual_byte_len(),
                         min_savings_bytes,
                         min_compression_percent,
                     )
@@ -1610,7 +1610,7 @@ fn cmd_verify(
                     evaluate_mcs_savings(
                         &parsed.body,
                         baseline_bytes,
-                        parsed.residual.len(),
+                        parsed.residual_byte_len(),
                         min_savings_bytes,
                         min_compression_percent,
                     )
@@ -1781,8 +1781,12 @@ fn cmd_apply(
             extra_tools.push(t.clone());
         }
     }
-    if !args.body_only && !extra_tools.iter().any(|t| t == "git") {
-        extra_tools.push("git".to_owned());
+    if !args.body_only {
+        for req_tool in ["git", "rm"] {
+            if !extra_tools.iter().any(|t| t == req_tool) {
+                extra_tools.push(req_tool.to_owned());
+            }
+        }
     }
 
     let sandbox = match ToolSandbox::new(DEFAULT_ALLOWED_TOOLS, &extra_tools) {
@@ -1994,9 +1998,17 @@ pub async fn derive_mcs(
     let base_tree = backend.resolve_tree_oid(base)?;
     let tip_tree = backend.resolve_tree_oid(tip)?;
 
-    let baseline_residual = backend.binary_diff_trees(&base_tree, &tip_tree, pathspecs)?;
-    let baseline_bytes = baseline_residual.len();
-    let baseline_score = score_mdl("", baseline_residual.as_slice(), opts.metric);
+    let (baseline_deleted_files, baseline_residual) =
+        backend.diff_trees_split(&base_tree, &tip_tree, pathspecs)?;
+    let baseline_bytes = format_deleted_files_script(&baseline_deleted_files)
+        .len()
+        .saturating_add(baseline_residual.len());
+    let baseline_score = score_mdl_with_deletions(
+        "",
+        &baseline_deleted_files,
+        baseline_residual.as_slice(),
+        opts.metric,
+    );
 
     let default_tools: &[&str] = if opts.use_default_tools {
         DEFAULT_ALLOWED_TOOLS
@@ -2007,6 +2019,7 @@ pub async fn derive_mcs(
     let evaluator = McsWorktreeEvaluator::open(backend.root(), base)?;
 
     let mut best_body = String::new();
+    let mut best_deleted_files = baseline_deleted_files;
     let mut best_residual = baseline_residual;
     let mut best_score = baseline_score;
     let mut lessons: Vec<LessonEntry> = Vec::new();
@@ -2015,7 +2028,9 @@ pub async fn derive_mcs(
 
     if let Some(llm) = model {
         for iter in 1..=opts.max_iterations {
-            if best_residual.is_empty() || stalls >= opts.max_stalls {
+            if (best_residual.is_empty() && best_deleted_files.is_empty())
+                || stalls >= opts.max_stalls
+            {
                 break;
             }
 
@@ -2181,11 +2196,17 @@ pub async fn derive_mcs(
             }
 
             // 3. MDL comparison
-            let cand_score = score_mdl(&candidate_body, eval.residual.as_slice(), opts.metric);
+            let cand_score = score_mdl_with_deletions(
+                &candidate_body,
+                &eval.deleted_files,
+                eval.residual.as_slice(),
+                opts.metric,
+            );
             if cand_score.is_strictly_better_than(&best_score, opts.min_improvement) {
                 let prev_total = best_score.total_cost;
                 let delta = cand_score.total_cost as isize - prev_total as isize;
                 best_body = candidate_body;
+                best_deleted_files = eval.deleted_files;
                 best_residual = eval.residual;
                 best_score = cand_score;
                 stalls = 0;
@@ -2295,6 +2316,7 @@ pub async fn derive_mcs(
             model: opts.model_name.clone(),
         },
         body: best_body,
+        deleted_files: best_deleted_files,
         residual: best_residual,
     };
 

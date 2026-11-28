@@ -599,3 +599,101 @@ fn prune_removes_invalid_and_non_compressing_notes_while_keeping_valid_ones() {
     assert!(String::from_utf8_lossy(&prune_single.stdout).contains("PRUNED:"));
     assert!(backend.read_note("refs/notes/mcs", &c2).unwrap().is_none());
 }
+
+#[test]
+fn file_deletion_in_residual_prevents_rm_body_false_savings() {
+    let dir = TempDir::new("git-mcs-delete-residual").unwrap();
+    let root = dir.path();
+
+    git(root, &["init", "-q"]);
+    git(root, &["config", "user.name", "Test User"]);
+    git(root, &["config", "user.email", "test@example.com"]);
+
+    fs::create_dir_all(root.join("src")).unwrap();
+    let big_notes: String = (0..400)
+        .map(|i| format!("Line {i:03}: lots of markdown notes that will be deleted\n"))
+        .collect();
+    assert!(big_notes.len() > 15_000);
+    fs::write(root.join("notes.md"), &big_notes).unwrap();
+    fs::write(root.join("src/app.rs"), "pub fn version() -> u32 { 1 }\n").unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "base with large notes.md"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+
+    // Delete the 15 KB file and make a small edit to src/app.rs
+    fs::remove_file(root.join("notes.md")).unwrap();
+    fs::write(root.join("src/app.rs"), "pub fn version() -> u32 { 2 }\n").unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "delete notes.md and bump version"]);
+    let tip = git(root, &["rev-parse", "HEAD"]);
+
+    let (backend, _) = GitCliBackend::discover(root).unwrap();
+    let cassette_dir = TempDir::new("git-mcs-delete-cassette").unwrap();
+    let cassette_path = cassette_dir.path().join("cassette.jsonl");
+    {
+        let mock = MockModel::with_responses(vec![
+            json!({
+                "mode": "replace",
+                "script": "rm notes.md",
+                "hypothesis": "delete notes.md"
+            }),
+            json!({
+                "mode": "done",
+                "script": "",
+                "hypothesis": "done"
+            }),
+        ]);
+        let recording = RecordingModel::new(mock, &cassette_path);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let out = rt
+            .block_on(derive_mcs(
+                &backend,
+                &base,
+                &tip,
+                &[],
+                Some(&recording),
+                &McsDeriveOptions::default(),
+            ))
+            .unwrap();
+        // Baseline must NOT include the 15 KB deleted contents of notes.md!
+        assert!(
+            out.baseline_bytes < 1000,
+            "baseline_bytes should be compact (deletion command + small edit), got {}",
+            out.baseline_bytes
+        );
+        // Even if `rm notes.md` is stored manually as a note, verify works and `--prune` removes it
+        backend
+            .write_note("refs/notes/mcs", &tip, out.script.render().as_slice(), true)
+            .unwrap();
+    }
+
+    // 1. `--prune` must remove the low-gain `rm notes.md` note
+    let prune_out = run_mcs(root, &["--prune", "HEAD"]);
+    assert!(prune_out.status.success());
+    assert!(
+        String::from_utf8_lossy(&prune_out.stdout).contains("PRUNED:"),
+        "expected PRUNED, got: {}",
+        String::from_utf8_lossy(&prune_out.stdout)
+    );
+    assert!(backend.read_note("refs/notes/mcs", &tip).unwrap().is_none());
+
+    // 2. Re-deriving via `git mcs` CLI with the `rm notes.md` cassette must reject it outright
+    let derive_out = run_mcs(
+        root,
+        &[
+            "HEAD",
+            "--replay-llm",
+            cassette_path.to_str().unwrap(),
+        ],
+    );
+    assert!(!derive_out.status.success());
+    assert!(
+        String::from_utf8_lossy(&derive_out.stderr).contains("rejected"),
+        "stderr: {}",
+        String::from_utf8_lossy(&derive_out.stderr)
+    );
+    assert!(backend.read_note("refs/notes/mcs", &tip).unwrap().is_none());
+}
