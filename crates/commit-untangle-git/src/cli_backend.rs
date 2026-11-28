@@ -84,7 +84,7 @@ impl GitCliBackend {
         &self.start_dir
     }
 
-    fn git_exec(
+    pub(crate) fn git_exec(
         &self,
         cwd: &Path,
         args: &[&str],
@@ -131,7 +131,7 @@ impl GitCliBackend {
         Ok((code, out.stdout, stderr))
     }
 
-    fn git_bytes(
+    pub(crate) fn git_bytes(
         &self,
         cwd: &Path,
         args: &[&str],
@@ -140,7 +140,7 @@ impl GitCliBackend {
         Ok(self.git_exec(cwd, args, env, None, &[0])?.1)
     }
 
-    fn git_text(
+    pub(crate) fn git_text(
         &self,
         cwd: &Path,
         args: &[&str],

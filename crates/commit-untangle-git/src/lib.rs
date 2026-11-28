@@ -1,4 +1,6 @@
 pub mod cli_backend;
+pub mod mcs_runner;
+pub mod notes;
 pub mod tempdir;
 pub mod worktree;
 
