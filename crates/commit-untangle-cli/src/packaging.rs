@@ -208,11 +208,13 @@ pub fn render_manpage_chat() -> String {
          \\fBgit config untangle.chatMaxBytes\\fR, or \\fBGIT_CHAT_MAX_BYTES\\fR). \
          Bare \\fBgit chat\\fR opens a general interactive Git session connected to an MCP command-dispatch server (\\fBgit_run\\fR). \
          \\fBgit chat log\\fR opens an interactive session connected to an MCP revision-history tool server for navigating, \
-         searching, diffing, blaming, and inspecting commits. \
+         searching, diffing, blaming, inspecting commits, and reading Git notes. \
+         \\fBgit chat diff\\fR pre-feeds a volume-limited diff overview and opens an interactive session connected to a \
+         scoped MCP diff tool server (stats, patches, pickaxe search, before/after files, commits, and Git notes). \
          \\fBgit chat mergetool\\fR opens an interactive session connected to an MCP merge-conflict resolution server. \
          \\fBgit chat commit\\fR autogenerates a commit message from staged changes and creates the commit. \
          It also dispatches semantic subcommands such as \\fBgit chat untangle\\fR and exposes \
-         \\fB\\-\\-mcp\\-git\\-server\\fR, \\fB\\-\\-mcp\\-log\\-server\\fR, and \\fB\\-\\-mcp\\-mergetool\\-server\\fR.\n\
+         \\fB\\-\\-mcp\\-git\\-server\\fR, \\fB\\-\\-mcp\\-log\\-server\\fR, \\fB\\-\\-mcp\\-diff\\-server\\fR, and \\fB\\-\\-mcp\\-mergetool\\-server\\fR.\n\
          .SH OPTIONS\n\
          .TP\n\\fB\\-m\\fR, \\fB\\-\\-model\\fR \\fIPROVIDER::ID\\fR\nLLM provider and model.\n\
          .TP\n\\fB\\-\\-max\\-bytes\\fR \\fIN\\fR\nMaximum bytes of captured Git output passed into chat context (default: 20480).\n\

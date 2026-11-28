@@ -1,5 +1,6 @@
 pub mod chat;
 pub mod config;
+pub mod mcp_diff;
 pub mod mcp_git;
 pub mod mcp_log;
 pub mod mcp_mergetool;
@@ -160,7 +161,10 @@ where
                  for dispatching Git commands directly.\n\n  \
                  git chat [CHAT_OPTIONS] log [GIT_LOG_ARGS...]\n      \
                  Opens an interactive chat session connected to an MCP revision-history tool server\n      \
-                 (navigate logs, search commits/pickaxe, inspect diffs, follow file history, blame, refs, ancestry).\n\n  \
+                 (navigate logs, search commits/pickaxe, inspect diffs, follow file history, blame, refs, ancestry, Git notes).\n\n  \
+                 git chat [CHAT_OPTIONS] diff [GIT_DIFF_ARGS...]\n      \
+                 Opens an interactive chat session pre-fed with a volume-limited diff overview and connected\n      \
+                 to a scoped MCP diff tool server (stat, patches, pickaxe search, before/after files, commits, Git notes).\n\n  \
                  git chat [CHAT_OPTIONS] mergetool [PATHS...]\n      \
                  Opens an interactive chat session connected to an MCP merge-conflict tool server\n      \
                  (inspect 3-way stages, compare diffs, resolve files, choose ours/theirs, stage resolutions).\n\n  \
@@ -175,7 +179,7 @@ where
                  Decompose a commit or range into an ordered DAG of atomic operations\n\n  \
                  git chat mcs [derive|show|verify|apply|list|rm] [OPTIONS] [REV]\n      \
                  Derive, verify, and manage Minimum Change Scripts stored in Git notes\n\n  \
-                 git chat --mcp-git-server | --mcp-log-server | --mcp-mergetool-server [--repo <DIR>]\n      \
+                 git chat --mcp-git-server | --mcp-log-server | --mcp-diff-server | --mcp-mergetool-server [--repo <DIR>] [-- <DIFF_ARGS...>]\n      \
                  Run the corresponding MCP JSON-RPC 2.0 server over stdio\n\n\
                  Chat Options (place before <git-command>):\n  \
                  -m, --model <PROVIDER::ID>   LLM provider and model\n      \
@@ -196,16 +200,26 @@ where
             let _ = write_stdout(&render_manpage_chat());
             EXIT_OK
         }
-        "--mcp-log-server" | "--mcp-git-server" | "--mcp-mergetool-server" => {
-            let toolset = match sub {
-                "--mcp-git-server" => mcp_log::McpToolset::GitDispatch,
-                "--mcp-mergetool-server" => mcp_log::McpToolset::Mergetool,
-                _ => mcp_log::McpToolset::Log,
-            };
+        "--mcp-log-server"
+        | "--mcp-diff-server"
+        | "--mcp-git-server"
+        | "--mcp-mergetool-server" => {
             let mut repo_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            let mut diff_args: Vec<OsString> = Vec::new();
+            let mut in_diff_args = false;
             let mut i = 2usize;
             while i < collected.len() {
+                if in_diff_args {
+                    diff_args.push(collected[i].clone());
+                    i += 1;
+                    continue;
+                }
                 let arg = collected[i].to_string_lossy();
+                if arg == "--" {
+                    in_diff_args = true;
+                    i += 1;
+                    continue;
+                }
                 if arg == "--repo" || arg == "-C" {
                     if let Some(val) = collected.get(i + 1) {
                         repo_dir = PathBuf::from(val);
@@ -216,9 +230,19 @@ where
                     return EXIT_USAGE_OR_CONFIG;
                 } else if let Some(val) = arg.strip_prefix("--repo=") {
                     repo_dir = PathBuf::from(val);
+                } else if sub == "--mcp-diff-server" {
+                    diff_args.push(collected[i].clone());
                 }
                 i += 1;
             }
+            let toolset = match sub {
+                "--mcp-git-server" => mcp_log::McpToolset::GitDispatch,
+                "--mcp-mergetool-server" => mcp_log::McpToolset::Mergetool,
+                "--mcp-diff-server" => mcp_log::McpToolset::Diff(
+                    mcp_diff::DiffScope::from_diff_args(&repo_dir, &diff_args),
+                ),
+                _ => mcp_log::McpToolset::Log,
+            };
             let rt = match tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()

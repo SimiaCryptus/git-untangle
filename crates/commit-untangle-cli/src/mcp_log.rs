@@ -8,6 +8,9 @@ use tokio::io::{
 };
 
 use crate::chat::truncate_utf8_bytes;
+use crate::mcp_diff::{
+    execute_diff_tool, mcp_diff_tool_schemas, DiffScope, MCP_DIFF_SERVER_NAME,
+};
 use crate::mcp_git::{execute_git_dispatch_tool, mcp_git_tool_schemas, MCP_GIT_SERVER_NAME};
 use crate::mcp_mergetool::{
     execute_mergetool_tool, mcp_mergetool_schemas, MCP_MERGETOOL_SERVER_NAME,
@@ -20,10 +23,12 @@ const MAX_TOOL_MAX_BYTES: usize = 65_536;
 const MIN_TOOL_MAX_BYTES: usize = 512;
 
 /// Selects which focused MCP toolset a server instance exposes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpToolset {
     /// Revision-history navigation and search (`git chat log`).
     Log,
+    /// Scoped diff inspection and navigation (`git chat diff`).
+    Diff(DiffScope),
     /// General Git command dispatch (`git chat`).
     GitDispatch,
     /// Merge conflict inspection and resolution (`git chat mergetool`).
@@ -31,25 +36,28 @@ pub enum McpToolset {
 }
 
 impl McpToolset {
-    pub fn server_name(self) -> &'static str {
+    pub fn server_name(&self) -> &'static str {
         match self {
             Self::Log => MCP_SERVER_NAME,
+            Self::Diff(_) => MCP_DIFF_SERVER_NAME,
             Self::GitDispatch => MCP_GIT_SERVER_NAME,
             Self::Mergetool => MCP_MERGETOOL_SERVER_NAME,
         }
     }
 
-    pub fn tool_schemas(self) -> Vec<Value> {
+    pub fn tool_schemas(&self) -> Vec<Value> {
         match self {
             Self::Log => mcp_tool_schemas(),
+            Self::Diff(_) => mcp_diff_tool_schemas(),
             Self::GitDispatch => mcp_git_tool_schemas(),
             Self::Mergetool => mcp_mergetool_schemas(),
         }
     }
 
-    pub fn execute_tool(self, repo_dir: &Path, name: &str, args: &Value) -> McpToolCallResult {
+    pub fn execute_tool(&self, repo_dir: &Path, name: &str, args: &Value) -> McpToolCallResult {
         match self {
             Self::Log => execute_git_tool(repo_dir, name, args),
+            Self::Diff(scope) => execute_diff_tool(repo_dir, scope, name, args),
             Self::GitDispatch => execute_git_dispatch_tool(repo_dir, name, args),
             Self::Mergetool => execute_mergetool_tool(repo_dir, name, args),
         }
@@ -82,19 +90,21 @@ pub fn mcp_tool_schemas() -> Vec<Value> {
                     "first_parent": { "type": "boolean", "description": "Follow only the first parent commit upon seeing a merge commit." },
                     "no_merges": { "type": "boolean", "description": "Exclude merge commits." },
                     "merges_only": { "type": "boolean", "description": "Include only merge commits." },
-                    "stat": { "type": "boolean", "description": "Include file diffstat for each commit." }
+                    "stat": { "type": "boolean", "description": "Include file diffstat for each commit." },
+                    "include_notes": { "type": "boolean", "description": "Include Git notes from all refs/notes/* namespaces (e.g. refs/notes/commits, refs/notes/mcs) for each commit (default false)." }
                 }
             }
         }),
         json!({
             "name": "git_show_commit",
-            "description": "Inspect a specific commit's full metadata, commit message, file stats, and optionally its unified diff.",
+            "description": "Inspect a specific commit's full metadata, commit message, attached Git notes (all refs/notes/* by default), file stats, and optionally its unified diff.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "rev": { "type": "string", "description": "Commit hash, branch, tag, or revision expression (e.g. 'HEAD', 'HEAD~2', 'abc1234')." },
                     "stat_only": { "type": "boolean", "description": "If true, show only commit metadata and --stat without patch hunks." },
                     "path": { "type": "string", "description": "Restrict diff output to a specific file or directory path." },
+                    "include_notes": { "type": "boolean", "description": "Include Git notes from all refs/notes/* namespaces (default true)." },
                     "max_bytes": { "type": "integer", "description": "Maximum output bytes (default 16384, max 65536)." }
                 },
                 "required": ["rev"]
@@ -174,8 +184,8 @@ pub fn mcp_tool_schemas() -> Vec<Value> {
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "enum": ["all", "branches", "tags"],
-                        "description": "Which refs to list: 'all', 'branches', or 'tags' (default 'all')."
+                        "enum": ["all", "branches", "tags", "notes"],
+                        "description": "Which refs to list: 'all', 'branches', 'tags', or 'notes' (default 'all')."
                     },
                     "pattern": { "type": "string", "description": "Optional glob pattern to filter ref names (e.g. 'v*')." },
                     "limit": { "type": "integer", "description": "Maximum refs to return (default 50, max 200)." }
@@ -209,10 +219,52 @@ pub fn mcp_tool_schemas() -> Vec<Value> {
                 "required": ["rev"]
             }
         }),
+        git_list_notes_schema(false),
+        git_show_notes_schema(true),
     ]
 }
 
-fn validate_non_flag(label: &str, val: &str) -> Result<String, String> {
+pub(crate) fn git_list_notes_schema(scoped_to_diff: bool) -> Value {
+    let rev_range_desc = if scoped_to_diff {
+        "Optional revision or range to filter annotated commits (defaults to the diff's commit range when available; pass '*' to list across all commits)."
+    } else {
+        "Optional revision or range (e.g. 'main..HEAD') to filter annotated commits."
+    };
+    json!({
+        "name": "git_list_notes",
+        "description": "List Git notes namespaces (refs/notes/*, such as refs/notes/commits or refs/notes/mcs) and the commits annotated in them.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "notes_ref": { "type": "string", "description": "Optional notes ref or namespace (e.g. 'commits', 'mcs', 'refs/notes/mcs'). Omit to list all refs/notes/* namespaces." },
+                "rev_range": { "type": "string", "description": rev_range_desc },
+                "limit": { "type": "integer", "description": "Maximum annotated commits to list per namespace (default 50, max 200)." },
+                "max_bytes": { "type": "integer", "description": "Maximum output bytes (default 16384, max 65536)." }
+            }
+        }
+    })
+}
+
+pub(crate) fn git_show_notes_schema(rev_required: bool) -> Value {
+    let mut schema = json!({
+        "name": "git_show_notes",
+        "description": "Read Git notes attached to a revision/object (e.g. refs/notes/commits, refs/notes/mcs, or custom workflow metadata notes). Omit `notes_ref` to inspect all refs/notes/* namespaces.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "rev": { "type": "string", "description": "Commit hash, branch, tag, or revision expression (e.g. 'HEAD', 'abc1234')." },
+                "notes_ref": { "type": "string", "description": "Optional notes ref or namespace (e.g. 'commits', 'mcs', 'refs/notes/mcs'). Omit to read notes from all refs/notes/* namespaces." },
+                "max_bytes": { "type": "integer", "description": "Maximum output bytes (default 16384, max 65536)." }
+            }
+        }
+    });
+    if rev_required {
+        schema["inputSchema"]["required"] = json!(["rev"]);
+    }
+    schema
+}
+
+pub(crate) fn validate_non_flag(label: &str, val: &str) -> Result<String, String> {
     let trimmed = val.trim();
     if trimmed.is_empty() {
         return Err(format!("`{label}` must not be empty"));
@@ -223,14 +275,14 @@ fn validate_non_flag(label: &str, val: &str) -> Result<String, String> {
     Ok(trimmed.to_owned())
 }
 
-fn clamp_max_bytes(args: &Value) -> usize {
+pub(crate) fn clamp_max_bytes(args: &Value) -> usize {
     args.get("max_bytes")
         .and_then(Value::as_u64)
         .map(|n| (n as usize).clamp(MIN_TOOL_MAX_BYTES, MAX_TOOL_MAX_BYTES))
         .unwrap_or(DEFAULT_TOOL_MAX_BYTES)
 }
 
-fn run_git_readonly(repo_dir: &Path, args: &[String]) -> Result<String, String> {
+pub(crate) fn run_git_readonly(repo_dir: &Path, args: &[String]) -> Result<String, String> {
     let output = Command::new("git")
         .current_dir(repo_dir)
         .args(args)
@@ -254,7 +306,7 @@ fn run_git_readonly(repo_dir: &Path, args: &[String]) -> Result<String, String> 
     Ok(stdout)
 }
 
-fn cap_output(raw: &str, max_bytes: usize) -> String {
+pub(crate) fn cap_output(raw: &str, max_bytes: usize) -> String {
     let (prefix, truncated) = truncate_utf8_bytes(raw, max_bytes);
     if truncated {
         format!(
@@ -278,6 +330,8 @@ pub fn execute_git_tool(repo_dir: &Path, name: &str, args: &Value) -> McpToolCal
         "git_list_refs" => tool_git_list_refs(repo_dir, args),
         "git_show_file" => tool_git_show_file(repo_dir, args),
         "git_commit_ancestry" => tool_git_commit_ancestry(repo_dir, args),
+        "git_list_notes" => tool_git_list_notes(repo_dir, args, None),
+        "git_show_notes" => tool_git_show_notes(repo_dir, args, None),
         other => Err(format!("unknown MCP tool `{other}`")),
     };
 
@@ -300,6 +354,10 @@ fn tool_git_log(repo_dir: &Path, args: &Value) -> Result<String, String> {
         .unwrap_or(20)
         .clamp(1, 200);
     let skip = args.get("skip").and_then(Value::as_u64).unwrap_or(0);
+    let include_notes = args
+        .get("include_notes")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let max_bytes = clamp_max_bytes(args);
 
     let mut cmd = vec![
@@ -307,8 +365,13 @@ fn tool_git_log(repo_dir: &Path, args: &Value) -> Result<String, String> {
         format!("--max-count={limit}"),
         format!("--skip={skip}"),
         "--date=short".to_owned(),
-        "--format=%H | %ad | %an | %D | %s".to_owned(),
     ];
+    if include_notes {
+        cmd.push("--notes=*".to_owned());
+        cmd.push("--format=%H | %ad | %an | %D | %s%+N".to_owned());
+    } else {
+        cmd.push("--format=%H | %ad | %an | %D | %s".to_owned());
+    }
 
     if let Some(author) = args.get("author").and_then(Value::as_str) {
         if !author.trim().is_empty() {
@@ -363,7 +426,7 @@ fn tool_git_log(repo_dir: &Path, args: &Value) -> Result<String, String> {
     }
 }
 
-fn tool_git_show_commit(repo_dir: &Path, args: &Value) -> Result<String, String> {
+pub(crate) fn tool_git_show_commit(repo_dir: &Path, args: &Value) -> Result<String, String> {
     let rev = args
         .get("rev")
         .and_then(Value::as_str)
@@ -373,9 +436,18 @@ fn tool_git_show_commit(repo_dir: &Path, args: &Value) -> Result<String, String>
         .get("stat_only")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let include_notes = args
+        .get("include_notes")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
     let max_bytes = clamp_max_bytes(args);
 
     let mut cmd = vec!["show".to_owned(), "--stat".to_owned()];
+    if include_notes {
+        cmd.push("--notes=*".to_owned());
+    } else {
+        cmd.push("--no-notes".to_owned());
+    }
     if stat_only {
         cmd.push("--no-patch".to_owned());
     } else {
@@ -498,7 +570,7 @@ fn tool_git_diff_revisions(repo_dir: &Path, args: &Value) -> Result<String, Stri
     }
 }
 
-fn tool_git_file_history(repo_dir: &Path, args: &Value) -> Result<String, String> {
+pub(crate) fn tool_git_file_history(repo_dir: &Path, args: &Value) -> Result<String, String> {
     let path = args
         .get("path")
         .and_then(Value::as_str)
@@ -543,7 +615,7 @@ fn tool_git_file_history(repo_dir: &Path, args: &Value) -> Result<String, String
     }
 }
 
-fn tool_git_blame(repo_dir: &Path, args: &Value) -> Result<String, String> {
+pub(crate) fn tool_git_blame(repo_dir: &Path, args: &Value) -> Result<String, String> {
     let path = args
         .get("path")
         .and_then(Value::as_str)
@@ -619,10 +691,11 @@ fn tool_git_list_refs(repo_dir: &Path, args: &Value) -> Result<String, String> {
     let prefix = match kind {
         "branches" => Some("refs/heads/"),
         "tags" => Some("refs/tags/"),
+        "notes" => Some("refs/notes/"),
         "all" => None,
         other => {
             return Err(format!(
-                "invalid kind `{other}` (expected 'all', 'branches', or 'tags')"
+                "invalid kind `{other}` (expected 'all', 'branches', 'tags', or 'notes')"
             ))
         }
     };
@@ -638,6 +711,7 @@ fn tool_git_list_refs(repo_dir: &Path, args: &Value) -> Result<String, String> {
                 cmd.push(format!("refs/heads/{pat}"));
                 cmd.push(format!("refs/tags/{pat}"));
                 cmd.push(format!("refs/remotes/{pat}"));
+                cmd.push(format!("refs/notes/{pat}"));
             }
         } else if let Some(pref) = prefix {
             cmd.push(pref.to_owned());
@@ -775,10 +849,281 @@ fn tool_git_commit_ancestry(repo_dir: &Path, args: &Value) -> Result<String, Str
     Ok(cap_output(&out, DEFAULT_TOOL_MAX_BYTES))
 }
 
+fn normalize_notes_ref(notes_ref: &str) -> String {
+    let trimmed = notes_ref.trim();
+    if trimmed.starts_with("refs/") {
+        trimmed.to_owned()
+    } else {
+        format!("refs/notes/{trimmed}")
+    }
+}
+
+fn list_notes_namespaces(repo_dir: &Path) -> Result<Vec<String>, String> {
+    let raw = run_git_readonly(
+        repo_dir,
+        &[
+            "for-each-ref".to_owned(),
+            "--format=%(refname)".to_owned(),
+            "refs/notes/".to_owned(),
+        ],
+    )?;
+    Ok(raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+fn read_single_git_note(
+    repo_dir: &Path,
+    notes_ref: &str,
+    rev: &str,
+) -> Result<Option<String>, String> {
+    let output = Command::new("git")
+        .current_dir(repo_dir)
+        .args(["notes", &format!("--ref={notes_ref}"), "show", rev])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_PAGER", "cat")
+        .output()
+        .map_err(|e| format!("failed to execute git: {e}"))?;
+
+    if output.status.success() {
+        return Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned()));
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let lower = stderr.to_ascii_lowercase();
+    if lower.contains("no note found") {
+        return Ok(None);
+    }
+    Err(if !stderr.trim().is_empty() {
+        stderr.trim().to_owned()
+    } else {
+        format!("git notes show exited with status {}", output.status)
+    })
+}
+
+fn list_note_targets_in_ref(repo_dir: &Path, notes_ref: &str) -> Result<Vec<(String, String)>, String> {
+    let output = Command::new("git")
+        .current_dir(repo_dir)
+        .args(["notes", &format!("--ref={notes_ref}"), "list"])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_PAGER", "cat")
+        .output()
+        .map_err(|e| format!("failed to execute git: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let lower = stderr.to_ascii_lowercase();
+        if lower.contains("no note") || stderr.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        return Err(stderr.trim().to_owned());
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut entries = Vec::new();
+    for line in stdout.lines() {
+        let mut parts = line.split_whitespace();
+        if let (Some(note_oid), Some(target_oid)) = (parts.next(), parts.next()) {
+            entries.push((note_oid.to_owned(), target_oid.to_owned()));
+        }
+    }
+    Ok(entries)
+}
+
+pub(crate) fn tool_git_list_notes(
+    repo_dir: &Path,
+    args: &Value,
+    default_rev_range: Option<&str>,
+) -> Result<String, String> {
+    let limit = args
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(50)
+        .clamp(1, 200) as usize;
+    let max_bytes = clamp_max_bytes(args);
+
+    let namespaces = if let Some(nr) = args.get("notes_ref").and_then(Value::as_str) {
+        let nr = nr.trim();
+        if !nr.is_empty() && nr != "all" && nr != "*" {
+            vec![normalize_notes_ref(&validate_non_flag("notes_ref", nr)?)]
+        } else {
+            list_notes_namespaces(repo_dir)?
+        }
+    } else {
+        list_notes_namespaces(repo_dir)?
+    };
+
+    if namespaces.is_empty() {
+        return Ok("(no Git notes refs found under refs/notes/*)".to_owned());
+    }
+
+    let effective_range: Option<String> = match args.get("rev_range").and_then(Value::as_str) {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() || trimmed == "*" || trimmed == "all" {
+                None
+            } else {
+                Some(validate_non_flag("rev_range", trimmed)?)
+            }
+        }
+        None => default_rev_range.map(str::to_owned),
+    };
+
+    let allowed_oids: Option<std::collections::HashSet<String>> =
+        if let Some(ref range) = effective_range {
+            let rev_list = run_git_readonly(
+                repo_dir,
+                &[
+                    "rev-list".to_owned(),
+                    "--max-count=5000".to_owned(),
+                    range.clone(),
+                ],
+            )?;
+            Some(
+                rev_list
+                    .lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(str::to_owned)
+                    .collect(),
+            )
+        } else {
+            None
+        };
+
+    let mut out = String::new();
+    if let Some(ref range) = effective_range {
+        out.push_str(&format!("Filtered to rev_range: `{range}`\n"));
+    }
+
+    let mut total_shown = 0usize;
+    for ns in &namespaces {
+        let entries = list_note_targets_in_ref(repo_dir, ns)?;
+        let filtered: Vec<&(String, String)> = entries
+            .iter()
+            .filter(|(_, target)| {
+                allowed_oids
+                    .as_ref()
+                    .map(|set| set.contains(target))
+                    .unwrap_or(true)
+            })
+            .collect();
+
+        out.push_str(&format!("\n{ns} ({} matching note(s)):\n", filtered.len()));
+        if filtered.is_empty() {
+            out.push_str("  (none)\n");
+            continue;
+        }
+
+        for (_, target_oid) in filtered.iter().take(limit) {
+            total_shown += 1;
+            let summary = run_git_readonly(
+                repo_dir,
+                &[
+                    "show".to_owned(),
+                    "-s".to_owned(),
+                    "--date=short".to_owned(),
+                    "--format=%h | %ad | %s".to_owned(),
+                    target_oid.clone(),
+                ],
+            )
+            .map(|s| s.trim().to_owned())
+            .unwrap_or_else(|_| target_oid.clone());
+            out.push_str(&format!("  {summary}\n"));
+        }
+        if filtered.len() > limit {
+            out.push_str(&format!(
+                "  ... ({} more; increase `limit` to see more)\n",
+                filtered.len() - limit
+            ));
+        }
+    }
+
+    if total_shown == 0 && effective_range.is_some() {
+        out.push_str("\n(Tip: pass `rev_range: \"*\"` to list notes across all commits.)\n");
+    }
+
+    Ok(cap_output(out.trim_start(), max_bytes))
+}
+
+pub(crate) fn tool_git_show_notes(
+    repo_dir: &Path,
+    args: &Value,
+    default_rev: Option<&str>,
+) -> Result<String, String> {
+    let rev = match args.get("rev").and_then(Value::as_str) {
+        Some(r) if !r.trim().is_empty() => validate_non_flag("rev", r)?,
+        _ => match default_rev {
+            Some(d) => d.to_owned(),
+            None => return Err("missing required parameter `rev`".to_owned()),
+        },
+    };
+    let max_bytes = clamp_max_bytes(args);
+
+    // Verify `rev` resolves to a valid Git object so invalid revisions report a clear error.
+    let resolved_oid = run_git_readonly(
+        repo_dir,
+        &[
+            "rev-parse".to_owned(),
+            "--verify".to_owned(),
+            format!("{rev}^{{object}}"),
+        ],
+    )?
+    .trim()
+    .to_owned();
+
+    if let Some(nr) = args.get("notes_ref").and_then(Value::as_str) {
+        let nr = nr.trim();
+        if !nr.is_empty() && nr != "all" && nr != "*" {
+            let norm = normalize_notes_ref(&validate_non_flag("notes_ref", nr)?);
+            return match read_single_git_note(repo_dir, &norm, &resolved_oid)? {
+                Some(body) => Ok(cap_output(
+                    &format!("=== {norm} ({rev} -> {resolved_oid}) ===\n{body}"),
+                    max_bytes,
+                )),
+                None => Ok(format!("(no note found for `{rev}` in `{norm}`)")),
+            };
+        }
+    }
+
+    let namespaces = list_notes_namespaces(repo_dir)?;
+    if namespaces.is_empty() {
+        return Ok(format!(
+            "(no Git notes refs found under refs/notes/* for `{rev}`)"
+        ));
+    }
+
+    let mut out = String::new();
+    for ns in &namespaces {
+        if let Some(body) = read_single_git_note(repo_dir, ns, &resolved_oid)? {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&format!("=== {ns} ({rev} -> {resolved_oid}) ===\n"));
+            out.push_str(&body);
+            if !out.ends_with('\n') {
+                out.push('\n');
+            }
+        }
+    }
+
+    if out.is_empty() {
+        Ok(format!(
+            "(no notes found for `{rev}` across {} namespace(s): {})",
+            namespaces.len(),
+            namespaces.join(", ")
+        ))
+    } else {
+        Ok(cap_output(&out, max_bytes))
+    }
+}
+
 /// Handles a single JSON-RPC 2.0 MCP message for the chosen toolset.
 pub async fn handle_mcp_request_for(
     repo_dir: &Path,
-    toolset: McpToolset,
+    toolset: &McpToolset,
     msg: &Value,
 ) -> Option<Value> {
     let id = msg.get("id").cloned();
@@ -836,8 +1181,9 @@ pub async fn handle_mcp_request_for(
                 }));
             }
             let repo = repo_dir.to_path_buf();
+            let toolset_cloned = toolset.clone();
             let call_res = tokio::task::spawn_blocking(move || {
-                toolset.execute_tool(&repo, &tool_name, &tool_args)
+                toolset_cloned.execute_tool(&repo, &tool_name, &tool_args)
             })
             .await
             .unwrap_or_else(|e| McpToolCallResult {
@@ -867,7 +1213,7 @@ pub async fn handle_mcp_request_for(
 
 /// Handles a single JSON-RPC 2.0 MCP message for the `git-log` toolset.
 pub async fn handle_mcp_request(repo_dir: &Path, msg: &Value) -> Option<Value> {
-    handle_mcp_request_for(repo_dir, McpToolset::Log, msg).await
+    handle_mcp_request_for(repo_dir, &McpToolset::Log, msg).await
 }
 
 /// Serves MCP JSON-RPC 2.0 newline-delimited messages for `toolset` over any async reader/writer pair.
@@ -916,7 +1262,7 @@ where
             }
         };
 
-        if let Some(resp) = handle_mcp_request_for(&repo_dir, toolset, &msg).await {
+        if let Some(resp) = handle_mcp_request_for(&repo_dir, &toolset, &msg).await {
             let mut encoded = serde_json::to_string(&resp)
                 .map_err(|e| format!("MCP response serialization error: {e}"))?;
             encoded.push('\n');
@@ -969,6 +1315,7 @@ pub struct McpLogClient {
 impl McpLogClient {
     /// Connects to an interactive in-process MCP server for the specified `toolset`.
     pub async fn connect_toolset(repo_dir: PathBuf, toolset: McpToolset) -> Result<Self, String> {
+        let server_name = toolset.server_name().to_owned();
         let (client_write, server_read) = tokio::io::duplex(256 * 1024);
         let (server_write, client_read) = tokio::io::duplex(256 * 1024);
 
@@ -982,7 +1329,7 @@ impl McpLogClient {
             reader: BufReader::new(client_read),
             writer: client_write,
             next_id: 1,
-            server_name: toolset.server_name().to_owned(),
+            server_name,
             server_version: env!("CARGO_PKG_VERSION").to_owned(),
         };
 

@@ -13,6 +13,7 @@ use commit_untangle_llm::{
 };
 
 use crate::config::{resolve_chat_defaults, MAX_CHAT_MAX_BYTES, MIN_CHAT_MAX_BYTES};
+use crate::mcp_diff::{mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{McpLogClient, McpToolset};
 use crate::mcp_mergetool::{build_conflict_summary, list_unmerged_files};
 use crate::{write_stdout, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
@@ -356,6 +357,10 @@ pub fn run_chat_command(inv: ChatInvocation) -> i32 {
 
     if subcmd == "log" {
         return run_chat_log(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+    }
+
+    if subcmd == "diff" {
+        return run_chat_diff(&inv, &cwd, defaults.model.as_deref(), max_bytes);
     }
 
     if subcmd == "mergetool" {
@@ -759,6 +764,233 @@ fn run_chat_log(
     ))
 }
 
+/// Captures a volume-limited overview of `git diff ...` scoped to `scope`, echoing the
+/// overview to stdout/stderr and bounding the pre-fed context text to `max_bytes`.
+pub fn capture_diff_overview(
+    cwd: &Path,
+    scope: &DiffScope,
+    raw_git_args: &[OsString],
+    max_bytes: usize,
+) -> Result<CapturedGitOutput, String> {
+    if scope.user_requested_summary_only {
+        return capture_git_command(raw_git_args, max_bytes);
+    }
+
+    let mut stat_args = scope.diff_base_args();
+    stat_args.insert(1, "--stat".to_owned());
+    stat_args.insert(2, "--summary".to_owned());
+    scope.append_scoped_path(&mut stat_args, None)?;
+
+    let stat_output = Command::new("git")
+        .current_dir(cwd)
+        .args(&stat_args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_PAGER", "cat")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|e| format!("failed to execute `git`: {e}"))?;
+
+    let _ = io::stdout().write_all(&stat_output.stdout);
+    let _ = io::stdout().flush();
+    let _ = io::stderr().write_all(&stat_output.stderr);
+    let _ = io::stderr().flush();
+
+    let exit_code = stat_output.status.code().unwrap_or(1);
+    let stat_stdout = String::from_utf8_lossy(&stat_output.stdout);
+    let stat_stderr = String::from_utf8_lossy(&stat_output.stderr);
+
+    if !stat_output.status.success() {
+        let mut combined = String::new();
+        if !stat_stdout.is_empty() {
+            combined.push_str(&stat_stdout);
+        }
+        if !stat_stderr.is_empty() {
+            if !combined.is_empty() && !combined.ends_with('\n') {
+                combined.push('\n');
+            }
+            combined.push_str("--- stderr ---\n");
+            combined.push_str(&stat_stderr);
+        }
+        let total_bytes = combined.len();
+        let (prefix, truncated) = truncate_utf8_bytes(&combined, max_bytes);
+        let mut context_text = prefix.to_owned();
+        if truncated {
+            context_text.push_str(&format!(
+                "\n[... output truncated at {max_bytes} bytes; total {total_bytes} bytes ...]"
+            ));
+        }
+        return Ok(CapturedGitOutput {
+            command_display: scope.command_display.clone(),
+            exit_code,
+            context_text,
+            total_bytes,
+            truncated,
+        });
+    }
+
+    // Also capture the actual scoped diff patch (volume-limited to the remaining byte budget)
+    // so small diffs are immediately available while large diffs remain strictly bounded.
+    let mut patch_args = scope.diff_base_args();
+    scope.append_scoped_path(&mut patch_args, None)?;
+    let patch_text = Command::new("git")
+        .current_dir(cwd)
+        .args(&patch_args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_PAGER", "cat")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+
+    let mut combined = String::new();
+    if !stat_stdout.trim().is_empty() {
+        combined.push_str("=== Diff overview (--stat --summary) ===\n");
+        combined.push_str(&stat_stdout);
+        if !combined.ends_with('\n') {
+            combined.push('\n');
+        }
+    }
+    if !patch_text.trim().is_empty() {
+        if !combined.is_empty() {
+            combined.push_str("\n=== Diff patch ===\n");
+        }
+        combined.push_str(&patch_text);
+    } else if combined.trim().is_empty() {
+        combined.push_str("(no differences)\n");
+    }
+
+    let total_bytes = combined.len();
+    let (prefix, truncated) = truncate_utf8_bytes(&combined, max_bytes);
+    let mut context_text = prefix.to_owned();
+    if truncated {
+        context_text.push_str(&format!(
+            "\n[... diff overview/patch truncated at {max_bytes} bytes; total {total_bytes} bytes — use MCP diff tools to inspect specific files/hunks ...]"
+        ));
+    }
+
+    Ok(CapturedGitOutput {
+        command_display: scope.command_display.clone(),
+        exit_code,
+        context_text,
+        total_bytes,
+        truncated,
+    })
+}
+
+fn run_chat_diff(
+    inv: &ChatInvocation,
+    cwd: &Path,
+    default_model: Option<&str>,
+    max_bytes: usize,
+) -> i32 {
+    let model_opt = match build_chat_model(inv, default_model) {
+        Ok(m) => m,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_USAGE_OR_CONFIG;
+        }
+    };
+
+    let Some(model) = model_opt else {
+        if inv.prompt.is_some() {
+            eprintln!(
+                "error: --prompt requires an LLM model (set --model <provider::id> or `git config untangle.model ...`)"
+            );
+            return EXIT_USAGE_OR_CONFIG;
+        }
+        return run_git_passthrough(&inv.git_args);
+    };
+
+    let scope = DiffScope::from_diff_args(cwd, &inv.git_args[1..]);
+    let captured = match capture_diff_overview(cwd, &scope, &inv.git_args, max_bytes) {
+        Ok(c) => c,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: failed to initialize runtime: {e}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    rt.block_on(run_mcp_diff_chat_loop(
+        model.as_ref(),
+        cwd.to_path_buf(),
+        scope,
+        captured,
+        max_bytes,
+        inv,
+    ))
+}
+
+async fn run_mcp_diff_chat_loop(
+    model: &dyn ChatModel,
+    repo_dir: PathBuf,
+    scope: DiffScope,
+    captured: CapturedGitOutput,
+    max_bytes: usize,
+    inv: &ChatInvocation,
+) -> i32 {
+    let tools_preview = mcp_diff_tool_schemas();
+    let tool_names: Vec<&str> = tools_preview
+        .iter()
+        .filter_map(|t| t.get("name").and_then(serde_json::Value::as_str))
+        .collect();
+    let scope_desc = scope.describe();
+    let system_prompt = format!(
+        "You are git-chat diff, an interactive Git diff review assistant connected to a scoped MCP tool server. \
+         This session is scoped to `{}` ({}). \
+         You have access to these read-only scoped diff and history MCP tools: {}. \
+         Use these tools actively to inspect file-level stats and patches within the diff, search added/removed code (-S/-G), \
+         read before/after file contents, list commits in the diff range, check blame or file history, and inspect Git notes \
+         (e.g. `refs/notes/commits`, `refs/notes/mcs`, or other workflow metadata via `git_list_notes` and `git_show_notes`). \
+         Ground your answers in actual tool results and cite file paths, line numbers, and commit hashes accurately.",
+        captured.command_display,
+        scope_desc,
+        tool_names.join(", ")
+    );
+    let initial_context = format!(
+        "Diff scope: {} (`{}`)\nInitial overview (exit {}, {} bytes{}):\n```\n{}\n```",
+        scope_desc,
+        captured.command_display,
+        captured.exit_code,
+        captured.total_bytes,
+        if captured.truncated {
+            format!(", truncated to {max_bytes} bytes")
+        } else {
+            String::new()
+        },
+        captured.context_text
+    );
+    let summary = format!(
+        "`{}` ({}) — {} bytes captured (limit: {} bytes, truncated: {})",
+        captured.command_display, scope_desc, captured.total_bytes, max_bytes, captured.truncated
+    );
+
+    run_mcp_chat_loop(
+        model,
+        repo_dir,
+        McpToolset::Diff(scope),
+        "git-chat diff",
+        system_prompt,
+        initial_context,
+        summary,
+        max_bytes,
+        inv,
+    )
+    .await
+}
+
 pub fn build_initial_log_mcp_messages(
     captured: &CapturedGitOutput,
     max_bytes: usize,
@@ -770,7 +1002,8 @@ pub fn build_initial_log_mcp_messages(
             "You are git-chat, an interactive Git revision-history assistant connected to an MCP tool server. \
              You have access to these read-only Git history MCP tools: {}. \
              Use these tools actively to navigate commit history, paginate logs, search messages or code changes (pickaxe -S/-G), \
-             inspect commits and diffs, follow file histories across renames, view blame or files at past revisions, and check branch/tag ancestry. \
+             inspect commits and diffs, follow file histories across renames, view blame or files at past revisions, check branch/tag ancestry, \
+             and inspect Git notes (including `refs/notes/commits`, `refs/notes/mcs`, and other workflow metadata via `git_list_notes` / `git_show_notes`). \
              Ground your answers in actual tool results and cite commit hashes and file paths accurately.",
             tool_names.join(", ")
         ),
@@ -1043,7 +1276,8 @@ async fn run_mcp_log_chat_loop(
         "You are git-chat, an interactive Git revision-history assistant connected to an MCP tool server. \
          You have access to these read-only Git history MCP tools: {}. \
          Use these tools actively to navigate commit history, paginate logs, search messages or code changes (pickaxe -S/-G), \
-         inspect commits and diffs, follow file histories across renames, view blame or files at past revisions, and check branch/tag ancestry. \
+         inspect commits and diffs, follow file histories across renames, view blame or files at past revisions, check branch/tag ancestry, \
+         and inspect Git notes (including `refs/notes/commits`, `refs/notes/mcs`, and other workflow metadata via `git_list_notes` / `git_show_notes`). \
          Ground your answers in actual tool results and cite commit hashes and file paths accurately.",
         tool_names.join(", ")
     );
@@ -1090,13 +1324,11 @@ async fn run_mcp_chat_loop(
     max_bytes: usize,
     inv: &ChatInvocation,
 ) -> i32 {
+    let server_name = toolset.server_name();
     let mut mcp = match McpLogClient::connect_toolset(repo_dir, toolset).await {
         Ok(c) => c,
         Err(e) => {
-            eprintln!(
-                "error: failed to start MCP server `{}`: {e}",
-                toolset.server_name()
-            );
+            eprintln!("error: failed to start MCP server `{server_name}`: {e}");
             return EXIT_PRECONDITION;
         }
     };

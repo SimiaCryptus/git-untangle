@@ -58,9 +58,13 @@ git untangle HEAD --model anthropic::claude-sonnet-4-5 --verify "cargo check --q
 # General interactive Git chat backed by an MCP Git-command dispatch server (`git_run`)
 git chat --model anthropic::claude-sonnet-4-5
 
-# Interactive chat about revision history backed by an MCP tool server
+# Interactive chat about revision history backed by an MCP tool server (including Git notes)
 git chat --model anthropic::claude-sonnet-4-5 log
 git chat --model anthropic::claude-sonnet-4-5 --prompt "When was auth added?" log
+
+# Interactive chat about a diff backed by a scoped MCP diff tool server (with volume-limited overview & Git notes)
+git chat --model anthropic::claude-sonnet-4-5 diff main..HEAD -- src/
+git chat --model anthropic::claude-sonnet-4-5 diff --cached
 
 # Interactive MCP-driven merge conflict resolution
 git chat --model anthropic::claude-sonnet-4-5 mergetool
@@ -69,8 +73,8 @@ git chat --model anthropic::claude-sonnet-4-5 mergetool
 git chat --model anthropic::claude-sonnet-4-5 commit
 git chat --model anthropic::claude-sonnet-4-5 commit --dry-run
 
-# Interactive chat about any Git command (direct output captured up to 20 KiB by default)
-git chat --model anthropic::claude-sonnet-4-5 diff main..HEAD
+# Interactive chat about any other Git command (direct output captured up to 20 KiB by default)
+git chat --model anthropic::claude-sonnet-4-5 status
 
 # Configure default chat byte limit in Git config (or GIT_CHAT_MAX_BYTES)
 git config untangle.chatMaxBytes 20480

@@ -1097,6 +1097,18 @@ fn test_mcp_log_stdio_server_revision_history_tools() {
             "refactor(auth): rename auth module to security",
         ],
     );
+    git(r, &["notes", "add", "-m", "default review note", "HEAD"]);
+    git(
+        r,
+        &[
+            "notes",
+            "--ref=mcs",
+            "add",
+            "-m",
+            "#!/bin/sh\ngit mv src/auth.rs src/security.rs\n",
+            "HEAD",
+        ],
+    );
 
     let mut child = Command::new(bin_git_chat())
         .args(["--mcp-log-server", "--repo", r.to_str().unwrap()])
@@ -1149,6 +1161,8 @@ fn test_mcp_log_stdio_server_revision_history_tools() {
         "git_list_refs",
         "git_show_file",
         "git_commit_ancestry",
+        "git_list_notes",
+        "git_show_notes",
     ] {
         assert!(tool_names.contains(&expected), "missing tool {expected}");
     }
@@ -1209,10 +1223,45 @@ fn test_mcp_log_stdio_server_revision_history_tools() {
         .unwrap()
         .contains("v0.1.0"));
 
-    // 6. Flag-injection protection
-    let bad = rpc(serde_json::json!({
+    // 6. Git notes tools (`git_list_notes`, `git_show_notes`, and `git_show_commit` with notes)
+    let list_notes = rpc(serde_json::json!({
         "jsonrpc": "2.0",
         "id": 7,
+        "method": "tools/call",
+        "params": { "name": "git_list_notes", "arguments": {} }
+    }));
+    assert_eq!(list_notes["result"]["isError"], false);
+    let list_notes_text = list_notes["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(list_notes_text.contains("refs/notes/commits"));
+    assert!(list_notes_text.contains("refs/notes/mcs"));
+
+    let show_notes = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": { "name": "git_show_notes", "arguments": { "rev": "HEAD" } }
+    }));
+    assert_eq!(show_notes["result"]["isError"], false);
+    let show_notes_text = show_notes["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(show_notes_text.contains("default review note"));
+    assert!(show_notes_text.contains("git mv src/auth.rs src/security.rs"));
+
+    let show_commit_with_notes = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": { "name": "git_show_commit", "arguments": { "rev": "HEAD", "stat_only": true } }
+    }));
+    assert_eq!(show_commit_with_notes["result"]["isError"], false);
+    let show_commit_text = show_commit_with_notes["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(show_commit_text.contains("git mv src/auth.rs src/security.rs"));
+
+    // 7. Flag-injection protection
+    let bad = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 10,
         "method": "tools/call",
         "params": { "name": "git_show_commit", "arguments": { "rev": "--all" } }
     }));
@@ -1863,4 +1912,376 @@ fn test_git_chat_mergetool_mcp_resolves_conflicts() {
         .unwrap();
     assert_eq!(clean_out.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&clean_out.stdout).contains("No unmerged files to resolve."));
+}
+
+#[test]
+fn test_mcp_diff_stdio_server_scoped_tools_and_notes() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+
+    let repo = init_repo();
+    let r = repo.path();
+
+    fs::create_dir_all(r.join("src")).unwrap();
+    fs::create_dir_all(r.join("docs")).unwrap();
+    fs::write(r.join("src/alpha.rs"), "pub fn alpha() -> i32 { 1 }\n").unwrap();
+    fs::write(r.join("src/beta.rs"), "pub fn beta() -> i32 { 2 }\n").unwrap();
+    fs::write(r.join("docs/guide.md"), "# Guide v1\n").unwrap();
+    git(r, &["add", "-A"]);
+    git(r, &["commit", "-m", "chore: baseline"]);
+    git(r, &["notes", "add", "-m", "baseline main note", "HEAD"]);
+    git(r, &["checkout", "-b", "feature"]);
+
+    fs::write(r.join("src/alpha.rs"), "pub fn alpha() -> i32 { 42 }\n").unwrap();
+    fs::write(
+        r.join("src/beta.rs"),
+        "pub const NEW_TOKEN: &str = \"v2\";\npub fn beta() -> i32 { 2 }\n",
+    )
+    .unwrap();
+    fs::write(r.join("docs/guide.md"), "# Guide v2 (out of src/ scope)\n").unwrap();
+    git(r, &["add", "-A"]);
+    git(r, &["commit", "-m", "feat: update alpha and beta"]);
+    git(
+        r,
+        &[
+            "notes",
+            "--ref=mcs",
+            "add",
+            "-m",
+            "#!/bin/sh\n# mcs-version: 1\nsed -i 's/1/42/' src/alpha.rs\n",
+            "HEAD",
+        ],
+    );
+
+    let mut child = Command::new(bin_git_chat())
+        .args([
+            "--mcp-diff-server",
+            "--repo",
+            r.to_str().unwrap(),
+            "--",
+            "main..HEAD",
+            "--",
+            "src/",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn --mcp-diff-server");
+
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+
+    let mut rpc = |req: serde_json::Value| -> serde_json::Value {
+        writeln!(stdin, "{req}").unwrap();
+        stdin.flush().unwrap();
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        serde_json::from_str(line.trim()).expect("valid JSON-RPC response")
+    };
+
+    // 1. initialize
+    let init = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": { "protocolVersion": "2024-11-05", "capabilities": {} }
+    }));
+    assert_eq!(init["result"]["serverInfo"]["name"], "git-chat-diff-mcp");
+
+    // 2. tools/list
+    let tools = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list",
+        "params": {}
+    }));
+    let tool_names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    for expected in [
+        "git_diff_stat",
+        "git_diff_patch",
+        "git_diff_search",
+        "git_diff_show_file",
+        "git_diff_commits",
+        "git_show_commit",
+        "git_file_history",
+        "git_blame",
+        "git_list_notes",
+        "git_show_notes",
+    ] {
+        assert!(tool_names.contains(&expected), "missing tool {expected}");
+    }
+
+    // 3. git_diff_stat is scoped to src/ (excludes docs/guide.md)
+    let stat = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": { "name": "git_diff_stat", "arguments": {} }
+    }));
+    assert_eq!(stat["result"]["isError"], false);
+    let stat_text = stat["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(stat_text.contains("src/alpha.rs"));
+    assert!(stat_text.contains("src/beta.rs"));
+    assert!(!stat_text.contains("docs/guide.md"));
+
+    // 4. git_diff_patch rejects out-of-scope path and serves in-scope file
+    let oos = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": { "name": "git_diff_patch", "arguments": { "path": "docs/guide.md" } }
+    }));
+    assert_eq!(oos["result"]["isError"], true);
+
+    let patch = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": { "name": "git_diff_patch", "arguments": { "path": "src/alpha.rs" } }
+    }));
+    assert_eq!(patch["result"]["isError"], false);
+    let patch_text = patch["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(patch_text.contains("-pub fn alpha() -> i32 { 1 }"));
+    assert!(patch_text.contains("+pub fn alpha() -> i32 { 42 }"));
+
+    // 5. git_diff_search finds pickaxe matches inside scope
+    let search = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": { "name": "git_diff_search", "arguments": { "query": "NEW_TOKEN" } }
+    }));
+    assert_eq!(search["result"]["isError"], false);
+    let search_text = search["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(search_text.contains("src/beta.rs"));
+    assert!(search_text.contains("NEW_TOKEN"));
+
+    // 6. git_diff_show_file reads before and after sides
+    let before = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": { "name": "git_diff_show_file", "arguments": { "path": "src/alpha.rs", "side": "before" } }
+    }));
+    assert!(before["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("{ 1 }"));
+    let after = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
+        "params": { "name": "git_diff_show_file", "arguments": { "path": "src/alpha.rs", "side": "after" } }
+    }));
+    assert!(after["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("{ 42 }"));
+
+    // 7. git_diff_commits lists commits in main..HEAD
+    let commits = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 9,
+        "method": "tools/call",
+        "params": { "name": "git_diff_commits", "arguments": {} }
+    }));
+    let commits_text = commits["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(commits_text.contains("feat: update alpha and beta"));
+    assert!(!commits_text.contains("chore: baseline"));
+
+    // 8. git_list_notes defaults to diff range (main..HEAD), and git_show_notes defaults to HEAD
+    let notes_scoped = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": { "name": "git_list_notes", "arguments": {} }
+    }));
+    let notes_scoped_text = notes_scoped["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(notes_scoped_text.contains("refs/notes/mcs (1 matching note(s))"));
+    assert!(notes_scoped_text.contains("refs/notes/commits (0 matching note(s))"));
+
+    let show_default = rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": { "name": "git_show_notes", "arguments": {} }
+    }));
+    assert!(show_default["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("mcs-version: 1"));
+
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn test_git_chat_diff_interactive_mcp_tool_loop_and_volume_limit() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::process::Stdio;
+    use std::thread;
+
+    let repo = init_repo();
+    let r = repo.path();
+
+    fs::create_dir_all(r.join("src")).unwrap();
+    fs::write(r.join("src/big.rs"), "// baseline\n").unwrap();
+    git(r, &["add", "-A"]);
+    git(r, &["commit", "-m", "chore: baseline"]);
+
+    let large_body: String = (0..80)
+        .map(|i| format!("pub fn generated_helper_{i:02}() -> usize {{ {i} }}\n"))
+        .collect();
+    fs::write(r.join("src/big.rs"), &large_body).unwrap();
+    git(r, &["add", "-A"]);
+    git(r, &["commit", "-m", "feat: add generated helpers"]);
+    git(
+        r,
+        &[
+            "notes",
+            "--ref=mcs",
+            "add",
+            "-m",
+            "#!/bin/sh\n# generated via codegen tool\n",
+            "HEAD",
+        ],
+    );
+
+    // 1. `--no-chat diff` passes through directly to git diff
+    let no_chat = Command::new(bin_git_chat())
+        .current_dir(r)
+        .args(["--no-chat", "diff", "--stat", "HEAD~1..HEAD", "--", "src/"])
+        .output()
+        .unwrap();
+    assert!(no_chat.status.success());
+    assert!(String::from_utf8_lossy(&no_chat.stdout).contains("src/big.rs"));
+
+    // 2. Interactive `git chat --max-bytes 512 diff HEAD~1..HEAD -- src/`
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        for round in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+                .ok();
+            let mut req_bytes = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        req_bytes.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&req_bytes);
+                        if let Some(hdr_end) = text.find("\r\n\r\n") {
+                            let cl = text[..hdr_end]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if req_bytes.len() >= hdr_end + 4 + cl {
+                                break;
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            let req_str = String::from_utf8_lossy(&req_bytes);
+            assert!(
+                req_str.contains("git_diff_patch") && req_str.contains("git_show_notes"),
+                "scoped diff MCP tool definitions and notes tools must be sent to LLM"
+            );
+            assert!(
+                req_str.contains("truncated to 512 bytes"),
+                "pre-fed diff overview must be volume-limited to --max-bytes"
+            );
+            let envelope = if round == 0 {
+                serde_json::json!({
+                    "content": [{
+                        "type": "tool_use",
+                        "id": "tu_notes_1",
+                        "name": "git_show_notes",
+                        "input": { "notes_ref": "mcs" }
+                    }],
+                    "stop_reason": "tool_use"
+                })
+            } else {
+                assert!(
+                    req_str.contains("generated via codegen tool"),
+                    "second LLM round must receive MCP git_show_notes tool_result:\n{req_str}"
+                );
+                serde_json::json!({
+                    "content": [{
+                        "type": "text",
+                        "text": "The MCS note indicates `src/big.rs` was generated via codegen tool."
+                    }],
+                    "stop_reason": "end_turn"
+                })
+            }
+            .to_string();
+
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                envelope.len(),
+                envelope
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let mut child = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args([
+            "--model",
+            "anthropic::claude-sonnet-4-5",
+            "--max-bytes",
+            "512",
+            "diff",
+            "HEAD~1..HEAD",
+            "--",
+            "src/",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        writeln!(stdin, "Check the MCS note for this diff.").unwrap();
+        writeln!(stdin, "/quit").unwrap();
+    }
+
+    let out = child.wait_with_output().unwrap();
+    let _ = server.join();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("MCP server `git-chat-diff-mcp`"));
+    assert!(stderr.contains("[mcp] calling git_show_notes"));
+    assert!(stdout.contains("src/big.rs"));
+    assert!(stdout.contains("The MCS note indicates `src/big.rs` was generated via codegen tool."));
 }
