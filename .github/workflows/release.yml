@@ -60,7 +60,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
-          path: git-untangle-*.*
+          path: git-untangle-*.${{ matrix.archive }}
 
   publish:
     needs: build
