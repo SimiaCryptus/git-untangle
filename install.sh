@@ -16,6 +16,8 @@
 #   GIT_UNTANGLE_INSTALL_DIR  Installation directory. Defaults to ${XDG_BIN_HOME:-$HOME/.local/bin}.
 #   GIT_UNTANGLE_REPO         GitHub owner/repo. Defaults to SimiaCryptus/git-untangle.
 #   GIT_UNTANGLE_SKIP_VERIFY  Set to 1 to skip SHA-256 checksum verification.
+#   GIT_UNTANGLE_MODIFY_PATH  Set to 1 to append to shell rc file without prompting,
+#                             or 0 to skip modifying shell rc files.
 #   GITHUB_TOKEN              Optional GitHub token for API fallback requests.
 
 # Wrapped in functions so partial downloads never execute and sourcing never
@@ -44,6 +46,8 @@ Options:
   --install-dir <dir>   Target directory for binaries (default: ~/.local/bin)
   --repo <owner/repo>   GitHub repository (default: SimiaCryptus/git-untangle)
   --skip-verify         Skip SHA-256 checksum verification
+  --modify-path         Append install directory to shell rc file without prompting
+  --no-modify-path      Do not modify shell rc files or prompt
   -h, --help            Show this help message
 
 Environment variables:
@@ -51,6 +55,7 @@ Environment variables:
   GIT_UNTANGLE_INSTALL_DIR
   GIT_UNTANGLE_REPO
   GIT_UNTANGLE_SKIP_VERIFY
+  GIT_UNTANGLE_MODIFY_PATH
   GITHUB_TOKEN
 EOF
 }
@@ -255,17 +260,155 @@ _gu_extract() {
     esac
 }
 
+_gu_detect_rc_file() {
+    _gu_shell_name="${SHELL:-}"
+    _gu_shell_name="${_gu_shell_name##*/}"
+
+    case "$_gu_shell_name" in
+        zsh)
+            _gu_rc_file="${ZDOTDIR:-${HOME}}/.zshrc"
+            _gu_path_line="export PATH=\"${_gu_install_dir}:\$PATH\""
+            ;;
+        bash)
+            if [ "$_gu_os" = "Darwin" ]; then
+                if [ -f "${HOME}/.bash_profile" ] || [ ! -f "${HOME}/.bashrc" ]; then
+                    _gu_rc_file="${HOME}/.bash_profile"
+                else
+                    _gu_rc_file="${HOME}/.bashrc"
+                fi
+            else
+                if [ -f "${HOME}/.bashrc" ] || [ ! -f "${HOME}/.bash_profile" ]; then
+                    _gu_rc_file="${HOME}/.bashrc"
+                else
+                    _gu_rc_file="${HOME}/.bash_profile"
+                fi
+            fi
+            _gu_path_line="export PATH=\"${_gu_install_dir}:\$PATH\""
+            ;;
+        fish)
+            _gu_rc_file="${XDG_CONFIG_HOME:-${HOME}/.config}/fish/config.fish"
+            _gu_path_line="set -gx PATH \"${_gu_install_dir}\" \$PATH"
+            ;;
+        ksh|mksh)
+            if [ -f "${HOME}/.kshrc" ]; then
+                _gu_rc_file="${HOME}/.kshrc"
+            else
+                _gu_rc_file="${HOME}/.profile"
+            fi
+            _gu_path_line="export PATH=\"${_gu_install_dir}:\$PATH\""
+            ;;
+        *)
+            _gu_rc_file="${HOME}/.profile"
+            _gu_path_line="export PATH=\"${_gu_install_dir}:\$PATH\""
+            ;;
+    esac
+}
+
+_gu_append_path_to_rc() {
+    _gu_rc_dir="${_gu_rc_file%/*}"
+    if [ -n "$_gu_rc_dir" ] && [ "$_gu_rc_dir" != "$_gu_rc_file" ]; then
+        mkdir -p "$_gu_rc_dir" || {
+            _gu_err "failed to create directory: ${_gu_rc_dir}"
+            return 1
+        }
+    fi
+
+    if {
+        printf '\n# Added by git-untangle installer\n'
+        printf '%s\n' "$_gu_path_line"
+    } >> "$_gu_rc_file"; then
+        _gu_log "added ${_gu_install_dir} to ${_gu_rc_file}"
+        _gu_log "restart your shell or run: . \"${_gu_rc_file}\""
+        return 0
+    else
+        _gu_err "failed to update ${_gu_rc_file}"
+        return 1
+    fi
+}
+
+_gu_configure_path() {
+    # Normalize trailing slash on install dir (unless it is "/").
+    _gu_norm_dir="$_gu_install_dir"
+    while [ "$_gu_norm_dir" != "/" ]; do
+        case "$_gu_norm_dir" in
+            */) _gu_norm_dir="${_gu_norm_dir%/}" ;;
+            *) break ;;
+        esac
+    done
+    _gu_install_dir="$_gu_norm_dir"
+
+    case ":${PATH}:" in
+        *":${_gu_install_dir}:"*|*":${_gu_install_dir}/:"*)
+            return 0
+            ;;
+    esac
+
+    # Export PATH so sourcing this script makes the binaries available immediately.
+    PATH="${_gu_install_dir}:${PATH}"
+    export PATH
+
+    _gu_detect_rc_file
+
+    if [ -f "$_gu_rc_file" ] && grep -Fq "$_gu_path_line" "$_gu_rc_file" 2>/dev/null; then
+        _gu_log ""
+        _gu_log "${_gu_install_dir} is not yet in your current PATH, but ${_gu_rc_file} already configures it."
+        _gu_log "Restart your shell or run: . \"${_gu_rc_file}\""
+        return 0
+    fi
+
+    _gu_log ""
+    _gu_log "${_gu_install_dir} is not in your PATH."
+
+    case "$_gu_modify_path" in
+        1|yes|true)
+            _gu_append_path_to_rc || true
+            return 0
+            ;;
+        0|no|false)
+            _gu_log "Add the following line to ${_gu_rc_file}:"
+            _gu_log "  ${_gu_path_line}"
+            return 0
+            ;;
+    esac
+
+    _gu_reply=""
+    if [ -t 0 ]; then
+        printf '%s' "git-untangle: append '${_gu_path_line}' to ${_gu_rc_file}? [Y/n] "
+        IFS= read -r _gu_reply || _gu_reply="n"
+    elif ( : </dev/tty && : >/dev/tty ) 2>/dev/null; then
+        printf '%s' "git-untangle: append '${_gu_path_line}' to ${_gu_rc_file}? [Y/n] " >/dev/tty
+        IFS= read -r _gu_reply </dev/tty || _gu_reply="n"
+    else
+        _gu_log "Add the following line to ${_gu_rc_file}:"
+        _gu_log "  ${_gu_path_line}"
+        return 0
+    fi
+
+    case "$_gu_reply" in
+        ""|[Yy]|[Yy][Ee][Ss])
+            _gu_append_path_to_rc || true
+            ;;
+        *)
+            _gu_log "Skipped updating ${_gu_rc_file}. To add it manually, append:"
+            _gu_log "  ${_gu_path_line}"
+            ;;
+    esac
+    return 0
+}
+
 _gu_cleanup() {
     if [ -n "${_gu_tmpdir:-}" ] && [ -d "${_gu_tmpdir}" ]; then
         rm -rf "$_gu_tmpdir"
     fi
-    unset _gu_repo _gu_version _gu_install_dir _gu_skip_verify \
+    unset _gu_repo _gu_version _gu_install_dir _gu_skip_verify _gu_modify_path \
         _gu_os _gu_arch _gu_arch_norm _gu_target _gu_archive_ext _gu_bin_ext \
         _gu_dl_url _gu_dl_out _gu_latest_url _gu_tag _gu_effective \
         _gu_api_url _gu_api_json _gu_hash_file _gu_archive_path _gu_archive_name \
         _gu_sums_path _gu_expected _gu_actual _gu_ext_archive _gu_ext_dest \
         _gu_tmpdir _gu_base_url _gu_stage_name _gu_stage_dir _gu_installed \
-        _gu_bin _gu_bin_name _gu_man_dir _gu_man_file _gu_status 2>/dev/null || true
+        _gu_bin _gu_bin_name _gu_man_dir _gu_man_file _gu_status \
+        _gu_shell_name _gu_rc_file _gu_path_line _gu_reply _gu_rc_dir _gu_norm_dir \
+        2>/dev/null || true
 }
 
 git_untangle_install() {
@@ -277,6 +420,7 @@ git_untangle_install() {
     _gu_version="${GIT_UNTANGLE_VERSION:-}"
     _gu_install_dir="${GIT_UNTANGLE_INSTALL_DIR:-${XDG_BIN_HOME:-${HOME}/.local/bin}}"
     _gu_skip_verify="${GIT_UNTANGLE_SKIP_VERIFY:-0}"
+    _gu_modify_path="${GIT_UNTANGLE_MODIFY_PATH:-}"
     _gu_tmpdir=""
 
     while [ $# -gt 0 ]; do
@@ -310,6 +454,14 @@ git_untangle_install() {
                 ;;
             --skip-verify)
                 _gu_skip_verify="1"
+                shift
+                ;;
+            --modify-path)
+                _gu_modify_path="1"
+                shift
+                ;;
+            --no-modify-path)
+                _gu_modify_path="0"
                 shift
                 ;;
             -h|--help)
@@ -437,19 +589,7 @@ git_untangle_install() {
 
     _gu_log "installed ${_gu_version} (${_gu_installed}) to ${_gu_install_dir}"
 
-    case ":${PATH}:" in
-        *":${_gu_install_dir}:"*)
-            ;;
-        *)
-            # Export PATH so sourcing this script makes the binaries available immediately.
-            PATH="${_gu_install_dir}:${PATH}"
-            export PATH
-            _gu_log ""
-            _gu_log "${_gu_install_dir} is not in your shell's default PATH."
-            _gu_log "Add the following line to your shell profile (~/.bashrc, ~/.zshrc, or ~/.profile):"
-            _gu_log "  export PATH=\"${_gu_install_dir}:\$PATH\""
-            ;;
-    esac
+    _gu_configure_path
 
     _gu_cleanup
     return 0
