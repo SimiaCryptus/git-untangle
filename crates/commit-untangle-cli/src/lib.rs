@@ -7,9 +7,10 @@ pub mod mcp_mergetool;
 pub mod mcs;
 pub mod packaging;
 pub mod report;
+pub mod review;
 pub mod viewer;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -25,13 +26,15 @@ use commit_untangle_core::proposal::{
     CommitMessageDraft, CommitMessageProposal, DependencyProposal,
 };
 use commit_untangle_core::replay::verify_exact_reconstruction;
-use commit_untangle_core::schema::build_analysis_artifact;
+use commit_untangle_core::schema::{build_analysis_artifact, AnalysisArtifact};
 use commit_untangle_core::verify::{
     repair_deterministic_tiers, repair_with_diagnosis_or_fallback, VerificationReport,
 };
 use commit_untangle_core::{build_deterministic_plan, DeterministicPlanConfig};
 use commit_untangle_git::worktree::{run_verify_command, TempWorktree, WorktreeReplayer};
-use commit_untangle_git::{EmitOptions, GitBackend, GitCliBackend, GitError, TargetSpec};
+use commit_untangle_git::{
+    EmitOptions, GitBackend, GitCliBackend, GitError, RepoInfo, ResolvedTarget, TargetSpec,
+};
 use commit_untangle_llm::prompts::{
     batch_clusters, build_cluster_refinement_request, build_commit_message_batch_request,
     build_dependency_request, build_diagnosis_request, plan_commit_message_batches,
@@ -73,6 +76,9 @@ where
         }
         if stem == "git-mcs" {
             return entrypoint_mcs(collected);
+        }
+        if stem == "git-review" {
+            return entrypoint_review(collected);
         }
     }
 
@@ -140,6 +146,14 @@ where
     T: Into<OsString> + Clone,
 {
     mcs::entrypoint_mcs(args)
+}
+
+pub fn entrypoint_review<I, T>(args: I) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    review::entrypoint_review(args)
 }
 
 /// - any other command -> forwards transparently to `git`
@@ -273,6 +287,12 @@ where
             forwarded.extend(collected.into_iter().skip(2));
             entrypoint_mcs(forwarded)
         }
+        "review" => {
+            let mut forwarded = Vec::with_capacity(collected.len());
+            forwarded.push(OsString::from("git-review"));
+            forwarded.extend(collected.into_iter().skip(2));
+            entrypoint_review(forwarded)
+        }
         _ => match chat::parse_chat_invocation(&collected) {
             Ok(inv) => chat::run_chat_command(inv),
             Err(msg) => {
@@ -324,13 +344,17 @@ fn build_semantic_model(cfg: &ResolvedConfig) -> Result<Option<Arc<dyn SemanticM
     }
 }
 
-pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
-    let status = |msg: &str| {
-        if !cfg.quiet && !cfg.json_stdout {
-            eprintln!("{msg}");
-        }
-    };
+struct SingleUntangleOutcome {
+    head_sha: Option<String>,
+    replace_ref: Option<String>,
+    artifact: Option<AnalysisArtifact>,
+    exact_reconstruction: bool,
+    tree_matches: Option<bool>,
+    verify_exhausted: bool,
+    empty_commit: bool,
+}
 
+pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
     let semantic_model = match build_semantic_model(&cfg) {
         Ok(m) => m,
         Err(msg) => {
@@ -366,6 +390,294 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
         }
     };
 
+    if cfg.per_commit && target.is_range {
+        return run_untangle_per_commit(
+            &backend,
+            &repo_info,
+            &target,
+            &cfg,
+            semantic_model.as_ref(),
+        )
+        .await;
+    }
+
+    let emit_branch = cfg.emit_targets.contains(&EmitTarget::Branch) && !cfg.dry_run;
+    let emit_replace = cfg.emit_targets.contains(&EmitTarget::Replace) && !cfg.dry_run;
+    let out_dir: PathBuf = cfg
+        .output_dir
+        .clone()
+        .unwrap_or_else(|| repo_info.git_dir.join("untangle").join(&target.short_id));
+
+    match untangle_single_target(
+        &backend,
+        &repo_info,
+        &target,
+        &cfg,
+        semantic_model.as_ref(),
+        None,
+        emit_branch,
+        emit_replace,
+        &out_dir,
+        cfg.json_stdout,
+    )
+    .await
+    {
+        Ok(outcome) => {
+            if !outcome.exact_reconstruction || outcome.tree_matches == Some(false) {
+                eprintln!("error: reconstruction invariant check failed");
+                return EXIT_INVARIANT_VIOLATION;
+            }
+            if outcome.verify_exhausted {
+                return EXIT_VERIFY_EXHAUSTED;
+            }
+            EXIT_OK
+        }
+        Err(code) => code,
+    }
+}
+
+async fn run_untangle_per_commit(
+    backend: &GitCliBackend,
+    repo_info: &RepoInfo,
+    range_target: &ResolvedTarget,
+    cfg: &ResolvedConfig,
+    semantic_model: Option<&Arc<dyn SemanticModel>>,
+) -> i32 {
+    let status = |msg: &str| {
+        if !cfg.quiet && !cfg.json_stdout {
+            eprintln!("{msg}");
+        }
+    };
+
+    if range_target.commits.is_empty() {
+        status(&format!(
+            "[git-untangle] Range {} contains no commits to untangle.",
+            range_target.short_id
+        ));
+        if cfg.json_stdout {
+            let _ = write_stdout(&format!(
+                "{}\n",
+                serde_json::json!({
+                    "mode": "per-commit",
+                    "range": range_target.to_range_artifact(),
+                    "commits": [],
+                    "replace_refs": [],
+                    "exact_reconstruction": true,
+                })
+            ));
+        }
+        return EXIT_OK;
+    }
+
+    let total = range_target.commits.len();
+    status(&format!(
+        "[git-untangle] Per-commit mode: exploding {total} commit(s) in {} ({}..{})",
+        range_target.short_id,
+        &range_target.base[..10.min(range_target.base.len())],
+        &range_target.tip[..10.min(range_target.tip.len())]
+    ));
+
+    let emit_branch = cfg.emit_targets.contains(&EmitTarget::Branch) && !cfg.dry_run;
+    let emit_replace = cfg.emit_targets.contains(&EmitTarget::Replace) && !cfg.dry_run;
+    let base_out_dir: PathBuf = cfg
+        .output_dir
+        .clone()
+        .unwrap_or_else(|| repo_info.git_dir.join("untangle").join(&range_target.short_id));
+
+    let mut exploded_map: HashMap<String, String> = HashMap::new();
+    let mut commit_artifacts: Vec<serde_json::Value> = Vec::new();
+    let mut replace_refs: Vec<serde_json::Value> = Vec::new();
+    let mut all_exact = true;
+    let mut any_verify_exhausted = false;
+    let mut last_head: Option<String> = None;
+
+    for (idx, summary) in range_target.commits.iter().enumerate() {
+        status(&format!(
+            "[git-untangle] [{}/{}] Processing commit {} ({})",
+            idx + 1,
+            total,
+            &summary.sha[..10.min(summary.sha.len())],
+            summary.subject
+        ));
+
+        let commit_spec = TargetSpec {
+            spec: summary.sha.clone(),
+            base_override: None,
+            pathspecs: cfg.pathspecs.clone(),
+        };
+        let commit_target = match backend.resolve_target(&commit_spec).await {
+            Ok(t) => t,
+            Err(GitError::InvalidTarget(msg)) => {
+                eprintln!("error: {msg}");
+                return EXIT_USAGE_OR_CONFIG;
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                return EXIT_PRECONDITION;
+            }
+        };
+
+        let parent_override = exploded_map.get(&commit_target.base).cloned();
+        let commit_out_dir = base_out_dir.join(format!("{:03}-{}", idx + 1, commit_target.short_id));
+
+        let outcome = match untangle_single_target(
+            backend,
+            repo_info,
+            &commit_target,
+            cfg,
+            semantic_model,
+            parent_override.clone(),
+            false,
+            emit_replace,
+            &commit_out_dir,
+            false,
+        )
+        .await
+        {
+            Ok(o) => o,
+            Err(code) => return code,
+        };
+
+        if !outcome.exact_reconstruction || outcome.tree_matches == Some(false) {
+            all_exact = false;
+        }
+        if outcome.verify_exhausted {
+            any_verify_exhausted = true;
+        }
+
+        if outcome.empty_commit {
+            let effective_head = if let (Some(ref new_parent), false) = (&parent_override, cfg.dry_run) {
+                match backend.reparent_commit(&commit_target.tip, new_parent) {
+                    Ok(reparented) => {
+                        if emit_replace && cfg.pathspecs.is_empty() && reparented != commit_target.tip {
+                            if let Ok(rref) = backend.install_replace_ref(&commit_target.tip, &reparented, true) {
+                                replace_refs.push(serde_json::json!({
+                                    "original": commit_target.tip,
+                                    "replacement": reparented,
+                                    "ref_name": rref,
+                                }));
+                            }
+                        }
+                        reparented
+                    }
+                    Err(e) => {
+                        eprintln!("error: failed to reparent empty commit {}: {e}", commit_target.short_id);
+                        return EXIT_INVARIANT_VIOLATION;
+                    }
+                }
+            } else {
+                commit_target.tip.clone()
+            };
+            exploded_map.insert(commit_target.tip.clone(), effective_head.clone());
+            last_head = Some(effective_head);
+            commit_artifacts.push(serde_json::json!({
+                "commit": commit_target.tip,
+                "parent": commit_target.base,
+                "subject": commit_target.subject,
+                "operations": [],
+                "exact_reconstruction": true,
+            }));
+            continue;
+        }
+
+        if let Some(ref head_sha) = outcome.head_sha {
+            exploded_map.insert(commit_target.tip.clone(), head_sha.clone());
+            last_head = Some(head_sha.clone());
+            if let Some(ref rref) = outcome.replace_ref {
+                replace_refs.push(serde_json::json!({
+                    "original": commit_target.tip,
+                    "replacement": head_sha,
+                    "ref_name": rref,
+                }));
+            }
+        }
+        if let Some(art) = outcome.artifact {
+            if let Ok(val) = serde_json::to_value(&art) {
+                commit_artifacts.push(val);
+            }
+        }
+    }
+
+    let final_head = exploded_map
+        .get(&range_target.tip)
+        .cloned()
+        .or(last_head);
+
+    let mut branch_created: Option<String> = None;
+    let mut branch_error: Option<String> = None;
+    if emit_branch && all_exact {
+        if let Some(ref head_sha) = final_head {
+            match backend.create_branch(
+                cfg.branch_name.as_deref(),
+                &cfg.branch_prefix,
+                &range_target.short_id,
+                head_sha,
+            ) {
+                Ok(b) => {
+                    status(&format!(
+                        "[git-untangle] Created per-commit branch `{b}` ({total} original commit(s) exploded)"
+                    ));
+                    branch_created = Some(b);
+                }
+                Err(e) => {
+                    branch_error = Some(e.to_string());
+                }
+            }
+        }
+    }
+
+    if !replace_refs.is_empty() {
+        status(&format!(
+            "[git-untangle] Installed {} `git replace` reference(s)",
+            replace_refs.len()
+        ));
+    }
+
+    if cfg.json_stdout {
+        let summary = serde_json::json!({
+            "mode": "per-commit",
+            "range": range_target.to_range_artifact(),
+            "head": final_head,
+            "branch": branch_created,
+            "branch_error": branch_error,
+            "replace_refs": replace_refs,
+            "exact_reconstruction": all_exact,
+            "commits": commit_artifacts,
+        });
+        if let Ok(rendered) = serde_json::to_string_pretty(&summary) {
+            let _ = write_stdout(&format!("{rendered}\n"));
+        }
+    }
+
+    if !all_exact {
+        eprintln!("error: reconstruction invariant check failed");
+        return EXIT_INVARIANT_VIOLATION;
+    }
+    if any_verify_exhausted {
+        return EXIT_VERIFY_EXHAUSTED;
+    }
+    EXIT_OK
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn untangle_single_target(
+    backend: &GitCliBackend,
+    repo_info: &RepoInfo,
+    target: &ResolvedTarget,
+    cfg: &ResolvedConfig,
+    semantic_model: Option<&Arc<dyn SemanticModel>>,
+    parent_override: Option<String>,
+    emit_branch: bool,
+    emit_replace: bool,
+    out_dir: &PathBuf,
+    print_stdout_json: bool,
+) -> Result<SingleUntangleOutcome, i32> {
+    let status = |msg: &str| {
+        if !cfg.quiet && !cfg.json_stdout {
+            eprintln!("{msg}");
+        }
+    };
+
     status(&format!(
         "[git-untangle] Analyzing {} ({}..{})",
         target.short_id,
@@ -374,11 +686,11 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
     ));
 
     // Stage 1: Extract & classify change items
-    let deltas = match backend.extract_deltas(&target).await {
+    let deltas = match backend.extract_deltas(target).await {
         Ok(d) => d,
         Err(e) => {
             eprintln!("error: failed to extract git diff: {e}");
-            return EXIT_PRECONDITION;
+            return Err(EXIT_PRECONDITION);
         }
     };
 
@@ -388,13 +700,21 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
             "[git-untangle] Target {} contains no changes to untangle.",
             target.short_id
         ));
-        if cfg.json_stdout {
+        if print_stdout_json {
             let _ = write_stdout(&format!(
                 "{{\"commit\":{:?},\"parent\":{:?},\"operations\":[],\"exact_reconstruction\":true}}\n",
                 target.tip, target.base
             ));
         }
-        return EXIT_OK;
+        return Ok(SingleUntangleOutcome {
+            head_sha: None,
+            replace_ref: None,
+            artifact: None,
+            exact_reconstruction: true,
+            tree_matches: Some(true),
+            verify_exhausted: false,
+            empty_commit: true,
+        });
     }
 
     status(&format!(
@@ -404,12 +724,12 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
     ));
 
     // Stage 2 & Stage 3: Cluster & infer dependencies (deterministic + optional LLM)
-    let (mut graph, mut order, llm_ranks) = if let Some(ref model) = semantic_model {
+    let (mut graph, mut order, llm_ranks) = if let Some(model) = semantic_model {
         match build_model_refined_plan(
             &parsed.files,
             &parsed.items,
             &target.message,
-            &cfg,
+            cfg,
             model.as_ref(),
         )
         .await
@@ -417,11 +737,11 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
             Ok(res) => res,
             Err(PlanBuildError::FatalLlm(err)) => {
                 print_fatal_llm_error(&err);
-                return EXIT_USAGE_OR_CONFIG;
+                return Err(EXIT_USAGE_OR_CONFIG);
             }
             Err(PlanBuildError::Core(e)) => {
                 eprintln!("error: plan construction failed: {e}");
-                return EXIT_INVARIANT_VIOLATION;
+                return Err(EXIT_INVARIANT_VIOLATION);
             }
         }
     } else {
@@ -434,7 +754,7 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
             Ok(plan) => (plan.graph, plan.order, IndexMap::new()),
             Err(e) => {
                 eprintln!("error: deterministic plan construction failed: {e}");
-                return EXIT_INVARIANT_VIOLATION;
+                return Err(EXIT_INVARIANT_VIOLATION);
             }
         }
     };
@@ -457,12 +777,12 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
             &target.base,
             &target.message,
             verify_cmd,
-            &cfg,
+            cfg,
             &mut graph,
             &llm_ranks,
             &parsed.files,
             &parsed.items,
-            semantic_model.as_deref(),
+            semantic_model.map(|m| m.as_ref()),
         )
         .await
         {
@@ -472,7 +792,7 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
                     Ok(new_order) => order = new_order,
                     Err(e) => {
                         eprintln!("error: post-verification topological sort failed: {e}");
-                        return EXIT_INVARIANT_VIOLATION;
+                        return Err(EXIT_INVARIANT_VIOLATION);
                     }
                 }
                 status(&format!(
@@ -483,7 +803,7 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
             }
             Err(e) => {
                 eprintln!("error: build verification setup failed: {e}");
-                return EXIT_PRECONDITION;
+                return Err(EXIT_PRECONDITION);
             }
         }
     } else {
@@ -491,7 +811,7 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
     };
 
     // Stage 4B: LLM-authored commit messages when LLM is active
-    let commit_messages = if let Some(ref model) = semantic_model {
+    let commit_messages = if let Some(model) = semantic_model {
         let planned_batches =
             plan_commit_message_batches(&order, &parsed.items, DEFAULT_BATCH_CHAR_BUDGET);
         if planned_batches.len() > 1 {
@@ -519,7 +839,7 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
             Ok(d) => d,
             Err(fatal_err) => {
                 print_fatal_llm_error(&fatal_err);
-                return EXIT_USAGE_OR_CONFIG;
+                return Err(EXIT_USAGE_OR_CONFIG);
             }
         };
 
@@ -598,11 +918,12 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
     let emit_viewer = cfg.emit_targets.contains(&EmitTarget::Viewer);
     let emit_json = cfg.emit_targets.contains(&EmitTarget::Json);
     let emit_report = cfg.emit_targets.contains(&EmitTarget::Report);
-    let emit_branch = cfg.emit_targets.contains(&EmitTarget::Branch) && !cfg.dry_run;
 
     let emit_opts = EmitOptions {
         dry_run: cfg.dry_run,
         emit_branch,
+        emit_replace,
+        parent_override,
         branch_name: cfg.branch_name.clone(),
         branch_prefix: cfg.branch_prefix.clone(),
         emit_patches,
@@ -612,7 +933,7 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
 
     let mut dag_res = match backend
         .materialize_dag(
-            &target,
+            target,
             &graph,
             &order,
             &parsed.files,
@@ -624,7 +945,7 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
         Ok(res) => res,
         Err(e) => {
             eprintln!("error: failed to materialize commit DAG: {e}");
-            return EXIT_INVARIANT_VIOLATION;
+            return Err(EXIT_INVARIANT_VIOLATION);
         }
     };
 
@@ -632,20 +953,15 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
     let mismatches = verify_exact_reconstruction(&parsed.files, &parsed.items);
     let exact_reconstruction = mismatches.is_empty();
 
-    let out_dir: PathBuf = cfg
-        .output_dir
-        .clone()
-        .unwrap_or_else(|| repo_info.git_dir.join("untangle").join(&target.short_id));
-
     let base_prefix = format!("untangle_{}", target.short_id);
     let needs_out_dir = emit_json || emit_report || emit_patches || emit_viewer;
     if needs_out_dir {
-        if let Err(e) = std::fs::create_dir_all(&out_dir) {
+        if let Err(e) = std::fs::create_dir_all(out_dir) {
             eprintln!(
                 "error: could not create output directory '{}': {e}",
                 out_dir.display()
             );
-            return EXIT_PRECONDITION;
+            return Err(EXIT_PRECONDITION);
         }
     }
 
@@ -693,7 +1009,7 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
 
     if emit_report {
         let md = build_markdown_report(
-            &target,
+            target,
             &parsed.files,
             &parsed.items,
             &graph,
@@ -729,6 +1045,17 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
             dag_res.metadata.merge_commits.len()
         ));
     }
+    if let Some(ref rref) = dag_res.metadata.replace_ref {
+        status(&format!(
+            "[git-untangle] Installed replace ref `{rref}` -> {}",
+            dag_res
+                .metadata
+                .head_sha
+                .as_deref()
+                .map(|s| &s[..10.min(s.len())])
+                .unwrap_or("?")
+        ));
+    }
     if needs_out_dir {
         status(&format!(
             "[git-untangle] Artifacts written to {}",
@@ -736,20 +1063,19 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
         ));
     }
 
-    if cfg.json_stdout {
+    if print_stdout_json {
         let _ = write_stdout(&format!("{graph_json}\n"));
     }
 
-    if !exact_reconstruction || dag_res.metadata.tree_matches == Some(false) {
-        eprintln!("error: reconstruction invariant check failed");
-        return EXIT_INVARIANT_VIOLATION;
-    }
-
-    if verify_exhausted {
-        return EXIT_VERIFY_EXHAUSTED;
-    }
-
-    EXIT_OK
+    Ok(SingleUntangleOutcome {
+        head_sha: dag_res.metadata.head_sha,
+        replace_ref: dag_res.metadata.replace_ref,
+        artifact: Some(artifact),
+        exact_reconstruction,
+        tree_matches: dag_res.metadata.tree_matches,
+        verify_exhausted,
+        empty_commit: false,
+    })
 }
 
 async fn build_model_refined_plan(

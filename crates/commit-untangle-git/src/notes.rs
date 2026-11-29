@@ -190,4 +190,134 @@ impl GitCliBackend {
     pub fn commit_subject(&self, oid: &str) -> Result<String, GitError> {
         self.git_text(self.root(), &["show", "-s", "--format=%s", oid], &[])
     }
+
+    /// Resolves `rev` to its canonical 40-character commit OID.
+    pub fn resolve_commit_oid(&self, rev: &str) -> Result<String, GitError> {
+        let trimmed = rev.trim();
+        let spec = format!("{trimmed}^{{commit}}");
+        self.git_text(self.root(), &["rev-parse", "--verify", &spec], &[])
+            .map_err(|_| GitError::InvalidTarget(format!("cannot resolve commit '{trimmed}'")))
+    }
+
+    /// Returns the first parent commit OID of `commit_oid`, or `Ok(None)` for a root commit.
+    pub fn parent_commit_oid(&self, commit_oid: &str) -> Result<Option<String>, GitError> {
+        let spec = format!("{commit_oid}^");
+        let (code, stdout, _) = self.git_exec(
+            self.root(),
+            &["rev-parse", "--verify", "--quiet", &spec],
+            &[],
+            None,
+            &[0, 1, 128],
+        )?;
+        if code != 0 {
+            return Ok(None);
+        }
+        let oid = String::from_utf8_lossy(&stdout).trim().to_owned();
+        if oid.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(oid))
+        }
+    }
+
+    /// Lists all full ref names under `prefix` (e.g. `refs/notes/review/`).
+    pub fn list_refs_with_prefix(&self, prefix: &str) -> Result<Vec<String>, GitError> {
+        let (_, stdout, _) = self.git_exec(
+            self.root(),
+            &["for-each-ref", "--format=%(refname)", prefix],
+            &[],
+            None,
+            &[0],
+        )?;
+        let text = String::from_utf8_lossy(&stdout);
+        let mut refs: Vec<String> = text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        refs.sort();
+        Ok(refs)
+    }
+
+    /// Deletes a Git ref if it exists. Returns `Ok(true)` if deleted, `Ok(false)` if absent.
+    pub fn delete_ref(&self, ref_name: &str) -> Result<bool, GitError> {
+        let (code, _, _) = self.git_exec(
+            self.root(),
+            &["rev-parse", "--verify", "--quiet", ref_name],
+            &[],
+            None,
+            &[0, 1, 128],
+        )?;
+        if code != 0 {
+            return Ok(false);
+        }
+        self.git_exec(self.root(), &["update-ref", "-d", ref_name], &[], None, &[0])?;
+        Ok(true)
+    }
+
+    /// Reads the UTF-8 contents of `path` at `commit_oid`, returning `Ok(None)` if absent.
+    pub fn read_blob_at_commit(
+        &self,
+        commit_oid: &str,
+        path: &str,
+    ) -> Result<Option<String>, GitError> {
+        let spec = format!("{commit_oid}:{path}");
+        let (code, stdout, _) = self.git_exec(
+            self.root(),
+            &["show", &spec],
+            &[],
+            None,
+            &[0, 128],
+        )?;
+        if code != 0 {
+            return Ok(None);
+        }
+        Ok(Some(String::from_utf8_lossy(&stdout).into_owned()))
+    }
+
+    /// Reads a Git config value (`git config --get <key>`), returning `Ok(None)` if unset.
+    pub fn get_config(&self, key: &str) -> Result<Option<String>, GitError> {
+        let (code, stdout, _) = self.git_exec(
+            self.root(),
+            &["config", "--get", key],
+            &[],
+            None,
+            &[0, 1],
+        )?;
+        if code != 0 {
+            return Ok(None);
+        }
+        let val = String::from_utf8_lossy(&stdout).trim().to_owned();
+        if val.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(val))
+        }
+    }
+
+    /// Sets a repository-local Git config value (`git config --local <key> <value>`).
+    pub fn set_local_config(&self, key: &str, value: &str) -> Result<(), GitError> {
+        self.git_exec(
+            self.root(),
+            &["config", "--local", key, value],
+            &[],
+            None,
+            &[0],
+        )?;
+        Ok(())
+    }
+
+    /// Unsets a repository-local Git config value (`git config --local --unset <key>`).
+    /// Returns `Ok(true)` if unset, `Ok(false)` if it was not set.
+    pub fn unset_local_config(&self, key: &str) -> Result<bool, GitError> {
+        let (code, _, _) = self.git_exec(
+            self.root(),
+            &["config", "--local", "--unset", key],
+            &[],
+            None,
+            &[0, 5],
+        )?;
+        Ok(code == 0)
+    }
 }

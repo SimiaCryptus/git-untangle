@@ -1031,10 +1031,8 @@ fn test_live_http_llm_sliced_commit_descriptions_and_404_model_failure() {
     );
 
     // Every single item commit (including slice 2 items i14..i16!) must carry its LLM-authored subject & body!
-    let full_log = git(
-        r,
-        &["log", "--format=%s%n%b---", "HEAD~1..untangled/llm-sliced"],
-    );
+    let log_range = format!("{}..untangled/llm-sliced", art.parent);
+    let full_log = git(r, &["log", "--format=%s%n%b---", &log_range]);
     assert!(
         full_log.contains("feat(mod_01): implement feature_01 entry"),
         "slice 1 item subject missing from git log:\n{full_log}"

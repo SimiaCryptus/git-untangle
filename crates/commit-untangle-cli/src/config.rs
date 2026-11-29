@@ -23,6 +23,7 @@ pub struct ChatDefaults {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EmitTarget {
     Branch,
+    Replace,
     Json,
     Report,
     Patches,
@@ -48,6 +49,14 @@ pub struct CliArgs {
     #[arg(long = "base", value_name = "REV")]
     pub base: Option<String>,
 
+    /// Process each commit in a range individually in chronological order without squashing before exploding
+    #[arg(long = "per-commit")]
+    pub per_commit: bool,
+
+    /// Do not install `git replace` references (`refs/replace/<oid>`) for exploded commits
+    #[arg(long = "no-replace")]
+    pub no_replace: bool,
+
     /// Run strictly in deterministic mode without LLM calls
     #[arg(long = "no-llm")]
     pub no_llm: bool,
@@ -68,7 +77,7 @@ pub struct CliArgs {
     #[arg(long = "max-retries", value_name = "N")]
     pub max_retries: Option<usize>,
 
-    /// Comma-separated outputs: branch,json,report,patches,viewer (or 'none')
+    /// Comma-separated outputs: branch,replace,json,report,patches,viewer (or 'none')
     #[arg(long = "emit", value_name = "TARGETS")]
     pub emit: Option<String>,
 
@@ -142,6 +151,7 @@ pub struct ResolvedConfig {
     pub repo_dir: PathBuf,
     pub target_spec: String,
     pub base_override: Option<String>,
+    pub per_commit: bool,
     pub pathspecs: Vec<String>,
     pub use_llm: bool,
     pub model: Option<String>,
@@ -422,6 +432,9 @@ fn parse_emit_targets(raw: &str) -> Result<BTreeSet<EmitTarget>, String> {
             "branch" => {
                 set.insert(EmitTarget::Branch);
             }
+            "replace" => {
+                set.insert(EmitTarget::Replace);
+            }
             "json" => {
                 set.insert(EmitTarget::Json);
             }
@@ -437,6 +450,7 @@ fn parse_emit_targets(raw: &str) -> Result<BTreeSet<EmitTarget>, String> {
             "all" => {
                 set.extend([
                     EmitTarget::Branch,
+                    EmitTarget::Replace,
                     EmitTarget::Json,
                     EmitTarget::Report,
                     EmitTarget::Patches,
@@ -445,7 +459,7 @@ fn parse_emit_targets(raw: &str) -> Result<BTreeSet<EmitTarget>, String> {
             }
             other => {
                 return Err(format!(
-                    "unknown --emit target '{other}' (expected branch,json,report,patches,viewer)"
+                    "unknown --emit target '{other}' (expected branch,replace,json,report,patches,viewer)"
                 ));
             }
         }
@@ -834,10 +848,14 @@ pub fn resolve_config(cli: CliArgs) -> Result<ResolvedConfig, String> {
     let emit_raw = cli
         .emit
         .or(layered.emit)
-        .unwrap_or_else(|| "branch,json,report,viewer".to_owned());
+        .unwrap_or_else(|| "branch,replace,json,report,viewer".to_owned());
     let mut emit_targets = parse_emit_targets(&emit_raw)?;
     if cli.dry_run {
         emit_targets.remove(&EmitTarget::Branch);
+        emit_targets.remove(&EmitTarget::Replace);
+    }
+    if cli.no_replace {
+        emit_targets.remove(&EmitTarget::Replace);
     }
 
     let branch_name = cli
@@ -862,6 +880,7 @@ pub fn resolve_config(cli: CliArgs) -> Result<ResolvedConfig, String> {
         repo_dir,
         target_spec: cli.target.unwrap_or_else(|| "HEAD".to_owned()),
         base_override: cli.base,
+        per_commit: cli.per_commit,
         pathspecs: cli.pathspecs,
         use_llm,
         model,

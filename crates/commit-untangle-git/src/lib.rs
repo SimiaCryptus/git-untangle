@@ -90,6 +90,8 @@ impl ResolvedTarget {
 pub struct EmitOptions {
     pub dry_run: bool,
     pub emit_branch: bool,
+    pub emit_replace: bool,
+    pub parent_override: Option<String>,
     pub branch_name: Option<String>,
     pub branch_prefix: String,
     pub emit_patches: bool,
@@ -103,6 +105,8 @@ impl Default for EmitOptions {
         Self {
             dry_run: false,
             emit_branch: true,
+            emit_replace: true,
+            parent_override: None,
             branch_name: None,
             branch_prefix: "untangle/".to_owned(),
             emit_patches: false,

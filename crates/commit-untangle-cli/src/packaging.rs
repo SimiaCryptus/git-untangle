@@ -317,3 +317,106 @@ pub fn render_manpage_mcs() -> String {
          \\fBgit-untangle\\fR(1), \\fBgit-notes\\fR(1), \\fBgit\\fR(1)\n"
     )
 }
+
+/// Generates shell completion scripts for `git-review`.
+pub fn render_completions_review(shell: ShellKind) -> String {
+    let subcommands = "start use end status sessions drop add edit rm list show verify";
+    let flags = "-C --repo -s --session -r --rev -p --path -l --span --lines --start-line --start-col --end-line --end-col --side -m --message --body --author --selected-text --no-selected-text --no-activate --all --include-parent --raw --json --generate-completions --generate-manpage";
+    match shell {
+        ShellKind::Bash => format!(
+            "# Bash completion for git-review\n\
+             _git_review() {{\n\
+             \tlocal cur=\"${{COMP_WORDS[COMP_CWORD]}}\"\n\
+             \tif [[ $COMP_CWORD -eq 1 ]]; then\n\
+             \t\tCOMPREPLY=( $(compgen -W \"{subcommands} {flags}\" -- \"$cur\") )\n\
+             \telif [[ \"$cur\" == -* ]]; then\n\
+             \t\tCOMPREPLY=( $(compgen -W \"{flags}\" -- \"$cur\") )\n\
+             \telse\n\
+             \t\tlocal refs=$(git rev-parse --symbolic --branches --tags 2>/dev/null)\n\
+             \t\tCOMPREPLY=( $(compgen -W \"HEAD $refs\" -- \"$cur\") )\n\
+             \tfi\n\
+             }}\n\
+             complete -F _git_review git-review\n"
+        ),
+        ShellKind::Zsh => "\
+#compdef git-review
+_git_review() {
+\tlocal -a subcmds
+\tsubcmds=(
+\t\t'start:Start or resume a named review session'
+\t\t'use:Switch the active review session'
+\t\t'end:End the active review session without deleting notes'
+\t\t'status:Show the active review session and summary'
+\t\t'sessions:List all discovered review sessions'
+\t\t'drop:Delete a review session notes ref'
+\t\t'add:Attach a review comment to a commit, file, and span'
+\t\t'edit:Edit an existing review comment body'
+\t\t'rm:Remove a review comment while preserving the session note'
+\t\t'list:List review comments'
+\t\t'show:Display review comments for a commit'
+\t\t'verify:Validate review notes against the schema'
+\t)
+\t_describe 'command' subcmds
+}
+_git_review \"$@\"
+"
+        .to_owned(),
+        ShellKind::Fish => "\
+# Fish completion for git-review
+complete -c git-review -n '__fish_use_subcommand' -a start -d 'Start or resume a named review session'
+complete -c git-review -n '__fish_use_subcommand' -a use -d 'Switch the active review session'
+complete -c git-review -n '__fish_use_subcommand' -a end -d 'End the active review session'
+complete -c git-review -n '__fish_use_subcommand' -a status -d 'Show active review session and summary'
+complete -c git-review -n '__fish_use_subcommand' -a sessions -d 'List all discovered review sessions'
+complete -c git-review -n '__fish_use_subcommand' -a drop -d 'Delete a review session notes ref'
+complete -c git-review -n '__fish_use_subcommand' -a add -d 'Attach a review comment'
+complete -c git-review -n '__fish_use_subcommand' -a edit -d 'Edit an existing review comment'
+complete -c git-review -n '__fish_use_subcommand' -a rm -d 'Remove a review comment'
+complete -c git-review -n '__fish_use_subcommand' -a list -d 'List review comments'
+complete -c git-review -n '__fish_use_subcommand' -a show -d 'Show review comments for a commit'
+complete -c git-review -n '__fish_use_subcommand' -a verify -d 'Validate review notes against schema'
+"
+        .to_owned(),
+        ShellKind::PowerShell => "\
+# PowerShell completion for git-review
+Register-ArgumentCompleter -Native -CommandName 'git-review' -ScriptBlock {
+\tparam($wordToComplete, $commandAst, $cursorPosition)
+\t@('start','use','end','status','sessions','drop','add','edit','rm','list','show','verify') | Where-Object { $_ -like \"$wordToComplete*\" } | ForEach-Object {
+\t\t[System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+\t}
+}
+"
+        .to_owned(),
+    }
+}
+
+/// Generates a troff/roff manpage (`git-review.1`).
+pub fn render_manpage_review() -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    format!(
+        ".TH GIT-REVIEW 1 \"2026-11-28\" \"git-review {version}\" \"Git Manual\"\n\
+         .SH NAME\n\
+         git-review \\- manage named code review sessions and inline comments stored in Git notes\n\
+         .SH SYNOPSIS\n\
+         .B git review\n\
+         \\fI<start|use|end|status|sessions|drop|add|edit|rm|list|show|verify>\\fR [\\fIOPTIONS\\fR]\n\
+         .SH DESCRIPTION\n\
+         \\fBgit-review\\fR creates, inspects, edits, and validates named code review sessions stored natively \
+         as UTF-8 JSON Git notes under \\fBrefs/notes/review/<name>.json\\fR (schema version 1).\n\
+         .SH SUBCOMMANDS\n\
+         .TP\n\\fBstart\\fR \\fISESSION\\fR [\\fB--rev\\fR \\fIREV\\fR]\nInitialize \\fBrefs/notes/review/<name>.json\\fR on \\fIREV\\fR (default \\fBHEAD\\fR) and activate the session.\n\
+         .TP\n\\fBuse\\fR \\fISESSION\\fR\nSwitch the active review session in repository-local git config.\n\
+         .TP\n\\fBend\\fR\nClear the active review session without deleting any notes.\n\
+         .TP\n\\fBstatus\\fR\nDisplay the active review session and all discovered sessions.\n\
+         .TP\n\\fBsessions\\fR\nList all sessions under \\fBrefs/notes/review/*.json\\fR with ref paths and comment counts.\n\
+         .TP\n\\fBdrop\\fR \\fISESSION\\fR\nDelete \\fBrefs/notes/review/<name>.json\\fR.\n\
+         .TP\n\\fBadd\\fR \\fB-p\\fR \\fIPATH\\fR \\fB--span\\fR \\fISPAN\\fR \\fB-m\\fR \\fIBODY\\fR\nAttach a review comment to a commit, file path, and 1-based code span.\n\
+         .TP\n\\fBedit\\fR \\fIID\\fR \\fB-m\\fR \\fIBODY\\fR\nUpdate an existing comment body and record \\fBupdatedAt\\fR.\n\
+         .TP\n\\fBrm\\fR \\fIID\\fR\nRemove a comment while preserving the session note.\n\
+         .TP\n\\fBlist\\fR [\\fB-s\\fR \\fISESSION\\fR] [\\fB-r\\fR \\fIREV\\fR] [\\fB-p\\fR \\fIPATH\\fR]\nList review comments.\n\
+         .TP\n\\fBshow\\fR [\\fIREV\\fR] [\\fB--raw\\fR]\nShow review comments (or raw JSON note payload) attached to \\fIREV\\fR.\n\
+         .TP\n\\fBverify\\fR [\\fB-s\\fR \\fISESSION\\fR]\nValidate review notes strictly against the schema.\n\
+         .SH SEE ALSO\n\
+         \\fBgit-untangle\\fR(1), \\fBgit-mcs\\fR(1), \\fBgit-notes\\fR(1), \\fBgit\\fR(1)\n"
+    )
+}

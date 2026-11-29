@@ -8,6 +8,7 @@ pub mod mcs;
 pub mod model;
 pub mod proposal;
 pub mod replay;
+pub mod review;
 pub mod schema;
 pub mod symbols;
 pub mod verify;

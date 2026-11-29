@@ -12,11 +12,12 @@
 cargo install --path crates/commit-untangle-cli
 ```
 
-This installs `git-untangle`, `git-chat`, and `git-mcs` onto `PATH`. Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
+This installs `git-untangle`, `git-chat`, `git-mcs`, and `git-review` onto `PATH`. Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
 
 ```bash
 git untangle HEAD --no-llm
 git mcs HEAD --model anthropic::claude-sonnet-4-5
+git review start security-audit
 git chat untangle main...feature --no-llm
 git chat status   # ordinary Git commands forward transparently to `git`
 ```
@@ -37,6 +38,7 @@ git-untangle --generate-completions fish > ~/.config/fish/completions/git-untang
 git-untangle --generate-manpage > /usr/local/share/man/man1/git-untangle.1
 git-chat --generate-manpage > /usr/local/share/man/man1/git-chat.1
 git-mcs --generate-manpage > /usr/local/share/man/man1/git-mcs.1
+git-review --generate-manpage > /usr/local/share/man/man1/git-review.1
 ```
 
 ## Quick Start
@@ -47,6 +49,13 @@ git untangle HEAD --no-llm
 
 # Decompose a diverged branch range restricted to src/
 git untangle main...HEAD --no-llm -- src/
+
+# Explode each commit in a range individually in chronological order (without squashing)
+# and install `git replace` references (`refs/replace/<oid>`) for each commit
+git untangle main..HEAD --per-commit --no-llm
+
+# Skip installing `git replace` references
+git untangle HEAD --no-llm --no-replace
 
 # Verify every intermediate operation builds and auto-repair dependency order
 git untangle HEAD --no-llm --verify "cargo check --quiet"
@@ -97,6 +106,16 @@ git mcs verify HEAD
 git mcs apply HEAD --body-only   # replay only the scripted refactor onto another branch
 git mcs list
 git push origin refs/notes/mcs   # share MCS notes with collaborators
+
+# Manage named code review sessions stored in refs/notes/review/<name>.json
+git review start security-audit
+git review add -p src/config.ts --span 1:1-3:3 -m "Verify default theme fallback."
+git review show HEAD
+git review list --all
+git review edit <comment-id> -m "Updated comment body."
+git review rm <comment-id>
+git review verify
+git review end
 ```
 
 ## Supported LLM Providers
@@ -121,6 +140,17 @@ Credentials are read strictly from environment variables (never `.git/config` or
 
 ## Documentation
 
+### Command Reference
+
+- [`git-untangle`](docs/commands/git-untangle.md) — Decompose a commit or range into an ordered DAG of atomic operations.
+- [`git-chat`](docs/commands/git-chat.md) — Interactive MCP-powered Git wrapper (`log`, `diff`, `mergetool`, `commit`, and suite dispatch).
+- [`git-mcs`](docs/commands/git-mcs.md) — Derive, verify, inspect, apply, and split Minimum Change Scripts (`refs/notes/mcs`).
+- [`git-review`](docs/commands/git-review.md) — Manage named code review sessions and span-anchored comments (`refs/notes/review/*.json`).
+
+### Specifications & Standards
+
+- [Command Documentation Standard & Quality Rubric](docs/COMMAND_DOC_STANDARD.md) — Standard format, required sections, and 24-point quality rubric for command docs.
 - [Algorithm Specification](algorithm.md) — Formal invariants, zero-context hunk algebra, clustering, SCC contraction, repair cascade, and DAG emission.
 - [Software Design & Architecture](design.md) — 4-crate workspace layout, proposal algebra, and implementation milestones.
 - [Minimum Change Script (`git mcs`) Plan](MCS-plan.md) — Iterative MDL script derivation, restricted-`PATH` sandbox, heredoc residuals, and Git notes storage.
+- [Code Review Sessions](code-review.md) — Git notes schema and UI/CLI behavior for `refs/notes/review/<name>.json`.

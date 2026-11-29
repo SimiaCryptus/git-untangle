@@ -94,6 +94,7 @@ impl GitCliBackend {
     ) -> Result<(i32, Vec<u8>, String), GitError> {
         let mut cmd = Command::new("git");
         cmd.current_dir(cwd)
+            .arg("--no-replace-objects")
             .arg("-c")
             .arg("core.quotePath=false")
             .args(args)
@@ -728,7 +729,12 @@ impl GitCliBackend {
                 Ok(sha)
             };
 
-        reset_index_to(&target.base, &mut current_index_commit)?;
+        let dag_base = options
+            .parent_override
+            .as_deref()
+            .unwrap_or(&target.base);
+
+        reset_index_to(dag_base, &mut current_index_commit)?;
 
         let total_items: usize = order.iter().map(|o| o.item_ids.len()).sum();
         let mut step = 0usize;
@@ -739,7 +745,7 @@ impl GitCliBackend {
             let base_state = items_of_ops(&anc);
 
             let op_base_sha = match reduced.len() {
-                0 => target.base.clone(),
+                0 => dag_base.to_owned(),
                 1 => result.metadata.operation_commits[&reduced[0]].clone(),
                 _ => {
                     let mut parent_shas = Vec::new();
@@ -858,7 +864,7 @@ impl GitCliBackend {
 
         // Join all sink operations
         let head_sha = match sinks.len() {
-            0 => target.base.clone(),
+            0 => dag_base.to_owned(),
             1 => result.metadata.operation_commits[&sinks[0]].clone(),
             _ => {
                 let mut parent_shas = Vec::new();
@@ -931,43 +937,135 @@ impl GitCliBackend {
         }
 
         if options.emit_branch && tree_matches {
-            let mut branch = options
-                .branch_name
-                .clone()
-                .unwrap_or_else(|| format!("{}{}", options.branch_prefix, target.short_id));
-            if options.branch_name.is_none()
-                && self.git_ok(
-                    &self.start_dir,
-                    &[
-                        "show-ref",
-                        "--verify",
-                        "--quiet",
-                        &format!("refs/heads/{branch}"),
-                    ],
-                )
-            {
-                let ts = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |d| d.as_secs());
-                branch = format!("{branch}-{ts}");
-            }
-
-            match self.git_exec(
-                &self.start_dir,
-                &["branch", &branch, &head_sha],
-                &[],
-                None,
-                &[0],
+            match self.create_branch(
+                options.branch_name.as_deref(),
+                &options.branch_prefix,
+                &target.short_id,
+                &head_sha,
             ) {
-                Ok(_) => result.metadata.branch_created = Some(branch),
+                Ok(branch) => result.metadata.branch_created = Some(branch),
                 Err(e) => {
-                    result.metadata.branch_error =
-                        Some(format!("could not create branch '{branch}': {e}"));
+                    result.metadata.branch_error = Some(e.to_string());
+                }
+            }
+        }
+
+        if options.emit_replace && tree_matches && target.pathspecs.is_empty() && head_sha != target.tip {
+            match self.install_replace_ref(&target.tip, &head_sha, true) {
+                Ok(ref_name) => result.metadata.replace_ref = Some(ref_name),
+                Err(e) => {
+                    result.metadata.replace_error = Some(e.to_string());
                 }
             }
         }
 
         Ok(result)
+    }
+
+    /// Installs a `git replace` reference (`refs/replace/<original_oid>` -> `replacement_oid`).
+    pub fn install_replace_ref(
+        &self,
+        original_oid: &str,
+        replacement_oid: &str,
+        force: bool,
+    ) -> Result<String, GitError> {
+        let mut args = vec!["replace"];
+        if force {
+            args.push("-f");
+        }
+        args.push(original_oid);
+        args.push(replacement_oid);
+        self.git_exec(&self.start_dir, &args, &[], None, &[0])?;
+        Ok(format!("refs/replace/{original_oid}"))
+    }
+
+    /// Creates a branch pointing to `head_sha`, disambiguating auto-generated names with a timestamp if needed.
+    pub fn create_branch(
+        &self,
+        requested_name: Option<&str>,
+        branch_prefix: &str,
+        short_id: &str,
+        head_sha: &str,
+    ) -> Result<String, GitError> {
+        let mut branch = requested_name
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format!("{branch_prefix}{short_id}"));
+        if requested_name.is_none()
+            && self.git_ok(
+                &self.start_dir,
+                &[
+                    "show-ref",
+                    "--verify",
+                    "--quiet",
+                    &format!("refs/heads/{branch}"),
+                ],
+            )
+        {
+            let ts = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            branch = format!("{branch}-{ts}");
+        }
+
+        self.git_exec(&self.start_dir, &["branch", &branch, head_sha], &[], None, &[0])?;
+        Ok(branch)
+    }
+
+    /// Creates a commit with the exact tree, author, and message of `original_commit`
+    /// but parented on `new_parent` (used to keep `--per-commit` chains connected across empty commits).
+    pub fn reparent_commit(
+        &self,
+        original_commit: &str,
+        new_parent: &str,
+    ) -> Result<String, GitError> {
+        let tree = self.git_text(
+            &self.start_dir,
+            &["rev-parse", &format!("{original_commit}^{{tree}}")],
+            &[],
+        )?;
+        let author_raw = self.git_text(
+            &self.start_dir,
+            &["log", "-1", "--format=%an%x00%ae%x00%aI", original_commit],
+            &[],
+        )?;
+        let parts: Vec<&str> = author_raw.split('\0').collect();
+        let author_name = parts.first().copied().unwrap_or("Unknown");
+        let author_email = parts.get(1).copied().unwrap_or("unknown@localhost");
+        let author_date = parts.get(2).copied().unwrap_or("");
+        let message = self.git_text(
+            &self.start_dir,
+            &["log", "-1", "--format=%B", original_commit],
+            &[],
+        )?;
+
+        let has_user_identity = self.git_ok(&self.start_dir, &["config", "user.name"])
+            && self.git_ok(&self.start_dir, &["config", "user.email"]);
+
+        let mut env: Vec<(&str, &str)> = vec![
+            ("GIT_AUTHOR_NAME", author_name),
+            ("GIT_AUTHOR_EMAIL", author_email),
+        ];
+        if !author_date.is_empty() {
+            env.push(("GIT_AUTHOR_DATE", author_date));
+        }
+        if !has_user_identity {
+            env.push(("GIT_COMMITTER_NAME", author_name));
+            env.push(("GIT_COMMITTER_EMAIL", author_email));
+            if !author_date.is_empty() {
+                env.push(("GIT_COMMITTER_DATE", author_date));
+            }
+        }
+
+        let out = self
+            .git_exec(
+                &self.start_dir,
+                &["commit-tree", &tree, "-p", new_parent],
+                &env,
+                Some(message.as_bytes()),
+                &[0],
+            )?
+            .1;
+        Ok(String::from_utf8_lossy(&out).trim().to_owned())
     }
 }
 

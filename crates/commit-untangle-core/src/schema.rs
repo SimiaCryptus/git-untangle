@@ -79,6 +79,8 @@ pub struct SeriesMetadata {
     pub tree_diff: String,
     pub branch_created: Option<String>,
     pub branch_error: Option<String>,
+    pub replace_ref: Option<String>,
+    pub replace_error: Option<String>,
     pub item_commits: IndexMap<String, String>,
     pub item_subjects: IndexMap<String, String>,
     pub item_bodies: IndexMap<String, String>,
@@ -97,6 +99,10 @@ pub struct SeriesArtifact {
     pub tree_matches: Option<bool>,
     pub branch: Option<String>,
     pub branch_error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replace_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replace_error: Option<String>,
     pub item_commits: usize,
     pub merge_commits: Vec<String>,
 }
@@ -217,6 +223,8 @@ pub fn build_analysis_artifact(
             tree_matches: series.tree_matches,
             branch: series.branch_created.clone(),
             branch_error: series.branch_error.clone(),
+            replace_ref: series.replace_ref.clone(),
+            replace_error: series.replace_error.clone(),
             item_commits: series.item_commits.len(),
             merge_commits: series.merge_commits.clone(),
         },

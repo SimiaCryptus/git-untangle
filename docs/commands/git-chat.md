@@ -1,0 +1,187 @@
+# `git-chat` (`git chat`)
+
+`git-chat` is an interactive, MCP-powered Git wrapper that pairs an LLM assistant with scoped read/write Git tool servers—or forwards directly to `git`, `git untangle`, `git mcs`, and `git review`.
+
+---
+
+## Synopsis
+
+```bash
+# Interactive MCP-backed sessions
+git chat [CHAT_OPTIONS]
+git chat [CHAT_OPTIONS] log [GIT_LOG_ARGS...]
+git chat [CHAT_OPTIONS] diff [GIT_DIFF_ARGS...]
+git chat [CHAT_OPTIONS] mergetool [PATHS...]
+git chat [CHAT_OPTIONS] commit [GIT_COMMIT_ARGS...]
+git chat [CHAT_OPTIONS] <git-command> [GIT_ARGS...]
+
+# Dispatched suite commands
+git chat untangle [OPTIONS] [REVISION_OR_RANGE] [-- <PATHSPECS>...]
+git chat mcs [SUBCOMMAND] [OPTIONS]
+git chat review [SUBCOMMAND] [OPTIONS]
+
+# Standalone MCP stdio servers (JSON-RPC 2.0)
+git chat --mcp-git-server [--repo <DIR>]
+git chat --mcp-log-server [--repo <DIR>]
+git chat --mcp-diff-server [--repo <DIR>] [-- <DIFF_ARGS...>]
+git chat --mcp-mergetool-server [--repo <DIR>]
+
+# Utility modes
+git chat --generate-manpage
+git chat --help | help-chat | --version
+```
+
+---
+
+## Description
+
+`git-chat` operates in four distinct modes depending on the first non-option subcommand:
+
+1. **General MCP Git Session (`git chat`)**: With no subcommand, opens an interactive chat session connected to `--mcp-git-server` (`git_run` tool) for dispatching Git commands directly.
+2. **Specialized MCP Sessions (`log`, `diff`, `mergetool`)**:
+   - `log`: Connects to an MCP revision-history server with 10 tools (`git_log`, `git_show_commit`, `git_search_commits`, `git_diff_revisions`, `git_file_history`, `git_blame`, `git_list_refs`, `git_show_file`, `git_commit_ancestry`, `git_list_notes`, `git_show_notes`).
+   - `diff`: Pre-feeds a volume-limited diff overview and connects to a scoped MCP diff server (`git_diff_stat`, `git_diff_patch`, `git_diff_search`, `git_diff_show_file`, `git_diff_commits`, `git_show_commit`, `git_file_history`, `git_blame`).
+   - `mergetool`: Connects to an MCP merge-conflict server (`git_list_conflicts`, `git_inspect_conflict`, `git_show_conflict_stage`, `git_conflict_diff`, `git_resolve_file`, `git_choose_side`, `git_mark_resolved`, `git_merge_status`).
+3. **Auto-Commit (`git chat commit`)**: Generates a commit message from staged changes (or `-a` / `--all` / `--amend`) using the configured LLM, supporting `--dry-run` and `--allow-empty`, and commits via `git commit`.
+4. **Captured Arbitrary Git Command (`git chat <git-command>`)**: Executes `git <git-command> ...`, echoes stdout/stderr directly, and opens an interactive chat session seeded with up to `--max-bytes` bytes of captured output. Pass `--no-chat` (or `--no-llm`) to run `<git-command>` without starting chat.
+5. **Suite Dispatch (`untangle`, `mcs`, `review`)**: Forwards directly to `git-untangle`, `git-mcs`, or `git-review`.
+
+Inside interactive sessions, type `/tools` to list available MCP tools, `/tool <name> [json]` to invoke a tool manually, or `/quit` / `/exit` to leave.
+
+---
+
+## Subcommands
+
+| Subcommand | Aliases | Purpose |
+|---|---|---|
+| *(none)* | `—` | General interactive Git chat backed by `git_run` MCP tool. |
+| `log` | `—` | Interactive chat over revision history, blame, refs, and Git notes via MCP. |
+| `diff` | `—` | Interactive chat over a scoped diff with volume-limited overview via MCP. |
+| `mergetool` | `—` | Interactive 3-way merge conflict inspection and resolution via MCP. |
+| `commit` | `—` | Autogenerate a commit message from staged changes and commit. |
+| `untangle` | `—` | Forward to [`git-untangle`](git-untangle.md). |
+| `mcs` | `—` | Forward to [`git-mcs`](git-mcs.md). |
+| `review` | `—` | Forward to [`git-review`](git-review.md). |
+| `<git-command>` | `—` | Run any Git command, capture output up to `--max-bytes`, and start chat. |
+
+### `commit`
+
+```bash
+git chat [CHAT_OPTIONS] commit [-a|--all] [--amend] [--dry-run] [--allow-empty] [GIT_COMMIT_ARGS...]
+```
+
+Inspects the staged diff (or working tree with `-a`/`--all`, or `HEAD^..HEAD` with `--amend`), generates a structured commit message with the LLM (optionally guided by `-p`/`--prompt`), and invokes `git commit` with any remaining `GIT_COMMIT_ARGS`. With `--dry-run`, prints the generated message without committing.
+
+---
+
+## Options & Arguments
+
+Place `CHAT_OPTIONS` **before** `<git-command>` so subsequent arguments pass through untouched to `git`.
+
+### Chat Options
+
+| Flag | Argument | Default | Description |
+|---|---|---|---|
+| `-m`, `--model` | `PROVIDER::ID` | `—` | Provider-qualified LLM identifier (e.g., `anthropic::claude-sonnet-4-5`). |
+| `--max-bytes` | `N` | `20480` | Max bytes of captured Git output sent to chat context (clamped to `512..=2000000`). |
+| `-p`, `--prompt` | `QUESTION` | `—` | Initial question to ask (or commit message guidance for `git chat commit`). |
+| `--one-shot` | `—` | `false` | Exit immediately after answering `--prompt`. |
+| `--no-chat`, `--no-llm` | `—` | `false` | Run `<git-command>` directly without starting an interactive chat session. |
+| `--record-llm` | `PATH` | `—` | Record chat turns to a JSONL cassette file. |
+| `--replay-llm` | `PATH` | `—` | Replay chat turns offline from a JSONL cassette file. |
+
+### MCP Server & Utility Flags
+
+| Flag | Argument | Default | Description |
+|---|---|---|---|
+| `--mcp-git-server` | `—` | `—` | Run the `git_run` MCP JSON-RPC 2.0 server over stdio. |
+| `--mcp-log-server` | `—` | `—` | Run the revision-history MCP JSON-RPC 2.0 server over stdio. |
+| `--mcp-diff-server` | `—` | `—` | Run the scoped diff MCP JSON-RPC 2.0 server over stdio (accepts `-- <DIFF_ARGS...>`). |
+| `--mcp-mergetool-server` | `—` | `—` | Run the merge-conflict MCP JSON-RPC 2.0 server over stdio. |
+| `-C`, `--repo` | `DIR` | `.` | Repository directory for `--mcp-*-server` modes. |
+| `--generate-manpage` | `—` | `—` | Print roff manpage (`git-chat.1`) to stdout and exit. |
+| `-h`, `--help`, `help-chat` | `—` | `—` | Print `git-chat` usage summary and exit. |
+| `-V`, `--version` | `—` | `—` | Print version and exit. |
+
+---
+
+## Configuration & Environment
+
+### Configuration Precedence
+
+1. CLI flags (`--model`, `--max-bytes`, ...)
+2. Repository `.git/config` (`untangle.model`, `untangle.useLlm`, `untangle.chatMaxBytes`)
+3. User global `~/.gitconfig` (`untangle.*`)
+4. XDG config (`$XDG_CONFIG_HOME/git-untangle/config.toml`)
+5. Environment variable (`GIT_CHAT_MAX_BYTES`)
+6. Built-in defaults (`20480` bytes)
+
+### Environment Variables
+
+| Variable | Purpose |
+|---|---|
+| `GIT_CHAT_MAX_BYTES` | Default `--max-bytes` limit when not set in Git/XDG config or CLI (clamped to `512..=2000000`). |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` | Anthropic provider credentials and optional base URL. |
+| `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_BASE_URL` | Google Gemini credentials and optional base URL. |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | OpenAI credentials and optional base URL. |
+| `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL` | OpenRouter credentials and optional base URL. |
+| `OLLAMA_HOST` | Local Ollama endpoint. |
+| `XDG_CONFIG_HOME` | Overrides base directory for `git-untangle/config.toml`. |
+
+---
+
+## Outputs, Side Effects & Storage
+
+- **Interactive & One-Shot Chat**: Streams responses to stdout; diagnostics/prompts go to stderr.
+- **MCP Tool Limits**: Interactive MCP tool loops are capped at `12` tool-calling rounds per turn (`MAX_MCP_TOOL_ROUNDS`).
+- **`mergetool` Mode**: Can modify working tree files and stage resolutions in the Git index when `git_resolve_file`, `git_choose_side`, or `git_mark_resolved` are invoked.
+- **`commit` Mode**: Creates a Git commit in the repository unless `--dry-run` is passed.
+- **Cassettes**: `--record-llm <PATH>` writes JSONL turn records to `<PATH>`.
+
+---
+
+## Exit Codes
+
+| Code | Constant | Meaning |
+|---|---|---|
+| `0` | `EXIT_OK` | Success (including `--help`, `--version`, `--generate-manpage`). |
+| `2` | `EXIT_USAGE_OR_CONFIG` | Invalid CLI flag, missing option value, or invalid `--max-bytes`. |
+| `3` | `EXIT_PRECONDITION` | Git execution failure, missing staged changes for `commit`, or MCP server initialization error. |
+
+*(When dispatching to `untangle`, `mcs`, or `review`, returns that command's exit code.)*
+
+---
+
+## Examples
+
+```bash
+# General interactive Git chat
+git chat --model anthropic::claude-sonnet-4-5
+
+# Ask a one-shot question about revision history
+git chat --model anthropic::claude-sonnet-4-5 -p "When was auth added?" --one-shot log
+
+# Chat about a scoped diff
+git chat --model anthropic::claude-sonnet-4-5 diff main..HEAD -- src/
+
+# Resolve merge conflicts interactively
+git chat --model anthropic::claude-sonnet-4-5 mergetool
+
+# Autogenerate a commit message from staged changes (dry-run first)
+git chat --model anthropic::claude-sonnet-4-5 commit --dry-run
+git chat --model anthropic::claude-sonnet-4-5 commit
+
+# Run any git command with captured output (no chat)
+git chat --no-chat status -sb
+
+# Start the scoped diff MCP server for an external MCP client
+git chat --mcp-diff-server --repo . -- main..HEAD -- src/
+```
+
+---
+
+## See Also
+
+- [README](../../README.md)
+- [Command Documentation Standard](../COMMAND_DOC_STANDARD.md)
+- [`git-untangle`](git-untangle.md) · [`git-mcs`](git-mcs.md) · [`git-review`](git-review.md)
