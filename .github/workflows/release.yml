@@ -30,6 +30,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: gitscope/package-lock.json
+      - name: Build GitScope UI bundle
+        working-directory: gitscope
+        run: |
+          npm ci
+          npm run build:server
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -44,14 +56,16 @@ jobs:
           EXT=""
           if [[ "${{ matrix.os }}" == windows-* ]]; then EXT=".exe"; fi
           BIN_DIR="target/${{ matrix.target }}/release"
-          cp "$BIN_DIR/git-untangle$EXT" "$STAGE/"
-          cp "$BIN_DIR/git-chat$EXT" "$STAGE/"
-          "$BIN_DIR/git-untangle$EXT" --generate-completions bash > "$STAGE/completions/git-untangle.bash"
-          "$BIN_DIR/git-untangle$EXT" --generate-completions zsh > "$STAGE/completions/_git-untangle"
-          "$BIN_DIR/git-untangle$EXT" --generate-completions fish > "$STAGE/completions/git-untangle.fish"
-          "$BIN_DIR/git-untangle$EXT" --generate-completions powershell > "$STAGE/completions/git-untangle.ps1"
-          "$BIN_DIR/git-untangle$EXT" --generate-manpage > "$STAGE/man/git-untangle.1"
-          "$BIN_DIR/git-chat$EXT" --generate-manpage > "$STAGE/man/git-chat.1"
+          for bin in git-untangle git-chat git-mcs git-review git-scope; do
+            cp "$BIN_DIR/${bin}${EXT}" "$STAGE/"
+            "$BIN_DIR/${bin}${EXT}" --generate-manpage > "$STAGE/man/${bin}.1"
+          done
+          for bin in git-untangle git-mcs git-review; do
+            "$BIN_DIR/${bin}${EXT}" --generate-completions bash > "$STAGE/completions/${bin}.bash"
+            "$BIN_DIR/${bin}${EXT}" --generate-completions zsh > "$STAGE/completions/_${bin}"
+            "$BIN_DIR/${bin}${EXT}" --generate-completions fish > "$STAGE/completions/${bin}.fish"
+            "$BIN_DIR/${bin}${EXT}" --generate-completions powershell > "$STAGE/completions/${bin}.ps1"
+          done
           if [[ "${{ matrix.archive }}" == "zip" ]]; then
             7z a "${STAGE}.zip" "$STAGE"
           else
