@@ -12,6 +12,7 @@ use crate::error::CoreError;
 pub const MCS_FORMAT_VERSION: u32 = 1;
 pub const DEFAULT_NOTES_REF: &str = "refs/notes/mcs";
 pub const DEFAULT_HEREDOC_DELIMITER: &str = "__MCS_RESIDUAL_EOF__";
+pub const DEFAULT_FILE_HEREDOC_DELIMITER: &str = "__MCS_FILE_EOF__";
 pub const MCS_BODY_MARKER: &str = "# --- MCS BODY ---";
 pub const MCS_RESIDUAL_MARKER: &str = "# --- MCS RESIDUAL ---";
 
@@ -171,24 +172,87 @@ fn parse_deleted_file_line(line: &str) -> Option<String> {
     Some(inner.replace("'\\''", "'"))
 }
 
+/// A whole-file replacement emitted in `# --- MCS RESIDUAL ---` when replacing the file with
+/// `cat > '<path>' <<'DELIM'` is more compact than a unified diff patch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplacedFile {
+    pub path: String,
+    pub content: String,
+}
+
+/// Formats a single whole-file replacement as POSIX shell commands (`mkdir -p` if needed + `cat >`).
+pub fn format_replaced_file_script(rf: &ReplacedFile) -> String {
+    let mut out = String::new();
+    if let Some((parent, _)) = rf.path.rsplit_once('/') {
+        if !parent.is_empty() {
+            out.push_str("mkdir -p -- ");
+            out.push_str(&posix_single_quote(parent));
+            out.push('\n');
+        }
+    }
+    let delim = select_heredoc_delimiter_with_default(
+        rf.content.as_bytes(),
+        DEFAULT_FILE_HEREDOC_DELIMITER,
+        "__MCS_FILE_",
+    );
+    out.push_str("cat > ");
+    out.push_str(&posix_single_quote(&rf.path));
+    out.push_str(&format!(" <<'{delim}'\n"));
+    out.push_str(&rf.content);
+    if !rf.content.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str(&delim);
+    out.push('\n');
+    out
+}
+
+/// Formats all whole-file replacements in `# --- MCS RESIDUAL ---`.
+pub fn format_replaced_files_script(replaced_files: &[ReplacedFile]) -> String {
+    let mut out = String::new();
+    for rf in replaced_files {
+        out.push_str(&format_replaced_file_script(rf));
+    }
+    out
+}
+
+fn parse_replaced_file_header(line: &str) -> Option<(String, String)> {
+    let rest = line.strip_prefix("cat > ")?;
+    let (quoted_path, after_path) = rest.split_once(" <<'")?;
+    let inner_path = quoted_path.strip_prefix('\'')?.strip_suffix('\'')?;
+    let delim = after_path.strip_suffix('\'')?;
+    if delim.is_empty() {
+        return None;
+    }
+    Some((inner_path.replace("'\\''", "'"), delim.to_owned()))
+}
+
 /// Computes the Minimum Description Length score for a candidate script body, deleted files,
-/// and non-deletion residual patch.
-pub fn score_mdl_with_deletions(
+/// whole-file replacements, and non-deletion residual patch.
+pub fn score_mdl_full(
     body: &str,
     deleted_files: &[String],
+    replaced_files: &[ReplacedFile],
     residual: &[u8],
     metric: McsMetric,
 ) -> MdlScore {
     let trimmed_body = body.trim();
     let deleted_script = format_deleted_files_script(deleted_files);
+    let replaced_script = format_replaced_files_script(replaced_files);
     let (body_cost, residual_cost) = match metric {
         McsMetric::Bytes => (
             trimmed_body.len(),
-            deleted_script.len().saturating_add(residual.len()),
+            deleted_script
+                .len()
+                .saturating_add(replaced_script.len())
+                .saturating_add(residual.len()),
         ),
         McsMetric::Lines => (
             count_lines(trimmed_body.as_bytes()),
-            deleted_files.len().saturating_add(count_lines(residual)),
+            deleted_files
+                .len()
+                .saturating_add(count_lines(replaced_script.as_bytes()))
+                .saturating_add(count_lines(residual)),
         ),
     };
     MdlScore {
@@ -197,6 +261,17 @@ pub fn score_mdl_with_deletions(
         residual_cost,
         total_cost: body_cost.saturating_add(residual_cost),
     }
+}
+
+/// Computes the Minimum Description Length score for a candidate script body, deleted files,
+/// and non-deletion residual patch.
+pub fn score_mdl_with_deletions(
+    body: &str,
+    deleted_files: &[String],
+    residual: &[u8],
+    metric: McsMetric,
+) -> MdlScore {
+    score_mdl_full(body, deleted_files, &[], residual, metric)
 }
 
 /// Computes the Minimum Description Length score for a candidate script body and residual patch.
@@ -253,14 +328,17 @@ pub struct McsScript {
     pub body: String,
     #[serde(default)]
     pub deleted_files: Vec<String>,
+    #[serde(default)]
+    pub replaced_files: Vec<ReplacedFile>,
     pub residual: RawBytes,
 }
 
 impl McsScript {
-    /// Returns the total byte size of the residual (deletion commands + binary diff patch).
+    /// Returns the total byte size of the residual (deletions + whole-file replacements + binary diff patch).
     pub fn residual_byte_len(&self) -> usize {
         format_deleted_files_script(&self.deleted_files)
             .len()
+            .saturating_add(format_replaced_files_script(&self.replaced_files).len())
             .saturating_add(self.residual.len())
     }
     /// Renders the MCS into a self-contained, directly executable shell script suitable for
@@ -298,7 +376,10 @@ impl McsScript {
             out.push(b'\n');
         }
 
-        if !self.deleted_files.is_empty() || !self.residual.is_empty() {
+        if !self.deleted_files.is_empty()
+            || !self.replaced_files.is_empty()
+            || !self.residual.is_empty()
+        {
             out.push(b'\n');
             out.extend_from_slice(MCS_RESIDUAL_MARKER.as_bytes());
             out.push(b'\n');
@@ -306,10 +387,15 @@ impl McsScript {
                 let del_script = format_deleted_files_script(&self.deleted_files);
                 out.extend_from_slice(del_script.as_bytes());
             }
+            if !self.replaced_files.is_empty() {
+                let rep_script = format_replaced_files_script(&self.replaced_files);
+                out.extend_from_slice(rep_script.as_bytes());
+            }
             if !self.residual.is_empty() {
                 let delim = select_heredoc_delimiter(self.residual.as_slice());
                 out.extend_from_slice(
-                    format!("git apply --binary --allow-empty - <<'{delim}'\n").as_bytes(),
+                    format!("git apply --unidiff-zero --binary --allow-empty - <<'{delim}'\n")
+                        .as_bytes(),
                 );
                 out.extend_from_slice(self.residual.as_slice());
                 if !self.residual.as_slice().ends_with(b"\n") {
@@ -446,6 +532,7 @@ impl McsScript {
         let body = body_str.trim_end_matches('\n').to_owned();
 
         let mut deleted_files = Vec::new();
+        let mut replaced_files = Vec::new();
         let residual = if let Some(mut res_cursor) = residual_section_start {
             let mut apply_header: Option<String> = None;
             while let Some(line) = next_line(raw, &mut res_cursor) {
@@ -458,6 +545,41 @@ impl McsScript {
                 })?;
                 if let Some(del_path) = parse_deleted_file_line(line_str) {
                     deleted_files.push(del_path);
+                    continue;
+                }
+                if line_str.starts_with("mkdir -p -- ") {
+                    continue;
+                }
+                if let Some((rep_path, delim)) = parse_replaced_file_header(line_str) {
+                    let content_start = res_cursor;
+                    let mut content_end: Option<usize> = None;
+                    while let Some(body_line) = next_line(raw, &mut res_cursor) {
+                        if strip_cr(body_line) == delim.as_bytes() {
+                            let newline_len = if res_cursor > 0 && raw[res_cursor - 1] == b'\n' {
+                                1
+                            } else {
+                                0
+                            };
+                            content_end = Some(res_cursor - body_line.len() - newline_len);
+                            break;
+                        }
+                    }
+                    let end = content_end.ok_or_else(|| {
+                        CoreError::MalformedMcsNote(format!(
+                            "unterminated replaced-file heredoc for `{rep_path}` (missing `{delim}`)"
+                        ))
+                    })?;
+                    let content = std::str::from_utf8(&raw[content_start..end])
+                        .map_err(|_| {
+                            CoreError::MalformedMcsNote(format!(
+                                "replaced-file content for `{rep_path}` is not valid UTF-8"
+                            ))
+                        })?
+                        .to_owned();
+                    replaced_files.push(ReplacedFile {
+                        path: rep_path,
+                        content,
+                    });
                     continue;
                 }
                 apply_header = Some(line_str.to_owned());
@@ -485,7 +607,7 @@ impl McsScript {
                     ))
                 })?;
                 RawBytes::new(raw[patch_start..end].to_vec())
-            } else if deleted_files.is_empty() {
+            } else if deleted_files.is_empty() && replaced_files.is_empty() {
                 return Err(CoreError::MalformedMcsNote(
                     "missing git apply heredoc line".to_owned(),
                 ));
@@ -526,6 +648,7 @@ impl McsScript {
             metadata,
             body,
             deleted_files,
+            replaced_files,
             residual,
         })
     }
@@ -588,19 +711,31 @@ fn extract_heredoc_delimiter(line: &str) -> Result<String, CoreError> {
 
 /// Selects a heredoc delimiter guaranteed not to appear as a line in `residual`.
 pub fn select_heredoc_delimiter(residual: &[u8]) -> String {
-    if !contains_delimiter_line(residual, DEFAULT_HEREDOC_DELIMITER.as_bytes()) {
-        return DEFAULT_HEREDOC_DELIMITER.to_owned();
+    select_heredoc_delimiter_with_default(
+        residual,
+        DEFAULT_HEREDOC_DELIMITER,
+        "__MCS_RESIDUAL_",
+    )
+}
+
+fn select_heredoc_delimiter_with_default(
+    content: &[u8],
+    default_delim: &str,
+    prefix: &str,
+) -> String {
+    if !contains_delimiter_line(content, default_delim.as_bytes()) {
+        return default_delim.to_owned();
     }
     let mut salt: u32 = 0;
     loop {
         let mut hasher = Sha1::new();
-        hasher.update(residual);
+        hasher.update(content);
         if salt > 0 {
             hasher.update(salt.to_le_bytes());
         }
         let digest = hex::encode(hasher.finalize());
-        let candidate = format!("__MCS_RESIDUAL_{}__", &digest[..8]);
-        if !contains_delimiter_line(residual, candidate.as_bytes()) {
+        let candidate = format!("{prefix}{}__", &digest[..8]);
+        if !contains_delimiter_line(content, candidate.as_bytes()) {
             return candidate;
         }
         salt = salt.wrapping_add(1);
@@ -1023,6 +1158,10 @@ mod tests {
             metadata: sample_metadata(),
             body: "find src -name '*.rs' -exec sed -i 's/foo/bar/g' {} +".to_owned(),
             deleted_files: vec!["notes.md".to_owned(), "dir/it's gone.txt".to_owned()],
+            replaced_files: vec![ReplacedFile {
+                path: "docs/README.md".to_owned(),
+                content: "# Rewritten\nNew contents\n".to_owned(),
+            }],
             residual: RawBytes::from(&residual[..]),
         };
 
@@ -1030,6 +1169,8 @@ mod tests {
         let text = String::from_utf8(rendered.0.clone()).unwrap();
         assert!(text.contains("rm -f -- 'notes.md'\n"));
         assert!(text.contains("rm -f -- 'dir/it'\\''s gone.txt'\n"));
+        assert!(text.contains("mkdir -p -- 'docs'\ncat > 'docs/README.md' <<'__MCS_FILE_EOF__'\n"));
+        assert!(text.contains("git apply --unidiff-zero --binary --allow-empty - <<"));
         let parsed = McsScript::parse(rendered.as_slice()).expect("parse should succeed");
         assert_eq!(parsed, script);
     }
@@ -1046,6 +1187,7 @@ mod tests {
             metadata: meta,
             body: "sed -i 's/a/b/g' README.md".to_owned(),
             deleted_files: Vec::new(),
+            replaced_files: Vec::new(),
             residual: RawBytes::default(),
         };
 
@@ -1073,6 +1215,7 @@ mod tests {
             metadata: sample_metadata(),
             body: "true".to_owned(),
             deleted_files: Vec::new(),
+            replaced_files: Vec::new(),
             residual: RawBytes::from(residual.as_bytes()),
         };
         let rendered = script.render();

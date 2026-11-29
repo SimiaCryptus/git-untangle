@@ -175,63 +175,15 @@ impl GitCliBackend {
         Ok(RawBytes::new(bytes))
     }
 
-    /// Computes a deletion-aware split residual between two tree OIDs:
-    /// - `deleted_files`: purely deleted UTF-8 file paths (`git diff -M --diff-filter=D --name-only -z`)
-    /// - `patch`: lossless binary-safe diff for all non-deleted files (`git diff -M --binary --full-index --diff-filter=d`)
-    ///
-    /// Falls back to a single combined `binary_diff_trees` patch if any deleted path is non-UTF-8.
-    pub fn diff_trees_split(
+    /// Computes an optimized residual between two tree OIDs using 0-context (`-U0`) diffs,
+    /// compact `rm -f` deletions, and automatic whole-file `cat >` replacements when smaller.
+    pub fn diff_trees_optimized(
         &self,
         from_tree: &str,
         to_tree: &str,
         pathspecs: &[String],
-    ) -> Result<(Vec<String>, RawBytes), GitError> {
-        let mut del_args: Vec<&str> = vec![
-            "diff",
-            "-M",
-            "--diff-filter=D",
-            "--name-only",
-            "-z",
-            from_tree,
-            to_tree,
-        ];
-        if !pathspecs.is_empty() {
-            del_args.push("--");
-            for p in pathspecs {
-                del_args.push(p.as_str());
-            }
-        }
-        let del_bytes = self.git_bytes(self.root(), &del_args, &[])?;
-        let mut deleted_files = Vec::new();
-        for chunk in del_bytes.split(|&b| b == 0) {
-            if chunk.is_empty() {
-                continue;
-            }
-            match std::str::from_utf8(chunk) {
-                Ok(s) => deleted_files.push(s.to_owned()),
-                Err(_) => {
-                    return Ok((Vec::new(), self.binary_diff_trees(from_tree, to_tree, pathspecs)?));
-                }
-            }
-        }
-
-        let mut patch_args: Vec<&str> = vec![
-            "diff",
-            "-M",
-            "--binary",
-            "--full-index",
-            "--diff-filter=d",
-            from_tree,
-            to_tree,
-        ];
-        if !pathspecs.is_empty() {
-            patch_args.push("--");
-            for p in pathspecs {
-                patch_args.push(p.as_str());
-            }
-        }
-        let patch_bytes = self.git_bytes(self.root(), &patch_args, &[])?;
-        Ok((deleted_files, RawBytes::new(patch_bytes)))
+    ) -> Result<crate::mcs_runner::OptimizedResidual, GitError> {
+        crate::mcs_runner::compute_optimized_residual(self.root(), from_tree, to_tree, pathspecs)
     }
 
     /// Returns the single-line commit subject for `oid`.

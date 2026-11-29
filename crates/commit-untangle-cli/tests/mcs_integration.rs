@@ -697,3 +697,116 @@ fn file_deletion_in_residual_prevents_rm_body_false_savings() {
     );
     assert!(backend.read_note("refs/notes/mcs", &tip).unwrap().is_none());
 }
+
+#[test]
+fn zero_context_and_whole_file_replacement_optimize_residual_and_reject_cat_body() {
+    let dir = TempDir::new("git-mcs-replace-residual").unwrap();
+    let root = dir.path();
+
+    git(root, &["init", "-q"]);
+    git(root, &["config", "user.name", "Test User"]);
+    git(root, &["config", "user.email", "test@example.com"]);
+
+    fs::create_dir_all(root.join("src")).unwrap();
+    let old_readme: String = (0..120)
+        .map(|i| format!("Old documentation section {i:03}: deprecated details about v1.\n"))
+        .collect();
+    let old_code: String = (0..40)
+        .map(|i| format!("pub fn helper_{i:02}() -> usize {{ {i} }}\n"))
+        .collect();
+    fs::write(root.join("README.md"), &old_readme).unwrap();
+    fs::write(root.join("src/code.rs"), &old_code).unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "base"]);
+    let base = git(root, &["rev-parse", "HEAD"]);
+
+    // Completely rewrite README.md (would be ~14 KB as a unified diff) + small 1-line edit in src/code.rs
+    let new_readme: String = (0..130)
+        .map(|i| format!("New v2 architecture guide line {i:03}: completely rewritten content.\n"))
+        .collect();
+    let new_code = old_code.replace(
+        "pub fn helper_20() -> usize { 20 }",
+        "pub fn helper_20() -> usize { 200 }",
+    );
+    fs::write(root.join("README.md"), &new_readme).unwrap();
+    fs::write(root.join("src/code.rs"), &new_code).unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "rewrite README and tweak helper_20"]);
+    let tip = git(root, &["rev-parse", "HEAD"]);
+
+    let (backend, _) = GitCliBackend::discover(root).unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    // 1. Baseline residual automatically uses whole-file replacement for README.md and -U0 for src/code.rs
+    let baseline = rt
+        .block_on(derive_mcs(
+            &backend,
+            &base,
+            &tip,
+            &[],
+            None,
+            &McsDeriveOptions::default(),
+        ))
+        .unwrap();
+    assert!(baseline.report.verified);
+    assert_eq!(baseline.script.replaced_files.len(), 1);
+    assert_eq!(baseline.script.replaced_files[0].path, "README.md");
+    let patch_text = String::from_utf8_lossy(baseline.script.residual.as_slice());
+    assert!(patch_text.contains("src/code.rs"));
+    assert!(!patch_text.contains("README.md"));
+    // 0-context diff must NOT include neighboring unchanged context lines (leading space)
+    assert!(!patch_text.contains("\n pub fn helper_19"));
+    assert!(!patch_text.contains("\n pub fn helper_21"));
+    assert!(!patch_text.contains("helper_18"));
+    assert!(
+        baseline.baseline_bytes < new_readme.len() + 600,
+        "baseline_bytes ({}) should be close to new_readme ({}) + tiny -U0 hunk, not full unified diff",
+        baseline.baseline_bytes,
+        new_readme.len()
+    );
+
+    // 2. An LLM proposing `cat > README.md <<'EOF'\n...EOF` gains ~0 bytes and must be rejected!
+    let cassette_dir = TempDir::new("git-mcs-cat-cassette").unwrap();
+    let cassette_path = cassette_dir.path().join("cassette.jsonl");
+    let cat_script = format!("cat > README.md <<'EOF'\n{new_readme}EOF");
+    {
+        let mock = MockModel::with_responses(vec![
+            json!({
+                "mode": "replace",
+                "script": cat_script,
+                "hypothesis": "overwrite README.md"
+            }),
+            json!({
+                "mode": "done",
+                "script": "",
+                "hypothesis": "done"
+            }),
+        ]);
+        let recording = RecordingModel::new(mock, &cassette_path);
+        let _ = rt
+            .block_on(derive_mcs(
+                &backend,
+                &base,
+                &tip,
+                &[],
+                Some(&recording),
+                &McsDeriveOptions::default(),
+            ))
+            .unwrap();
+    }
+
+    let derive_out = run_mcs(
+        root,
+        &["HEAD", "--replay-llm", cassette_path.to_str().unwrap()],
+    );
+    assert!(!derive_out.status.success());
+    assert!(
+        String::from_utf8_lossy(&derive_out.stderr).contains("rejected"),
+        "stderr: {}",
+        String::from_utf8_lossy(&derive_out.stderr)
+    );
+    assert!(backend.read_note("refs/notes/mcs", &tip).unwrap().is_none());
+}

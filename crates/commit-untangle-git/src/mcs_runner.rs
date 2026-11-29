@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use commit_untangle_core::bytes::RawBytes;
-use commit_untangle_core::mcs::McsShell;
+use commit_untangle_core::mcs::{format_replaced_file_script, McsShell, ReplacedFile};
 
 use crate::notes::EMPTY_TREE_OID;
 use crate::tempdir::TempDir;
@@ -128,39 +128,48 @@ impl ToolSandbox {
         &self.home_path
     }
 
-    /// Creates a temporary bin directory containing all sandboxed tools plus `git` and `rm`, used
-    /// when executing a full rendered MCS script (body + residual deletions & `git apply --binary`).
+    /// Creates a temporary bin directory containing all sandboxed tools plus `git`, `rm`, `cat`,
+    /// and `mkdir`, used when executing a full rendered MCS script (body + optimized residual).
     fn create_verify_bin_dir(&self) -> Result<TempDir, GitError> {
         let dir = TempDir::new("git-mcs-verify-bin")?;
-        let mut has_git = false;
-        let mut has_rm = false;
+        let mut present = BTreeSet::new();
         for (name, target) in &self.resolved_paths {
-            if name == "git" {
-                has_git = true;
-            }
-            if name == "rm" {
-                has_rm = true;
-            }
+            present.insert(name.as_str());
             link_executable(target, &dir.path().join(name))?;
         }
-        if !has_git || !has_rm {
+        let required_residual_tools = ["git", "rm", "cat", "mkdir"];
+        let missing: Vec<&str> = required_residual_tools
+            .iter()
+            .copied()
+            .filter(|t| !present.contains(t))
+            .collect();
+        if !missing.is_empty() {
             let host_paths: Vec<PathBuf> = std::env::var_os("PATH")
                 .map(|p| std::env::split_paths(&p).collect())
                 .unwrap_or_default();
-            if !has_git {
-                let git_path = find_on_path("git", &host_paths).ok_or_else(|| {
-                    GitError::Precondition("`git` executable not found on PATH".to_owned())
-                })?;
-                link_executable(&git_path, &dir.path().join("git"))?;
-            }
-            if !has_rm {
-                if let Some(rm_path) = find_on_path("rm", &host_paths) {
-                    link_executable(&rm_path, &dir.path().join("rm"))?;
+            for tool in missing {
+                if let Some(path) = find_on_path(tool, &host_paths) {
+                    link_executable(&path, &dir.path().join(tool))?;
+                } else if tool == "git" {
+                    return Err(GitError::Precondition(
+                        "`git` executable not found on PATH".to_owned(),
+                    ));
                 }
             }
         }
         Ok(dir)
     }
+}
+
+/// Optimized residual between two Git trees:
+/// - `deleted_files`: pure deletions (`rm -f -- '...'`)
+/// - `replaced_files`: regular UTF-8 files where `cat > '...' <<'DELIM'` is smaller than `-U0` diff
+/// - `patch`: `-U0` binary-safe diff for all remaining changes (`git apply --unidiff-zero --binary`)
+#[derive(Clone, Debug, Default)]
+pub struct OptimizedResidual {
+    pub deleted_files: Vec<String>,
+    pub replaced_files: Vec<ReplacedFile>,
+    pub patch: RawBytes,
 }
 
 #[derive(Clone, Debug)]
@@ -172,6 +181,7 @@ pub struct McsEvalResult {
     pub stderr_tail: String,
     pub mid_tree: Option<String>,
     pub deleted_files: Vec<String>,
+    pub replaced_files: Vec<ReplacedFile>,
     pub residual: RawBytes,
     pub roundtrip_verified: bool,
     pub verify_error: Option<String>,
@@ -311,6 +321,7 @@ impl McsWorktreeEvaluator {
                 stderr_tail: exec.stderr_tail,
                 mid_tree: None,
                 deleted_files: Vec::new(),
+                replaced_files: Vec::new(),
                 residual: RawBytes::default(),
                 roundtrip_verified: false,
                 verify_error: None,
@@ -328,6 +339,7 @@ impl McsWorktreeEvaluator {
                 stderr_tail: exec.stderr_tail,
                 mid_tree: None,
                 deleted_files: Vec::new(),
+                replaced_files: Vec::new(),
                 residual: RawBytes::default(),
                 roundtrip_verified: false,
                 verify_error: Some("candidate script modified `.git` metadata".to_owned()),
@@ -350,26 +362,50 @@ impl McsWorktreeEvaluator {
                 stderr_tail: exec.stderr_tail,
                 mid_tree: Some(mid_tree),
                 deleted_files: Vec::new(),
+                replaced_files: Vec::new(),
                 residual: RawBytes::default(),
                 roundtrip_verified: true,
                 verify_error: None,
             });
         }
 
-        let (deleted_files, residual_bytes) =
-            split_residual_in_dir(self.worktree.path(), &mid_tree, tip_tree)?;
+        let opt_res = compute_optimized_residual(self.worktree.path(), &mid_tree, tip_tree, &[])?;
 
-        // Round-trip verify: deleting `deleted_files` and applying `residual_bytes` on top of
-        // `mid_tree` must yield `tip_tree` exactly.
-        for rel in &deleted_files {
+        // Round-trip verify: deleting `deleted_files`, writing `replaced_files`, and applying
+        // `patch` (`--unidiff-zero`) on top of `mid_tree` must yield `tip_tree` exactly.
+        for rel in &opt_res.deleted_files {
             let full = self.worktree.path().join(rel);
             let _ = fs::remove_file(&full);
         }
-        if !residual_bytes.is_empty() {
+        for rf in &opt_res.replaced_files {
+            let full = self.worktree.path().join(&rf.path);
+            if let Some(parent) = full.parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = fs::create_dir_all(parent);
+                }
+            }
+            if let Err(err) = fs::write(&full, rf.content.as_bytes()) {
+                let err_msg = format!("residual file write failed for `{}`: {err}", rf.path);
+                return Ok(McsEvalResult {
+                    success: true,
+                    exit_code: exec.exit_code,
+                    timed_out: false,
+                    stdout_tail: exec.stdout_tail,
+                    stderr_tail: exec.stderr_tail,
+                    mid_tree: Some(mid_tree),
+                    deleted_files: opt_res.deleted_files,
+                    replaced_files: opt_res.replaced_files,
+                    residual: opt_res.patch,
+                    roundtrip_verified: false,
+                    verify_error: Some(err_msg),
+                });
+            }
+        }
+        if !opt_res.patch.is_empty() {
             let apply_res = run_git_in_dir(
                 self.worktree.path(),
-                &["apply", "--binary", "--allow-empty", "-"],
-                Some(&residual_bytes),
+                &["apply", "--unidiff-zero", "--binary", "--allow-empty", "-"],
+                Some(opt_res.patch.as_slice()),
             );
             if let Err(err) = apply_res {
                 return Ok(McsEvalResult {
@@ -379,8 +415,9 @@ impl McsWorktreeEvaluator {
                     stdout_tail: exec.stdout_tail,
                     stderr_tail: exec.stderr_tail,
                     mid_tree: Some(mid_tree),
-                    deleted_files,
-                    residual: RawBytes::new(residual_bytes),
+                    deleted_files: opt_res.deleted_files,
+                    replaced_files: opt_res.replaced_files,
+                    residual: opt_res.patch,
                     roundtrip_verified: false,
                     verify_error: Some(format!("residual git apply failed: {err}")),
                 });
@@ -410,8 +447,9 @@ impl McsWorktreeEvaluator {
             stdout_tail: exec.stdout_tail,
             stderr_tail: exec.stderr_tail,
             mid_tree: Some(mid_tree),
-            deleted_files,
-            residual: RawBytes::new(residual_bytes),
+            deleted_files: opt_res.deleted_files,
+            replaced_files: opt_res.replaced_files,
+            residual: opt_res.patch,
             roundtrip_verified: verified,
             verify_error,
         })
@@ -562,55 +600,196 @@ fn run_sandboxed_script(
     }
 }
 
-fn split_residual_in_dir(
+fn ls_tree_blob_mode_and_oid(
+    dir: &Path,
+    tree: &str,
+    path: &str,
+) -> Option<(String, String)> {
+    let out = run_git_in_dir(dir, &["ls-tree", tree, "--", path], None).ok()?;
+    let line = std::str::from_utf8(&out).ok()?.lines().next()?;
+    let (meta, _) = line.split_once('\t')?;
+    let mut parts = meta.split_whitespace();
+    let mode = parts.next()?.to_owned();
+    let kind = parts.next()?;
+    let oid = parts.next()?.to_owned();
+    if kind == "blob" {
+        Some((mode, oid))
+    } else {
+        None
+    }
+}
+
+/// Computes an optimized residual between `from_tree` and `to_tree`:
+/// 1. Pure file deletions (`D`) become compact `rm -f -- '<path>'` commands.
+/// 2. Modified/added regular UTF-8 text files (`100644`, ending in `\n`) where whole-file
+///    `cat > '<path>' <<'DELIM'` is strictly smaller than their `-U0` diff become `replaced_files`.
+/// 3. All remaining changes use 0-context (`-U0`) binary-safe unified diffs.
+pub fn compute_optimized_residual(
     dir: &Path,
     from_tree: &str,
     to_tree: &str,
-) -> Result<(Vec<String>, Vec<u8>), GitError> {
-    let del_bytes = run_git_in_dir(
-        dir,
-        &[
-            "diff",
-            "-M",
-            "--diff-filter=D",
-            "--name-only",
-            "-z",
-            from_tree,
-            to_tree,
-        ],
-        None,
-    )?;
-    let mut deleted_files = Vec::new();
-    for chunk in del_bytes.split(|&b| b == 0) {
-        if chunk.is_empty() {
-            continue;
+    pathspecs: &[String],
+) -> Result<OptimizedResidual, GitError> {
+    let mut ns_args: Vec<&str> = vec!["diff", "-M", "--name-status", "-z", from_tree, to_tree];
+    if !pathspecs.is_empty() {
+        ns_args.push("--");
+        for p in pathspecs {
+            ns_args.push(p.as_str());
         }
-        match std::str::from_utf8(chunk) {
-            Ok(s) => deleted_files.push(s.to_owned()),
-            Err(_) => {
-                let full = run_git_in_dir(
-                    dir,
-                    &["diff", "--binary", "--full-index", from_tree, to_tree],
-                    None,
-                )?;
-                return Ok((Vec::new(), full));
+    }
+    let ns_bytes = run_git_in_dir(dir, &ns_args, None)?;
+    if ns_bytes.is_empty() {
+        return Ok(OptimizedResidual::default());
+    }
+
+    let tokens: Vec<&[u8]> = ns_bytes
+        .split(|&b| b == 0)
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    let mut deleted_files: Vec<String> = Vec::new();
+    let mut candidates: Vec<(bool, String)> = Vec::new(); // (is_added, path)
+    let mut patch_paths: Vec<String> = Vec::new();
+    let mut has_non_utf8 = false;
+
+    let mut i = 0usize;
+    while i < tokens.len() {
+        let Ok(status) = std::str::from_utf8(tokens[i]) else {
+            has_non_utf8 = true;
+            break;
+        };
+        i += 1;
+        if status.starts_with('R') || status.starts_with('C') {
+            if i + 1 >= tokens.len() {
+                break;
+            }
+            match (
+                std::str::from_utf8(tokens[i]),
+                std::str::from_utf8(tokens[i + 1]),
+            ) {
+                (Ok(old_p), Ok(new_p)) => {
+                    patch_paths.push(old_p.to_owned());
+                    patch_paths.push(new_p.to_owned());
+                }
+                _ => {
+                    has_non_utf8 = true;
+                    break;
+                }
+            }
+            i += 2;
+        } else {
+            if i >= tokens.len() {
+                break;
+            }
+            let Ok(path) = std::str::from_utf8(tokens[i]) else {
+                has_non_utf8 = true;
+                break;
+            };
+            i += 1;
+            match status {
+                "D" => deleted_files.push(path.to_owned()),
+                "M" => candidates.push((false, path.to_owned())),
+                "A" => candidates.push((true, path.to_owned())),
+                _ => patch_paths.push(path.to_owned()),
             }
         }
     }
-    let patch_bytes = run_git_in_dir(
-        dir,
-        &[
+
+    if has_non_utf8 {
+        let mut fallback_args: Vec<&str> =
+            vec!["diff", "-M", "-U0", "--binary", "--full-index", from_tree, to_tree];
+        if !pathspecs.is_empty() {
+            fallback_args.push("--");
+            for p in pathspecs {
+                fallback_args.push(p.as_str());
+            }
+        }
+        let full = run_git_in_dir(dir, &fallback_args, None)?;
+        return Ok(OptimizedResidual {
+            deleted_files: Vec::new(),
+            replaced_files: Vec::new(),
+            patch: RawBytes::new(full),
+        });
+    }
+
+    let mut replaced_files: Vec<ReplacedFile> = Vec::new();
+    for (is_added, path) in candidates {
+        let mut picked_replace = false;
+        if let Some((to_mode, to_oid)) = ls_tree_blob_mode_and_oid(dir, to_tree, &path) {
+            let mode_ok = if is_added {
+                to_mode == "100644"
+            } else {
+                to_mode == "100644"
+                    && ls_tree_blob_mode_and_oid(dir, from_tree, &path)
+                        .map(|(m, _)| m == "100644")
+                        .unwrap_or(false)
+            };
+            if mode_ok {
+                if let Ok(blob_bytes) = run_git_in_dir(dir, &["cat-file", "blob", &to_oid], None) {
+                    if !blob_bytes.contains(&0) {
+                        if let Ok(content) = std::str::from_utf8(&blob_bytes) {
+                            if content.ends_with('\n') {
+                                let rf = ReplacedFile {
+                                    path: path.clone(),
+                                    content: content.to_owned(),
+                                };
+                                let rep_len = format_replaced_file_script(&rf).len();
+                                if let Ok(file_diff) = run_git_in_dir(
+                                    dir,
+                                    &[
+                                        "diff",
+                                        "-M",
+                                        "-U0",
+                                        "--binary",
+                                        "--full-index",
+                                        from_tree,
+                                        to_tree,
+                                        "--",
+                                        &path,
+                                    ],
+                                    None,
+                                ) {
+                                    if rep_len < file_diff.len() {
+                                        replaced_files.push(rf);
+                                        picked_replace = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if !picked_replace {
+            patch_paths.push(path);
+        }
+    }
+
+    let patch = if patch_paths.is_empty() {
+        RawBytes::default()
+    } else {
+        let mut patch_args: Vec<&str> = vec![
             "diff",
             "-M",
+            "-U0",
             "--binary",
             "--full-index",
             "--diff-filter=d",
             from_tree,
             to_tree,
-        ],
-        None,
-    )?;
-    Ok((deleted_files, patch_bytes))
+            "--",
+        ];
+        for p in &patch_paths {
+            patch_args.push(p.as_str());
+        }
+        RawBytes::new(run_git_in_dir(dir, &patch_args, None)?)
+    };
+
+    Ok(OptimizedResidual {
+        deleted_files,
+        replaced_files,
+        patch,
+    })
 }
 
 fn run_git_in_dir(
