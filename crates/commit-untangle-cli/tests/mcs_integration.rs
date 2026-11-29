@@ -77,7 +77,7 @@ fn end_to_end_git_mcs_cli_lifecycle() {
         let mock = MockModel::with_responses(vec![
             json!({
                 "mode": "replace",
-                "script": "find src -name '*.rs' -exec sed -i 's/LegacyType/ModernType/g' {} +",
+                "script": "find src -name '*.rs' -exec sh -c 'for f do sed \"s/LegacyType/ModernType/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {} +",
                 "hypothesis": "bulk rename LegacyType -> ModernType"
             }),
             json!({
@@ -247,7 +247,7 @@ fn rejects_non_improving_and_below_threshold_mcs() {
         let mock = MockModel::with_responses(vec![
             json!({
                 "mode": "replace",
-                "script": "find src -name '*.rs' -exec sed -i 's/OldName/NewName/g' {} +",
+                "script": "find src -name '*.rs' -exec sh -c 'for f do sed \"s/OldName/NewName/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {} +",
                 "hypothesis": "bulk rename OldName -> NewName"
             }),
             json!({
@@ -517,7 +517,7 @@ fn prune_removes_invalid_and_non_compressing_notes_while_keeping_valid_ones() {
     let mock = MockModel::with_responses(vec![
         json!({
             "mode": "replace",
-            "script": "find src -name '*.rs' -exec sed -i 's/LegacyA/ModernA/g' {} +",
+            "script": "find src -name '*.rs' -exec sh -c 'for f do sed \"s/LegacyA/ModernA/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {} +",
             "hypothesis": "bulk rename LegacyA -> ModernA"
         }),
         json!({
@@ -880,7 +880,7 @@ fn split_explodes_commits_into_body_and_residual_via_git_replace() {
         let mock = MockModel::with_responses(vec![
             json!({
                 "mode": "replace",
-                "script": format!("find src -name '*.rs' -exec sed -i 's/{from_sym}/{to_sym}/g' {{}} +"),
+                "script": format!("find src -name '*.rs' -exec sh -c 'for f do sed \"s/{from_sym}/{to_sym}/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {{}} +"),
                 "hypothesis": format!("rename {from_sym} -> {to_sym}")
             }),
             json!({

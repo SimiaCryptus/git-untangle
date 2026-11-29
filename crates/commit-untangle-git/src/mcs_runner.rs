@@ -50,9 +50,7 @@ impl ToolSandbox {
     /// (failing fast if any requested tool is missing from host `PATH`), and builds a
     /// restricted symlink directory.
     pub fn new(default_tools: &[&str], extra_tools: &[String]) -> Result<Self, GitError> {
-        let host_paths: Vec<PathBuf> = std::env::var_os("PATH")
-            .map(|p| std::env::split_paths(&p).collect())
-            .unwrap_or_default();
+        let host_paths = host_tool_search_dirs();
 
         let mut seen = BTreeSet::new();
         let mut resolved_paths: Vec<(String, PathBuf)> = Vec::new();
@@ -128,6 +126,13 @@ impl ToolSandbox {
         &self.home_path
     }
 
+    pub fn resolve_tool(&self, name: &str) -> Option<&Path> {
+        self.resolved_paths
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, p)| p.as_path())
+    }
+
     /// Creates a temporary bin directory containing all sandboxed tools plus `git`, `rm`, `cat`,
     /// and `mkdir`, used when executing a full rendered MCS script (body + optimized residual).
     fn create_verify_bin_dir(&self) -> Result<TempDir, GitError> {
@@ -144,9 +149,7 @@ impl ToolSandbox {
             .filter(|t| !present.contains(t))
             .collect();
         if !missing.is_empty() {
-            let host_paths: Vec<PathBuf> = std::env::var_os("PATH")
-                .map(|p| std::env::split_paths(&p).collect())
-                .unwrap_or_default();
+            let host_paths = host_tool_search_dirs();
             for tool in missing {
                 if let Some(path) = find_on_path(tool, &host_paths) {
                     link_executable(&path, &dir.path().join(tool))?;
@@ -244,21 +247,17 @@ impl McsWorktreeEvaluator {
         body: &str,
         sandbox: &ToolSandbox,
     ) -> Result<(), String> {
-        let shell_bin = sandbox.bin_path().join(shell.as_str());
-        if !shell_bin.exists() {
-            return Err(format!(
+        let shell_bin = sandbox.resolve_tool(shell.as_str()).ok_or_else(|| {
+            format!(
                 "shell `{}` is not available in the tool sandbox",
                 shell.as_str()
-            ));
-        }
+            )
+        })?;
 
-        let mut child = Command::new(&shell_bin)
-            .arg("-n")
-            .current_dir(self.worktree.path())
-            .env_clear()
-            .env("PATH", sandbox.bin_path())
-            .env("HOME", sandbox.home_path())
-            .env("LC_ALL", "C")
+        let mut cmd = Command::new(shell_bin);
+        cmd.arg("-n").current_dir(self.worktree.path());
+        configure_sandbox_env(&mut cmd, sandbox.bin_path(), sandbox.home_path());
+        let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -303,8 +302,15 @@ impl McsWorktreeEvaluator {
             script_bytes.push(b'\n');
         }
 
+        let shell_bin = sandbox.resolve_tool(shell.as_str()).ok_or_else(|| {
+            GitError::Precondition(format!(
+                "shell `{}` is not available in sandbox PATH",
+                shell.as_str()
+            ))
+        })?;
+
         let exec = run_sandboxed_script(
-            shell,
+            shell_bin,
             &script_bytes,
             self.worktree.path(),
             sandbox.bin_path(),
@@ -469,9 +475,15 @@ impl McsWorktreeEvaluator {
         timeout_secs: u64,
     ) -> Result<bool, GitError> {
         self.reset_to_base()?;
+        let shell_bin = sandbox.resolve_tool(shell.as_str()).ok_or_else(|| {
+            GitError::Precondition(format!(
+                "shell `{}` is not available in sandbox PATH",
+                shell.as_str()
+            ))
+        })?;
         let verify_bin = sandbox.create_verify_bin_dir()?;
         let exec = run_sandboxed_script(
-            shell,
+            shell_bin,
             full_script,
             self.worktree.path(),
             verify_bin.path(),
@@ -506,19 +518,45 @@ struct ScriptExecOutput {
     stderr_tail: String,
 }
 
+fn configure_sandbox_env(cmd: &mut Command, bin_path: &Path, home_path: &Path) {
+    cmd.env_clear()
+        .env("PATH", bin_path)
+        .env("HOME", home_path)
+        .env("LC_ALL", "C")
+        .env("LANG", "C")
+        .env("TZ", "UTC")
+        .env("GIT_TERMINAL_PROMPT", "0");
+
+    #[cfg(windows)]
+    {
+        for key in [
+            "SYSTEMROOT",
+            "WINDIR",
+            "SystemDrive",
+            "COMSPEC",
+            "PATHEXT",
+            "TEMP",
+            "TMP",
+        ] {
+            if let Some(val) = std::env::var_os(key) {
+                cmd.env(key, val);
+            }
+        }
+    }
+}
+
 fn run_sandboxed_script(
-    shell: McsShell,
+    shell_bin: &Path,
     script_bytes: &[u8],
     worktree_dir: &Path,
     bin_path: &Path,
     home_path: &Path,
     timeout_secs: u64,
 ) -> Result<ScriptExecOutput, GitError> {
-    let shell_bin = bin_path.join(shell.as_str());
     if !shell_bin.exists() {
         return Err(GitError::Precondition(format!(
             "shell `{}` is not available in sandbox PATH",
-            shell.as_str()
+            shell_bin.display()
         )));
     }
 
@@ -528,17 +566,10 @@ fn run_sandboxed_script(
     let stdout_file = fs::File::create(&stdout_path)?;
     let stderr_file = fs::File::create(&stderr_path)?;
 
-    let mut cmd = Command::new(&shell_bin);
-    cmd.arg("-s")
-        .current_dir(worktree_dir)
-        .env_clear()
-        .env("PATH", bin_path)
-        .env("HOME", home_path)
-        .env("LC_ALL", "C")
-        .env("LANG", "C")
-        .env("TZ", "UTC")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::piped())
+    let mut cmd = Command::new(shell_bin);
+    cmd.arg("-s").current_dir(worktree_dir);
+    configure_sandbox_env(&mut cmd, bin_path, home_path);
+    cmd.stdin(Stdio::piped())
         .stdout(Stdio::from(stdout_file))
         .stderr(Stdio::from(stderr_file));
 
@@ -838,11 +869,54 @@ fn run_git_in_dir(
     Ok(out.stdout)
 }
 
+fn host_tool_search_dirs() -> Vec<PathBuf> {
+    #[allow(unused_mut)]
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+
+    #[cfg(windows)]
+    if let Some(git_path) = find_on_path("git", &dirs) {
+        let mut cur = git_path.parent();
+        for _ in 0..3 {
+            let Some(dir) = cur else { break };
+            for rel in [Path::new("usr").join("bin"), PathBuf::from("bin")] {
+                let candidate = dir.join(rel);
+                if candidate.is_dir() && !dirs.iter().any(|d| d == &candidate) {
+                    dirs.push(candidate);
+                }
+            }
+            cur = dir.parent();
+        }
+    }
+
+    dirs
+}
+
 fn find_on_path(name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
     for dir in dirs {
-        let candidate = dir.join(name);
-        if is_executable_file(&candidate) {
-            return Some(candidate);
+        #[cfg(windows)]
+        {
+            if Path::new(name).extension().is_some() {
+                let candidate = dir.join(name);
+                if is_executable_file(&candidate) {
+                    return Some(candidate);
+                }
+            } else {
+                for ext in ["", ".exe", ".cmd", ".bat"] {
+                    let candidate = dir.join(format!("{name}{ext}"));
+                    if is_executable_file(&candidate) {
+                        return Some(candidate);
+                    }
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let candidate = dir.join(name);
+            if is_executable_file(&candidate) {
+                return Some(candidate);
+            }
         }
     }
     None
@@ -869,7 +943,13 @@ fn link_executable(target: &Path, link_path: &Path) -> std::io::Result<()> {
 
 #[cfg(not(unix))]
 fn link_executable(target: &Path, link_path: &Path) -> std::io::Result<()> {
-    fs::copy(target, link_path).map(|_| ())
+    // On Windows, MSYS2/Git-for-Windows binaries depend on DLLs in their own
+    // directory, so copying an `.exe` into a bare temp directory breaks DLL
+    // loading. Emit a POSIX wrapper script that execs the original binary.
+    let posix_target = target.to_string_lossy().replace('\\', "/");
+    let escaped = posix_target.replace('\'', "'\\''");
+    let script = format!("#!/bin/sh\nexec '{escaped}' \"$@\"\n");
+    fs::write(link_path, script)
 }
 
 fn probe_sed_flavor(sed_path: &Path) -> SedFlavor {
@@ -902,7 +982,17 @@ fn kill_process_group(pid: u32) {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn kill_process_group(pid: u32) {
+    let _ = Command::new("taskkill")
+        .args(["/F", "/T", "/PID", &pid.to_string()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(not(any(unix, windows)))]
 fn kill_process_group(_pid: u32) {}
 
 fn read_tail(path: &Path, max_chars: usize) -> String {
@@ -1008,7 +1098,7 @@ mod tests {
         let sandbox = ToolSandbox::new(DEFAULT_ALLOWED_TOOLS, &[]).unwrap();
         let eval = McsWorktreeEvaluator::open(backend.root(), &base).unwrap();
 
-        let body = "find src -name '*.txt' -exec sed -i 's/LegacyClient/HttpClient/g' {} +";
+        let body = "find src -name '*.txt' -exec sh -c 'for f do sed \"s/LegacyClient/HttpClient/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {} +";
         assert!(eval.syntax_check(McsShell::Bash, body, &sandbox).is_ok());
 
         let res = eval
@@ -1062,7 +1152,7 @@ mod tests {
         let sandbox = ToolSandbox::new(DEFAULT_ALLOWED_TOOLS, &[]).unwrap();
         let eval = McsWorktreeEvaluator::open(backend.root(), &base).unwrap();
 
-        let body = "find src -name '*.txt' -exec sed -i 's/LegacyClient/HttpClient/g' {} +\nprintf '// extra manual line\\n' >> src/a.txt";
+        let body = "find src -name '*.txt' -exec sh -c 'for f do sed \"s/LegacyClient/HttpClient/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {} +\nprintf '// extra manual line\\n' >> src/a.txt";
         let res = eval
             .evaluate_body(McsShell::Bash, body, &tip_tree, &sandbox, 15)
             .unwrap();

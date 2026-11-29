@@ -3187,12 +3187,12 @@ mod tests {
             let mock = MockModel::with_responses(vec![
                 json!({
                     "mode": "replace",
-                    "script": "find src -name '*.rs' -exec sed -i 's/LegacyClient/HttpClient/g' {} +",
+                    "script": "find src -name '*.rs' -exec sh -c 'for f do sed \"s/LegacyClient/HttpClient/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {} +",
                     "hypothesis": "rename LegacyClient to HttpClient across src/*.rs"
                 }),
                 json!({
                     "mode": "append",
-                    "script": "find src -name '*.rs' -exec sed -i 's/send_legacy/send_http/g' {} +",
+                    "script": "find src -name '*.rs' -exec sh -c 'for f do sed \"s/send_legacy/send_http/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {} +",
                     "hypothesis": "rename send_legacy to send_http across src/*.rs"
                 }),
                 json!({
@@ -3254,13 +3254,13 @@ mod tests {
                 // Iter 2: no-op script that increases total cost (body > 0, residual unchanged)
                 json!({
                     "mode": "replace",
-                    "script": "find src -name '*.rs' -exec sed -i 's/NO_SUCH_TOKEN/X/g' {} +",
+                    "script": "find src -name '*.rs' -exec sh -c 'for f do sed \"s/NO_SUCH_TOKEN/X/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {} +",
                     "hypothesis": "wrong token pattern"
                 }),
                 // Iter 3: real fix that reduces MDL dramatically
                 json!({
                     "mode": "replace",
-                    "script": "find src -name '*.rs' -exec sed -i -e 's/LegacyClient/HttpClient/g' -e 's/send_legacy/send_http/g' {} +",
+                    "script": "find src -name '*.rs' -exec sh -c 'for f do sed -e \"s/LegacyClient/HttpClient/g\" -e \"s/send_legacy/send_http/g\" \"$f\" > \"$f.tmp\" && mv \"$f.tmp\" \"$f\"; done' _ {} +",
                     "hypothesis": "rename both symbols in one pass"
                 }),
                 json!({
