@@ -1,0 +1,19 @@
+{
+    "id": "git-untangle",
+    "title": "Git Untangle",
+    "pitch": "A tool to help you untangle your git history and make it more readable.",
+    "tags": [
+        "git",
+        "history",
+        "tool",
+        "visualization",
+        "typescript",
+        "pwa"
+    ],
+    "category": "tool",
+    "href": "https://gitscope.cognotik.com/",
+    "readme": "TOOL-README.md",
+    "section": "tools",
+    "icon": "UT",
+    "launchLabel": "Open GitScope UI"
+}
