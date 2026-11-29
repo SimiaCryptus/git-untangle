@@ -187,7 +187,7 @@ checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 
 [[package]]
 name = "commit-untangle-cli"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "clap",
@@ -205,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "commit-untangle-core"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "hex",
  "indexmap",
@@ -221,7 +221,7 @@ dependencies = [
 
 [[package]]
 name = "commit-untangle-git"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "commit-untangle-core",
@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "commit-untangle-llm"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "async-trait",
  "commit-untangle-core",

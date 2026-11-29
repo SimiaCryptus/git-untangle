@@ -902,8 +902,9 @@ impl ScopeRepo {
         let mut notes = Vec::new();
         for note_ref in refs_out.lines().map(str::trim).filter(|s| !s.is_empty()) {
             if let Ok(text) = self.git_string(&["notes", "--ref", note_ref, "show", oid]) {
+                let short_ref = note_ref.strip_prefix("refs/notes/").unwrap_or(note_ref);
                 notes.push(WireCommitNote {
-                    ref_name: note_ref.to_owned(),
+                    ref_name: short_ref.to_owned(),
                     text: text.trim_end_matches('\n').to_owned(),
                 });
             }

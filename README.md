@@ -139,6 +139,11 @@ git review end
 # Launch the embedded GitScope visual Git UI for the current repository
 git scope
 git scope --port 7878 --no-open
+
+# Run the Playwright E2E demo of `git scope` (exercises `git untangle`, `git mcs`, `git mcs split`, and `git review` on an isolated worktree and records `demo/report.md` with screenshots)
+(cd gitscope && npm ci && npm run build:server)
+cargo build --bins
+npm --prefix e2e run test:e2e
 ```
 
 ## Supported LLM Providers
