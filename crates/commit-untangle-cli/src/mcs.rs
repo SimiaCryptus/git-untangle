@@ -1895,8 +1895,14 @@ fn cmd_apply(
         }
     };
 
-    let shell_bin = sandbox.bin_path().join(parsed.metadata.shell.as_str());
-    let mut child = match Command::new(&shell_bin)
+    let Some(shell_bin) = sandbox.resolve_tool(parsed.metadata.shell.as_str()) else {
+        eprintln!(
+            "error: shell `{}` is not available in sandbox PATH",
+            parsed.metadata.shell.as_str()
+        );
+        return EXIT_PRECONDITION;
+    };
+    let mut child = match Command::new(shell_bin)
         .arg("-s")
         .current_dir(backend.root())
         .env("PATH", sandbox.bin_path())
