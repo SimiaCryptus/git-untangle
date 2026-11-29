@@ -493,10 +493,8 @@ impl McsScript {
                                 .collect()
                         };
                     }
-                    "model" => {
-                        if !val.is_empty() {
-                            model = Some(val.to_owned());
-                        }
+                    "model" if !val.is_empty() => {
+                        model = Some(val.to_owned());
                     }
                     _ => {}
                 }
