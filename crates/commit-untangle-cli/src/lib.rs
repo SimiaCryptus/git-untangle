@@ -143,6 +143,7 @@ where
 /// - `git chat untangle [args...]` -> runs `git-untangle`
 /// - `git chat --generate-manpage` -> emits `git-chat.1`
 /// - `git chat --help` / `git chat --version` -> prints wrapper info
+///
 /// Entrypoint for `git-mcs` (`git mcs ...`).
 pub fn entrypoint_mcs<I, T>(args: I) -> i32
 where

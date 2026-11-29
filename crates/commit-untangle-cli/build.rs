@@ -26,23 +26,29 @@ fn main() {
     code.push_str(&format!(
         "pub const EMBEDDED_UI_AVAILABLE: bool = {available};\n\n"
     ));
-    code.push_str(
-        "pub fn lookup_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {\n",
-    );
-    code.push_str("    match path {\n");
+    if files.is_empty() {
+        code.push_str(
+            "pub fn lookup_embedded_asset(_path: &str) -> Option<(&'static str, &'static [u8])> {\n    None\n}\n",
+        );
+    } else {
+        code.push_str(
+            "pub fn lookup_embedded_asset(path: &str) -> Option<(&'static str, &'static [u8])> {\n",
+        );
+        code.push_str("    match path {\n");
 
-    for (url_path, abs_path) in &files {
-        println!("cargo:rerun-if-changed={}", abs_path.display());
-        let mime = guess_mime(url_path);
-        let abs_str = abs_path.to_str().expect("UTF-8 asset path");
-        code.push_str(&format!(
-            "        {url_path:?} => Some(({mime:?}, include_bytes!({abs_str:?}))),\n"
-        ));
+        for (url_path, abs_path) in &files {
+            println!("cargo:rerun-if-changed={}", abs_path.display());
+            let mime = guess_mime(url_path);
+            let abs_str = abs_path.to_str().expect("UTF-8 asset path");
+            code.push_str(&format!(
+                "        {url_path:?} => Some(({mime:?}, include_bytes!({abs_str:?}))),\n"
+            ));
+        }
+
+        code.push_str("        _ => None,\n");
+        code.push_str("    }\n");
+        code.push_str("}\n");
     }
-
-    code.push_str("        _ => None,\n");
-    code.push_str("    }\n");
-    code.push_str("}\n");
 
     fs::write(&dest_path, code).expect("failed to write gitscope_assets.rs");
 }

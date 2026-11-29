@@ -246,9 +246,8 @@ pub fn render_completions_mcs(shell: ShellKind) -> String {
              }}\n\
              complete -F _git_mcs git-mcs\n"
         ),
-        ShellKind::Zsh => format!(
-            "#compdef git-mcs\n\
-             _git_mcs() {{\n\
+        ShellKind::Zsh => "#compdef git-mcs\n\
+             _git_mcs() {\n\
              \tlocal -a subcmds\n\
              \tsubcmds=(\n\
              \t\t'derive:Derive and store a Minimum Change Script in Git notes'\n\
@@ -259,9 +258,9 @@ pub fn render_completions_mcs(shell: ShellKind) -> String {
              \t\t'rm:Remove the stored MCS note from a revision'\n\
              \t)\n\
              \t_describe 'command' subcmds\n\
-             }}\n\
+             }\n\
              _git_mcs \"$@\"\n"
-        ),
+        .to_string(),
         ShellKind::Fish => "\
 # Fish completion for git-mcs
 complete -c git-mcs -n '__fish_use_subcommand' -a derive -d 'Derive and store a Minimum Change Script'
@@ -272,15 +271,14 @@ complete -c git-mcs -n '__fish_use_subcommand' -a list -d 'List commits with MCS
 complete -c git-mcs -n '__fish_use_subcommand' -a rm -d 'Remove an MCS note'
 "
         .to_owned(),
-        ShellKind::PowerShell => format!(
-            "# PowerShell completion for git-mcs\n\
-             Register-ArgumentCompleter -Native -CommandName 'git-mcs' -ScriptBlock {{\n\
+        ShellKind::PowerShell => "# PowerShell completion for git-mcs\n\
+             Register-ArgumentCompleter -Native -CommandName 'git-mcs' -ScriptBlock {\n\
              \tparam($wordToComplete, $commandAst, $cursorPosition)\n\
-             \t@('derive','show','verify','apply','list','rm') | Where-Object {{ $_ -like \"$wordToComplete*\" }} | ForEach-Object {{\n\
+             \t@('derive','show','verify','apply','list','rm') | Where-Object { $_ -like \"$wordToComplete*\" } | ForEach-Object {\n\
              \t\t[System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)\n\
-             \t}}\n\
-             }}\n"
-        ),
+             \t}\n\
+             }\n"
+        .to_string(),
     }
 }
 

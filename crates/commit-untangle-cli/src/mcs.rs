@@ -81,7 +81,7 @@ pub struct McsCli {
 #[derive(Debug, Subcommand)]
 pub enum McsCommand {
     /// Derive, verify, and store a Minimum Change Script in Git notes (default)
-    Derive(McsDeriveArgs),
+    Derive(Box<McsDeriveArgs>),
     /// Display the stored MCS note for a revision
     Show(McsShowArgs),
     /// Re-execute and verify a stored MCS note against its recorded tip tree
@@ -485,7 +485,7 @@ where
     };
 
     let cmd = cli.command.unwrap_or_else(|| {
-        McsCommand::Derive(McsDeriveArgs {
+        McsCommand::Derive(Box::new(McsDeriveArgs {
             target: None,
             max_count: None,
             all: false,
@@ -515,11 +515,11 @@ where
             json_stdout: false,
             quiet: false,
             pathspecs: Vec::new(),
-        })
+        }))
     });
 
     match cmd {
-        McsCommand::Derive(args) => rt.block_on(cmd_derive(&backend, &defaults, &notes_ref, args)),
+        McsCommand::Derive(args) => rt.block_on(cmd_derive(&backend, &defaults, &notes_ref, *args)),
         McsCommand::Show(args) => cmd_show(&backend, &notes_ref, args),
         McsCommand::Verify(args) => cmd_verify(&backend, &defaults, &notes_ref, args),
         McsCommand::Apply(args) => cmd_apply(&backend, &defaults, &notes_ref, args),
@@ -879,11 +879,12 @@ async fn cmd_derive(
             return EXIT_OK;
         }
 
-        if commits.len() > CONFIRM_COMMIT_THRESHOLD && !args.yes {
-            if !confirm_batch_operation(commits.len(), "MCS derivation") {
-                eprintln!("Aborted.");
-                return EXIT_PRECONDITION;
-            }
+        if commits.len() > CONFIRM_COMMIT_THRESHOLD
+            && !args.yes
+            && !confirm_batch_operation(commits.len(), "MCS derivation")
+        {
+            eprintln!("Aborted.");
+            return EXIT_PRECONDITION;
         }
 
         let mut stored = 0usize;

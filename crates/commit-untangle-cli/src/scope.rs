@@ -762,7 +762,7 @@ impl ScopeRepo {
         };
         let blobs = parse_cat_file_batch(&batch);
         let mut map = HashMap::new();
-        for ((_, commit_oid), maybe_bytes) in pairs.into_iter().zip(blobs.into_iter()) {
+        for ((_, commit_oid), maybe_bytes) in pairs.into_iter().zip(blobs) {
             if let Some(bytes) = maybe_bytes {
                 if let Ok(text) = std::str::from_utf8(&bytes) {
                     if let Some(meta) = parse_mcs_header(text) {
