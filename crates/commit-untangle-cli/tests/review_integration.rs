@@ -342,9 +342,10 @@ fn git_subcommand_dispatch_completions_and_validation() {
     // Invoke via `git review ...` with `git-review` binary's directory on PATH
     let bin_dir = Path::new(GIT_REVIEW_BIN).parent().unwrap();
     let orig_path = std::env::var_os("PATH").unwrap_or_default();
-    let mut new_path = std::ffi::OsString::from(bin_dir.as_os_str());
-    new_path.push(":");
-    new_path.push(orig_path);
+    let new_path = std::env::join_paths(
+        std::iter::once(bin_dir.to_path_buf()).chain(std::env::split_paths(&orig_path)),
+    )
+    .expect("join PATH");
 
     let out = Command::new("git")
         .current_dir(root)
