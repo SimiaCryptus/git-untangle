@@ -6,6 +6,20 @@
 
 ## Installation
 
+### Prebuilt Release (Linux, macOS, Windows / Git Bash)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/acharneski/git-untangle/main/install.sh | sh
+```
+
+The installer detects your OS and CPU architecture, downloads the latest GitHub release, verifies its SHA-256 checksum, and installs the binaries into `~/.local/bin` (override with `GIT_UNTANGLE_INSTALL_DIR` or pin a release with `GIT_UNTANGLE_VERSION=v0.1.0`).
+
+It is also safe to source directly in `bash` or `zsh` so `~/.local/bin` is added to your current shell's `PATH` immediately:
+
+```bash
+source <(curl -fsSL https://raw.githubusercontent.com/acharneski/git-untangle/main/install.sh)
+```
+
 ### From Source (Cargo)
 
 ```bash
