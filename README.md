@@ -168,6 +168,10 @@ Credentials are read strictly from environment variables (never `.git/config` or
 
 ## Documentation
 
+### Guides
+
+- [How `git-untangle` and `git-mcs` Work](docs/how-it-works.md) — A developer-friendly walkthrough of the commit decomposition and Minimum Change Script algorithms, why they work, and when to use each.
+
 ### Command Reference
 
 - [`git-untangle`](docs/commands/git-untangle.md) — Decompose a commit or range into an ordered DAG of atomic operations.
