@@ -7,7 +7,9 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use commit_untangle_core::bytes::RawBytes;
-use commit_untangle_core::mcs::{format_replaced_file_script, McsShell, ReplacedFile};
+use commit_untangle_core::mcs::{
+    compact_unified_diff, format_replaced_file_script, McsShell, ReplacedFile,
+};
 
 use crate::notes::EMPTY_TREE_OID;
 use crate::tempdir::TempDir;
@@ -748,7 +750,7 @@ pub fn compute_optimized_residual(
         return Ok(OptimizedResidual {
             deleted_files: Vec::new(),
             replaced_files: Vec::new(),
-            patch: RawBytes::new(full),
+            patch: RawBytes::new(compact_unified_diff(&full)),
         });
     }
 
@@ -789,7 +791,8 @@ pub fn compute_optimized_residual(
                                     ],
                                     None,
                                 ) {
-                                    if rep_len < file_diff.len() {
+                                    let compact_diff_len = compact_unified_diff(&file_diff).len();
+                                    if rep_len < compact_diff_len {
                                         replaced_files.push(rf);
                                         picked_replace = true;
                                     }
@@ -822,7 +825,8 @@ pub fn compute_optimized_residual(
         for p in &patch_paths {
             patch_args.push(p.as_str());
         }
-        RawBytes::new(run_git_in_dir(dir, &patch_args, None)?)
+        let raw_patch = run_git_in_dir(dir, &patch_args, None)?;
+        RawBytes::new(compact_unified_diff(&raw_patch))
     };
 
     Ok(OptimizedResidual {

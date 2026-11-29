@@ -53,9 +53,9 @@ pub struct CliArgs {
     #[arg(long = "per-commit")]
     pub per_commit: bool,
 
-    /// Do not install `git replace` references (`refs/replace/<oid>`) for exploded commits
-    #[arg(long = "no-replace")]
-    pub no_replace: bool,
+    /// Install `git replace` references (`refs/replace/<oid>`) for exploded commits
+    #[arg(long = "replace")]
+    pub replace: bool,
 
     /// Run strictly in deterministic mode without LLM calls
     #[arg(long = "no-llm")]
@@ -851,13 +851,13 @@ pub fn resolve_config(cli: CliArgs) -> Result<ResolvedConfig, String> {
     let emit_raw = cli
         .emit
         .or(layered.emit)
-        .unwrap_or_else(|| "branch,replace,json,report,viewer".to_owned());
+        .unwrap_or_else(|| "branch,json,report,viewer".to_owned());
     let mut emit_targets = parse_emit_targets(&emit_raw)?;
+    if cli.replace {
+        emit_targets.insert(EmitTarget::Replace);
+    }
     if cli.dry_run {
         emit_targets.remove(&EmitTarget::Branch);
-        emit_targets.remove(&EmitTarget::Replace);
-    }
-    if cli.no_replace {
         emit_targets.remove(&EmitTarget::Replace);
     }
 

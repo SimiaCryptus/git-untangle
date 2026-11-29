@@ -59,8 +59,8 @@ fn single_commit_installs_git_replace_ref_and_is_idempotent() {
         ],
     );
 
-    // 1. Dry run must NOT install a replace ref
-    let dry = run_untangle(r, &["HEAD", "--no-llm", "--dry-run", "--json"]);
+    // 1. Dry run (even with --replace) must NOT install a replace ref
+    let dry = run_untangle(r, &["HEAD", "--no-llm", "--replace", "--dry-run", "--json"]);
     assert!(dry.status.success());
     let refs_after_dry = git(r, &["replace", "-l"]);
     assert!(
@@ -68,31 +68,33 @@ fn single_commit_installs_git_replace_ref_and_is_idempotent() {
         "dry-run must not create replace refs"
     );
 
-    // 2. --no-replace must NOT install a replace ref
-    let no_rep = run_untangle(
+    // 2. Default run (without --replace) must NOT install a replace ref
+    let default_run = run_untangle(
         r,
         &[
             "HEAD",
             "--no-llm",
-            "--no-replace",
             "--branch",
-            "untangled/no-replace",
+            "untangled/default-no-replace",
             "--json",
         ],
     );
-    assert!(no_rep.status.success());
-    let refs_after_no_rep = git(r, &["replace", "-l"]);
+    assert!(default_run.status.success());
+    let default_art: Value = serde_json::from_slice(&default_run.stdout).unwrap();
+    assert!(default_art["series"]["replace_ref"].is_null());
+    let refs_after_default = git(r, &["replace", "-l"]);
     assert!(
-        refs_after_no_rep.is_empty(),
-        "--no-replace must not create replace refs"
+        refs_after_default.is_empty(),
+        "default run without --replace must not create replace refs"
     );
 
-    // 3. Default run installs refs/replace/<tip> -> <exploded head>
+    // 3. Explicit --replace installs refs/replace/<tip> -> <exploded head>
     let out = run_untangle(
         r,
         &[
             "HEAD",
             "--no-llm",
+            "--replace",
             "--branch",
             "untangled/with-replace",
             "--json",
@@ -188,6 +190,7 @@ fn per_commit_explodes_each_commit_in_order_without_squashing_and_installs_repla
         &[
             &range,
             "--per-commit",
+            "--replace",
             "--no-llm",
             "--branch",
             "untangled/per-commit",

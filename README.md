@@ -71,10 +71,10 @@ git untangle main...HEAD --no-llm -- src/
 
 # Explode each commit in a range individually in chronological order (without squashing)
 # and install `git replace` references (`refs/replace/<oid>`) for each commit
-git untangle main..HEAD --per-commit --no-llm
+git untangle main..HEAD --per-commit --replace --no-llm
 
-# Skip installing `git replace` references
-git untangle HEAD --no-llm --no-replace
+# Install `git replace` references (`refs/replace/<oid>`) for an untangled commit
+git untangle HEAD --no-llm --replace
 
 # Verify every intermediate operation builds and auto-repair dependency order
 git untangle HEAD --no-llm --verify "cargo check --quiet"

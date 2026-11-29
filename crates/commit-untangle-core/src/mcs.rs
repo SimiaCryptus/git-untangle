@@ -986,6 +986,110 @@ fn find_forbidden_git_subcommand(line: &str) -> Option<&'static str> {
     None
 }
 
+/// Strips redundant metadata from a `git diff -M -U0 --binary --full-index` patch while keeping
+/// it 100% valid for `git apply --unidiff-zero --binary --allow-empty`:
+///
+/// - Binary sections (`GIT binary patch` / `Binary files`) are preserved verbatim.
+/// - Pure text modification sections (`diff --git` + `index` + `--- a/...` + `+++ b/...`) drop
+///   the `diff --git` and `index` header lines (preserving any trailing `\t` on `---`/`+++` for
+///   paths with spaces) and strip trailing function-context labels after the closing `@@`.
+/// - Other non-binary sections (renames, mode changes, new/deleted files) drop the `index` header
+///   line and strip trailing function-context labels from `@@` hunk headers.
+pub fn compact_unified_diff(raw: &[u8]) -> Vec<u8> {
+    if raw.is_empty() {
+        return Vec::new();
+    }
+
+    let lines = split_lines_keepends(raw);
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0usize;
+
+    while i < lines.len() {
+        if lines[i].starts_with(b"diff --git ") {
+            let mut j = i + 1;
+            while j < lines.len() && !lines[j].starts_with(b"diff --git ") {
+                j += 1;
+            }
+            let sec = &lines[i..j];
+            let is_binary = sec
+                .iter()
+                .any(|l| l.starts_with(b"GIT binary patch") || l.starts_with(b"Binary files "));
+
+            if is_binary {
+                for l in sec {
+                    out.extend_from_slice(l);
+                }
+            } else if sec.len() >= 4
+                && sec[1].starts_with(b"index ")
+                && sec[2].starts_with(b"--- a/")
+                && sec[3].starts_with(b"+++ b/")
+            {
+                out.extend_from_slice(sec[2]);
+                out.extend_from_slice(sec[3]);
+                for l in &sec[4..] {
+                    push_compacted_hunk_or_line(&mut out, l);
+                }
+            } else {
+                let mut in_hunks = false;
+                for l in sec {
+                    if !in_hunks && l.starts_with(b"index ") {
+                        continue;
+                    }
+                    if l.starts_with(b"@@ ") {
+                        in_hunks = true;
+                        push_compacted_hunk_or_line(&mut out, l);
+                    } else {
+                        out.extend_from_slice(l);
+                    }
+                }
+            }
+            i = j;
+        } else {
+            out.extend_from_slice(lines[i]);
+            i += 1;
+        }
+    }
+
+    out
+}
+
+fn split_lines_keepends(raw: &[u8]) -> Vec<&[u8]> {
+    let mut lines = Vec::new();
+    let mut start = 0usize;
+    while start < raw.len() {
+        if let Some(rel) = memchr(b'\n', &raw[start..]) {
+            let end = start + rel + 1;
+            lines.push(&raw[start..end]);
+            start = end;
+        } else {
+            lines.push(&raw[start..]);
+            break;
+        }
+    }
+    lines
+}
+
+fn push_compacted_hunk_or_line(out: &mut Vec<u8>, line: &[u8]) {
+    if line.starts_with(b"@@ ") {
+        if let Some(pos) = find_subslice(&line[3..], b" @@") {
+            let header_end = 3 + pos + 3;
+            out.extend_from_slice(&line[..header_end]);
+            if line.ends_with(b"\n") {
+                out.push(b'\n');
+            }
+            return;
+        }
+    }
+    out.extend_from_slice(line);
+}
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return None;
+    }
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
 /// Extracts a compact per-file diffstat and deterministic mechanical pattern hints
 /// (repeated token substitutions, renames, mode changes) from a unified diff residual.
 pub fn summarize_residual_patterns(residual: &[u8]) -> (String, Vec<String>) {
@@ -1038,8 +1142,18 @@ pub fn summarize_residual_patterns(residual: &[u8]) -> (String, Vec<String>) {
             mode_changes += 1;
             continue;
         }
-        if line.starts_with("--- ") || line.starts_with("+++ ") || line.starts_with("@@ ") {
+        if line.starts_with("--- ") || line.starts_with("@@ ") {
             flush_pair(&mut pending_removed, &mut pending_added, &mut subst_counts);
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("+++ ") {
+            flush_pair(&mut pending_removed, &mut pending_added, &mut subst_counts);
+            let trimmed = rest.trim_end_matches('\t');
+            if trimmed != "/dev/null" {
+                let path = trimmed.strip_prefix("b/").unwrap_or(trimmed).to_owned();
+                file_stats.entry(path.clone()).or_insert((0, 0));
+                current_file = Some(path);
+            }
             continue;
         }
         if let Some(rem) = line.strip_prefix('-') {
@@ -1323,5 +1437,50 @@ diff --git a/src/b.rs b/src/b.rs\n\
         assert!(hints.iter().any(|h| h.contains("LegacyClient")
             && h.contains("HttpClient")
             && h.contains("2 occurrences")));
+    }
+
+    #[test]
+    fn compact_unified_diff_strips_redundant_text_headers_and_preserves_binary() {
+        let raw = concat!(
+            "diff --git a/README.md b/README.md\n",
+            "index 0123456789abcdef0123456789abcdef01234567..fedcba9876543210fedcba9876543210fedcba98 100644\n",
+            "--- a/README.md\n",
+            "+++ b/README.md\n",
+            "@@ -170,0 +171,4 @@ ## Documentation\n",
+            "+### Guides\n",
+            "+\n",
+            "+- [How `git-untangle` and `git-mcs` Work](docs/how-it-works.md) — A developer-friendly walkthrough of the commit decomposition and Minimum Change Script algorithms, why they work, and when to use each.\n",
+            "+\n",
+            "diff --git a/bin.dat b/bin.dat\n",
+            "index eaf36c1daccfdf325514461cd1a2ffbc139b5464..cf408f3b73c016dff811028f082e3e2277146661 100644\n",
+            "GIT binary patch\n",
+            "literal 5\n",
+            "McmZQzWMW|j000~S4FCWD\n",
+            "\n"
+        );
+        let compact = compact_unified_diff(raw.as_bytes());
+        let compact_str = std::str::from_utf8(&compact).unwrap();
+
+        // Text section drops diff --git, index, and trailing hunk context.
+        assert!(!compact_str.contains("diff --git a/README.md"));
+        assert!(!compact_str.contains("0123456789abcdef"));
+        assert!(!compact_str.contains("## Documentation"));
+        assert!(compact_str.starts_with("--- a/README.md\n+++ b/README.md\n@@ -170,0 +171,4 @@\n"));
+
+        // Text-only README.md insert is strictly smaller than a 321-byte awk line-number insert.
+        let readme_only = compact_unified_diff(&raw.as_bytes()[..raw.find("diff --git a/bin.dat").unwrap()]);
+        assert!(
+            readme_only.len() < 321,
+            "expected compacted README diff ({}B) to be smaller than 321B awk insert",
+            readme_only.len()
+        );
+
+        // Binary section stays intact.
+        assert!(compact_str.contains("diff --git a/bin.dat b/bin.dat\nindex eaf36c1d"));
+        assert!(compact_str.contains("GIT binary patch\n"));
+
+        // summarize_residual_patterns still recognizes files without diff --git headers.
+        let (stat, _) = summarize_residual_patterns(&readme_only);
+        assert!(stat.contains("README.md | +4 -0"), "stat was: {stat}");
     }
 }

@@ -48,7 +48,7 @@ git untangle --help | --version
 | `-C`, `--repo` | `DIR` | `.` | Run as if started in `<DIR>` instead of the current working directory. |
 | `--base` | `REV` | `—` | Explicit base revision (equivalent to `<REV>..<REVISION>`). |
 | `--per-commit` | `—` | `false` | Explode each commit in a range individually in chronological order without squashing. |
-| `--no-replace` | `—` | `false` | Do not install `git replace` references (`refs/replace/<oid>`) for exploded commits. |
+| `--replace` | `—` | `false` | Install `git replace` references (`refs/replace/<oid>`) for exploded commits. |
 | `--dry-run` | `—` | `false` | Analyze and emit file artifacts without writing Git branches or `git replace` refs. |
 
 ### LLM & Cassette Options
@@ -77,7 +77,7 @@ git untangle --help | --version
 
 | Flag | Argument | Default | Description |
 |---|---|---|---|
-| `--emit` | `TARGETS` | `branch,replace,json,report,viewer` | Comma-separated output targets: `branch`, `replace`, `json`, `report`, `patches`, `viewer`, `all`, or `none`. |
+| `--emit` | `TARGETS` | `branch,json,report,viewer` | Comma-separated output targets: `branch`, `replace`, `json`, `report`, `patches`, `viewer`, `all`, or `none`. |
 | `-b`, `--branch` | `NAME` | `untangle/<short-id>` | Explicit output branch name (validated as a legal Git branch name). |
 | `-o`, `--output-dir` | `DIR` | `.` | Directory for JSON, Markdown report, patch files, and HTML viewer. |
 | `--json` | `—` | `false` | Print machine-readable JSON summary to stdout. |
@@ -137,7 +137,7 @@ git untangle --help | --version
 When emitting to `--output-dir` (default `.`), files are prefixed with `untangle_<short-id>`:
 
 - **`branch` target**: Creates or updates `refs/heads/<branch>` (default `untangle/<short-id>`) with the decomposed commit DAG. Skipped under `--dry-run`.
-- **`replace` target**: Installs `refs/replace/<orig-oid>` pointing to the untangled tip commit so `git log` / `git show` transparently display the untangled history. Skipped under `--dry-run` or `--no-replace`.
+- **`replace` target**: Installs `refs/replace/<orig-oid>` pointing to the untangled tip commit so `git log` / `git show` transparently display the untangled history. Enabled via `--replace` or `--emit replace`; skipped under `--dry-run`.
 - **`json` target**: Writes `untangle_<short-id>_graph.json` (`AnalysisArtifact`).
 - **`report` target**: Writes `untangle_<short-id>_report.md` (human-readable summary, cluster table, verification results).
 - **`patches` target**: Writes per-item (`untangle_<short-id>_item_<id>_<path>.patch`) and per-operation (`untangle_<short-id>_<NNNN>_<op>.patch`) patch files.
@@ -168,7 +168,7 @@ git untangle HEAD --no-llm
 git untangle main...HEAD --no-llm -- src/
 
 # Explode each commit in a range individually and install git replace refs
-git untangle main..HEAD --per-commit --no-llm
+git untangle main..HEAD --per-commit --replace --no-llm
 
 # Verify every intermediate operation builds and auto-repair dependency order
 git untangle HEAD --no-llm --verify "cargo check --quiet"

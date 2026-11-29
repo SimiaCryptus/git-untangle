@@ -193,7 +193,7 @@ flowchart LR
 - **Parallel branches** stay parallel: independent operations branch straight off `T_base`.
 - **Conflict-free merges:** Whenever an operation has multiple prerequisites (or when all final "sink" operations join at the end), `git-untangle` materializes the exact union tree directly from the zero-context hunks—no 3-way merge heuristics needed.
 - **Dual verification:** It verifies both in memory *and* by comparing Git's own tree object ID (`<untangled_head>^{tree} == <original_tip>^{tree}`).
-- **Non-destructive history via `git replace`:** By default, `git-untangle` writes a branch (`untangle/<short-id>`) and installs a `refs/replace/<orig-oid>` reference so `git log` and `git show` transparently display the untangled history without rewriting your real commit SHAs.
+- **Non-destructive history via `git replace`:** `git-untangle` writes a branch (`untangle/<short-id>`), and when you pass `--replace` it also installs a `refs/replace/<orig-oid>` reference so `git log` and `git show` transparently display the untangled history without rewriting your real commit SHAs.
 
 ---
 
