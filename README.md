@@ -23,7 +23,7 @@ source <(curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/
 ### From Source (Cargo)
 
 ```bash
-# Optional: build the embedded GitScope server UI bundle before installing
+# Optional: build the embedded GitScope server UI bundle before installing (see gitscope/README.md)
 (cd gitscope && npm ci && npm run build:server)
 
 cargo install --path crates/commit-untangle-cli
@@ -169,6 +169,7 @@ Credentials are read strictly from environment variables (never `.git/config` or
 - [`git-chat`](docs/commands/git-chat.md) — Interactive MCP-powered Git wrapper (`log`, `diff`, `mergetool`, `commit`, and suite dispatch).
 - [`git-mcs`](docs/commands/git-mcs.md) — Derive, verify, inspect, apply, and split Minimum Change Scripts (`refs/notes/mcs`).
 - [`git-review`](docs/commands/git-review.md) — Manage named code review sessions and span-anchored comments (`refs/notes/review/*.json`).
+- [`git-scope` / GitScope](gitscope/README.md) — Local-first visual Git workspace (D3 commit DAG, Monaco diff/editor, branch comparison, and review sessions) embedded into `git-scope` via `gitscope/dist-server` or runnable standalone as a browser PWA.
 
 ### Specifications & Standards
 
