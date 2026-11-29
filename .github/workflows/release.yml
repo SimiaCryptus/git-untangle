@@ -39,9 +39,11 @@ jobs:
           cache-dependency-path: gitscope/package-lock.json
       - name: Build GitScope UI bundle
         working-directory: gitscope
+        env:
+          VITE_GITSCOPE_MODE: server
         run: |
           npm ci
-          npm run build:server
+          npm run build
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
