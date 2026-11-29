@@ -63,7 +63,10 @@ fn end_to_end_git_mcs_cli_lifecycle() {
         fs::write(root.join(format!("src/f{i}.rs")), s).unwrap();
     }
     git(root, &["add", "-A"]);
-    git(root, &["commit", "-q", "-m", "rename LegacyType to ModernType"]);
+    git(
+        root,
+        &["commit", "-q", "-m", "rename LegacyType to ModernType"],
+    );
     let tip = git(root, &["rev-parse", "HEAD"]);
 
     // Record a deterministic cassette for `--replay-llm`
@@ -117,7 +120,9 @@ fn end_to_end_git_mcs_cli_lifecycle() {
     );
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid JSON");
     assert_eq!(report["verified"], true);
-    assert!(report["final_total_cost"].as_u64().unwrap() < report["baseline_cost"].as_u64().unwrap());
+    assert!(
+        report["final_total_cost"].as_u64().unwrap() < report["baseline_cost"].as_u64().unwrap()
+    );
 
     // 2. Verify stored note
     let out = run_mcs(root, &["verify", "HEAD"]);
@@ -440,14 +445,16 @@ fn batch_commit_selection_confirmation_and_verify_mode() {
     assert!(verify_all.status.success());
     let vall_rows: Vec<serde_json::Value> = serde_json::from_slice(&verify_all.stdout).unwrap();
     assert_eq!(vall_rows.len(), 14);
-    assert_eq!(
-        vall_rows.iter().filter(|r| r["status"] == "ok").count(),
-        1
-    );
+    assert_eq!(vall_rows.iter().filter(|r| r["status"] == "ok").count(), 1);
 
     // Tamper with the note and ensure `--verify -n 5` fails with non-zero exit code
     backend
-        .write_note("refs/notes/mcs", &main_head, b"#!/bin/sh\nbroken note\n", true)
+        .write_note(
+            "refs/notes/mcs",
+            &main_head,
+            b"#!/bin/sh\nbroken note\n",
+            true,
+        )
         .unwrap();
     let verify_bad = run_mcs(root, &["--verify", "-n", "5"]);
     assert!(!verify_bad.status.success());
@@ -591,10 +598,7 @@ fn prune_removes_invalid_and_non_compressing_notes_while_keeping_valid_ones() {
     assert!(backend.read_note("refs/notes/mcs", &c4).unwrap().is_none());
 
     // Single-commit `--prune` with strict threshold prunes c2 too
-    let prune_single = run_mcs(
-        root,
-        &["--prune", &c2, "--min-savings-bytes", "50000"],
-    );
+    let prune_single = run_mcs(root, &["--prune", &c2, "--min-savings-bytes", "50000"]);
     assert!(prune_single.status.success());
     assert!(String::from_utf8_lossy(&prune_single.stdout).contains("PRUNED:"));
     assert!(backend.read_note("refs/notes/mcs", &c2).unwrap().is_none());
@@ -624,7 +628,10 @@ fn file_deletion_in_residual_prevents_rm_body_false_savings() {
     fs::remove_file(root.join("notes.md")).unwrap();
     fs::write(root.join("src/app.rs"), "pub fn version() -> u32 { 2 }\n").unwrap();
     git(root, &["add", "-A"]);
-    git(root, &["commit", "-q", "-m", "delete notes.md and bump version"]);
+    git(
+        root,
+        &["commit", "-q", "-m", "delete notes.md and bump version"],
+    );
     let tip = git(root, &["rev-parse", "HEAD"]);
 
     let (backend, _) = GitCliBackend::discover(root).unwrap();
@@ -683,11 +690,7 @@ fn file_deletion_in_residual_prevents_rm_body_false_savings() {
     // 2. Re-deriving via `git mcs` CLI with the `rm notes.md` cassette must reject it outright
     let derive_out = run_mcs(
         root,
-        &[
-            "HEAD",
-            "--replay-llm",
-            cassette_path.to_str().unwrap(),
-        ],
+        &["HEAD", "--replay-llm", cassette_path.to_str().unwrap()],
     );
     assert!(!derive_out.status.success());
     assert!(
@@ -731,7 +734,10 @@ fn zero_context_and_whole_file_replacement_optimize_residual_and_reject_cat_body
     fs::write(root.join("README.md"), &new_readme).unwrap();
     fs::write(root.join("src/code.rs"), &new_code).unwrap();
     git(root, &["add", "-A"]);
-    git(root, &["commit", "-q", "-m", "rewrite README and tweak helper_20"]);
+    git(
+        root,
+        &["commit", "-q", "-m", "rewrite README and tweak helper_20"],
+    );
     let tip = git(root, &["rev-parse", "HEAD"]);
 
     let (backend, _) = GitCliBackend::discover(root).unwrap();

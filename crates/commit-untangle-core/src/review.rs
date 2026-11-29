@@ -382,18 +382,15 @@ pub fn extract_selected_text(file_content: &str, span: &CodeSpan) -> Option<Stri
     let end_idx = ((span.end_line as usize).saturating_sub(1)).min(lines.len() - 1);
 
     let mut out = String::new();
-    for (idx, line) in lines
-        .iter()
-        .enumerate()
-        .take(end_idx + 1)
-        .skip(start_idx)
-    {
+    for (idx, line) in lines.iter().enumerate().take(end_idx + 1).skip(start_idx) {
         if idx > start_idx {
             out.push('\n');
         }
         let chars: Vec<char> = line.chars().collect();
         let col_start = if idx == start_idx {
-            (span.start_column as usize).saturating_sub(1).min(chars.len())
+            (span.start_column as usize)
+                .saturating_sub(1)
+                .min(chars.len())
         } else {
             0
         };
@@ -433,9 +430,7 @@ fn split_source_lines(content: &str) -> Vec<&str> {
 }
 
 /// Serializes a `ReviewSessionNotePayload` as UTF-8 pretty-printed JSON with a trailing newline.
-pub fn serialize_review_note_payload(
-    payload: &ReviewSessionNotePayload,
-) -> Result<String, String> {
+pub fn serialize_review_note_payload(payload: &ReviewSessionNotePayload) -> Result<String, String> {
     let mut rendered = serde_json::to_string_pretty(payload)
         .map_err(|e| format!("failed to serialize review note payload: {e}"))?;
     rendered.push('\n');
@@ -541,10 +536,7 @@ pub fn parse_review_note_payload(
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| DEFAULT_REVIEW_AUTHOR.to_owned());
 
-            let created_at = cobj
-                .get("createdAt")
-                .and_then(Value::as_i64)
-                .unwrap_or(0);
+            let created_at = cobj.get("createdAt").and_then(Value::as_i64).unwrap_or(0);
 
             let updated_at = cobj.get("updatedAt").and_then(Value::as_i64);
 
@@ -802,7 +794,10 @@ mod tests {
             Some("security-audit".to_owned())
         );
         assert_eq!(session_name_from_ref("refs/notes/mcs"), None);
-        assert_eq!(session_name_from_ref("refs/notes/review/bad.lock.json"), None);
+        assert_eq!(
+            session_name_from_ref("refs/notes/review/bad.lock.json"),
+            None
+        );
 
         assert!(normalize_review_session_name("").is_err());
         assert!(normalize_review_session_name(".hidden").is_err());
@@ -816,14 +811,36 @@ mod tests {
     #[test]
     fn span_parsing_and_formatting() {
         let s1 = parse_span("12").unwrap();
-        assert_eq!((s1.start_line, s1.start_column, s1.end_line, s1.end_col_explicit), (12, 1, 12, false));
+        assert_eq!(
+            (
+                s1.start_line,
+                s1.start_column,
+                s1.end_line,
+                s1.end_col_explicit
+            ),
+            (12, 1, 12, false)
+        );
 
         let s2 = parse_span("L12-L14").unwrap();
-        assert_eq!((s2.start_line, s2.start_column, s2.end_line, s2.end_col_explicit), (12, 1, 14, false));
+        assert_eq!(
+            (
+                s2.start_line,
+                s2.start_column,
+                s2.end_line,
+                s2.end_col_explicit
+            ),
+            (12, 1, 14, false)
+        );
 
         let s3 = parse_span("L12:5–L14:22").unwrap();
         assert_eq!(
-            (s3.start_line, s3.start_column, s3.end_line, s3.end_column, s3.end_col_explicit),
+            (
+                s3.start_line,
+                s3.start_column,
+                s3.end_line,
+                s3.end_column,
+                s3.end_col_explicit
+            ),
             (12, 5, 14, 22, true)
         );
         assert_eq!(s3.format_badge(), "L12:5–L14:22");
@@ -837,7 +854,10 @@ mod tests {
         let src = "export const config = {\n  theme: \"light\",\n};\n";
         let span = parse_span("1:1-3:3").unwrap();
         let extracted = extract_selected_text(src, &span).unwrap();
-        assert_eq!(extracted, "export const config = {\n  theme: \"light\",\n};");
+        assert_eq!(
+            extracted,
+            "export const config = {\n  theme: \"light\",\n};"
+        );
 
         let long = "x".repeat(500);
         assert_eq!(truncate_selected_text(&long).chars().count(), 400);

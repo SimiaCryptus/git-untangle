@@ -58,7 +58,14 @@ impl TempWorktree {
 
         let out = Command::new("git")
             .current_dir(repo_root)
-            .args(["worktree", "add", "--detach", "--no-checkout", &wt_str, "HEAD"])
+            .args([
+                "worktree",
+                "add",
+                "--detach",
+                "--no-checkout",
+                &wt_str,
+                "HEAD",
+            ])
             .env("GIT_TERMINAL_PROMPT", "0")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

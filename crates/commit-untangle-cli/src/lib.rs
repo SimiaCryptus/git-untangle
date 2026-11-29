@@ -8,6 +8,7 @@ pub mod mcs;
 pub mod packaging;
 pub mod report;
 pub mod review;
+pub mod scope;
 pub mod viewer;
 
 use std::collections::{BTreeSet, HashMap};
@@ -79,6 +80,9 @@ where
         }
         if stem == "git-review" {
             return entrypoint_review(collected);
+        }
+        if stem == "git-scope" {
+            return entrypoint_scope(collected);
         }
     }
 
@@ -154,6 +158,14 @@ where
     T: Into<OsString> + Clone,
 {
     review::entrypoint_review(args)
+}
+
+pub fn entrypoint_scope<I, T>(args: I) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    scope::entrypoint_scope(args)
 }
 
 /// - any other command -> forwards transparently to `git`
@@ -292,6 +304,12 @@ where
             forwarded.push(OsString::from("git-review"));
             forwarded.extend(collected.into_iter().skip(2));
             entrypoint_review(forwarded)
+        }
+        "scope" => {
+            let mut forwarded = Vec::with_capacity(collected.len());
+            forwarded.push(OsString::from("git-scope"));
+            forwarded.extend(collected.into_iter().skip(2));
+            entrypoint_scope(forwarded)
         }
         _ => match chat::parse_chat_invocation(&collected) {
             Ok(inv) => chat::run_chat_command(inv),
@@ -479,10 +497,12 @@ async fn run_untangle_per_commit(
 
     let emit_branch = cfg.emit_targets.contains(&EmitTarget::Branch) && !cfg.dry_run;
     let emit_replace = cfg.emit_targets.contains(&EmitTarget::Replace) && !cfg.dry_run;
-    let base_out_dir: PathBuf = cfg
-        .output_dir
-        .clone()
-        .unwrap_or_else(|| repo_info.git_dir.join("untangle").join(&range_target.short_id));
+    let base_out_dir: PathBuf = cfg.output_dir.clone().unwrap_or_else(|| {
+        repo_info
+            .git_dir
+            .join("untangle")
+            .join(&range_target.short_id)
+    });
 
     let mut exploded_map: HashMap<String, String> = HashMap::new();
     let mut commit_artifacts: Vec<serde_json::Value> = Vec::new();
@@ -518,7 +538,8 @@ async fn run_untangle_per_commit(
         };
 
         let parent_override = exploded_map.get(&commit_target.base).cloned();
-        let commit_out_dir = base_out_dir.join(format!("{:03}-{}", idx + 1, commit_target.short_id));
+        let commit_out_dir =
+            base_out_dir.join(format!("{:03}-{}", idx + 1, commit_target.short_id));
 
         let outcome = match untangle_single_target(
             backend,
@@ -546,11 +567,18 @@ async fn run_untangle_per_commit(
         }
 
         if outcome.empty_commit {
-            let effective_head = if let (Some(ref new_parent), false) = (&parent_override, cfg.dry_run) {
+            let effective_head = if let (Some(ref new_parent), false) =
+                (&parent_override, cfg.dry_run)
+            {
                 match backend.reparent_commit(&commit_target.tip, new_parent) {
                     Ok(reparented) => {
-                        if emit_replace && cfg.pathspecs.is_empty() && reparented != commit_target.tip {
-                            if let Ok(rref) = backend.install_replace_ref(&commit_target.tip, &reparented, true) {
+                        if emit_replace
+                            && cfg.pathspecs.is_empty()
+                            && reparented != commit_target.tip
+                        {
+                            if let Ok(rref) =
+                                backend.install_replace_ref(&commit_target.tip, &reparented, true)
+                            {
                                 replace_refs.push(serde_json::json!({
                                     "original": commit_target.tip,
                                     "replacement": reparented,
@@ -561,7 +589,10 @@ async fn run_untangle_per_commit(
                         reparented
                     }
                     Err(e) => {
-                        eprintln!("error: failed to reparent empty commit {}: {e}", commit_target.short_id);
+                        eprintln!(
+                            "error: failed to reparent empty commit {}: {e}",
+                            commit_target.short_id
+                        );
                         return EXIT_INVARIANT_VIOLATION;
                     }
                 }
@@ -598,10 +629,7 @@ async fn run_untangle_per_commit(
         }
     }
 
-    let final_head = exploded_map
-        .get(&range_target.tip)
-        .cloned()
-        .or(last_head);
+    let final_head = exploded_map.get(&range_target.tip).cloned().or(last_head);
 
     let mut branch_created: Option<String> = None;
     let mut branch_error: Option<String> = None;

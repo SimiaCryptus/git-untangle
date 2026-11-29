@@ -578,7 +578,10 @@ impl PartialMcsConfig {
     }
 }
 
-fn load_mcs_git_config_layer(repo_dir: &Path, scope_flag: &str) -> Result<PartialMcsConfig, String> {
+fn load_mcs_git_config_layer(
+    repo_dir: &Path,
+    scope_flag: &str,
+) -> Result<PartialMcsConfig, String> {
     let out = Command::new("git")
         .current_dir(repo_dir)
         .args(["config", scope_flag, "--get-regexp", r"^mcs\."])

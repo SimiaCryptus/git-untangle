@@ -729,10 +729,7 @@ impl GitCliBackend {
                 Ok(sha)
             };
 
-        let dag_base = options
-            .parent_override
-            .as_deref()
-            .unwrap_or(&target.base);
+        let dag_base = options.parent_override.as_deref().unwrap_or(&target.base);
 
         reset_index_to(dag_base, &mut current_index_commit)?;
 
@@ -950,7 +947,11 @@ impl GitCliBackend {
             }
         }
 
-        if options.emit_replace && tree_matches && target.pathspecs.is_empty() && head_sha != target.tip {
+        if options.emit_replace
+            && tree_matches
+            && target.pathspecs.is_empty()
+            && head_sha != target.tip
+        {
             match self.install_replace_ref(&target.tip, &head_sha, true) {
                 Ok(ref_name) => result.metadata.replace_ref = Some(ref_name),
                 Err(e) => {
@@ -1007,7 +1008,13 @@ impl GitCliBackend {
             branch = format!("{branch}-{ts}");
         }
 
-        self.git_exec(&self.start_dir, &["branch", &branch, head_sha], &[], None, &[0])?;
+        self.git_exec(
+            &self.start_dir,
+            &["branch", &branch, head_sha],
+            &[],
+            None,
+            &[0],
+        )?;
         Ok(branch)
     }
 

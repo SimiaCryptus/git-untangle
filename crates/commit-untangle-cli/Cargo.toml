@@ -20,6 +20,10 @@ path = "src/bin/git_mcs.rs"
 name = "git-review"
 path = "src/bin/git_review.rs"
 
+[[bin]]
+name = "git-scope"
+path = "src/bin/git_scope.rs"
+
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true

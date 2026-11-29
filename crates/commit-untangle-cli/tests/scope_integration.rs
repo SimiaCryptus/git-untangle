@@ -1,0 +1,302 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use commit_untangle_cli::scope::{ScopeRepo, ScopeServer};
+use commit_untangle_git::tempdir::TempDir;
+use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .expect("run git");
+    assert!(
+        out.status.success(),
+        "git {:?} failed: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+fn init_test_repo() -> (TempDir, PathBuf) {
+    let tmp = TempDir::new("scope-test").expect("tempdir");
+    let root = tmp.path().to_path_buf();
+    git(&root, &["init", "-b", "main"]);
+    git(&root, &["config", "user.name", "Test Author"]);
+    git(&root, &["config", "user.email", "test@example.com"]);
+
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("README.md"), "# Test Repo\n").unwrap();
+    std::fs::write(
+        root.join("src/lib.rs"),
+        "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n",
+    )
+    .unwrap();
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-m", "Initial commit"]);
+
+    (tmp, root)
+}
+
+#[test]
+fn scope_repo_accelerated_git_rpc_workflow() {
+    let (_tmp, root) = init_test_repo();
+    let repo = ScopeRepo::new(root.clone(), 500);
+
+    // 1. list & snapshot
+    let workspaces = repo.list();
+    assert_eq!(workspaces.len(), 1);
+    assert_eq!(workspaces[0].backend, "server");
+    assert_eq!(workspaces[0].id, "repo");
+
+    let snap = repo.snapshot(None).expect("snapshot");
+    assert_eq!(snap.branch, "main");
+    assert_eq!(snap.commits.len(), 1);
+    assert_eq!(snap.commits[0].message, "Initial commit");
+    assert!(snap.files.contains(&"src/lib.rs".to_owned()));
+    assert!(snap.status.is_empty());
+
+    let first_oid = snap.head.clone();
+
+    // 2. Attach an MCS note and verify snapshot picks up mcs metadata
+    git(
+        &root,
+        &[
+            "notes",
+            "--ref=refs/notes/mcs",
+            "add",
+            "-f",
+            "-m",
+            "#!/bin/sh\n# mcs:ratio 0.25\n# mcs:baseline-cost 400\n# mcs:total-cost 100\n# mcs:metric bytes\n",
+            &first_oid,
+        ],
+    );
+    let snap_with_mcs = repo.snapshot(None).expect("snapshot with mcs");
+    let mcs = snap_with_mcs.commits[0].mcs.as_ref().expect("mcs metadata");
+    assert!((mcs.ratio - 0.25).abs() < 1e-6);
+    assert!((mcs.compression_pct - 75.0).abs() < 1e-6);
+
+    // 3. Branch, save, stage, commit, tag
+    repo.branch("feature").expect("create branch");
+    repo.checkout("feature").expect("checkout feature");
+    let snap = repo
+        .save(
+            "src/lib.rs",
+            "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\npub fn mul(a: i32, b: i32) -> i32 {\n    a * b\n}\n",
+        )
+        .expect("save");
+    assert!(snap
+        .status
+        .iter()
+        .any(|e| e.path == "src/lib.rs" && e.head == 1 && e.work == 2 && e.stage == 1));
+
+    let snap = repo.stage("src/lib.rs").expect("stage");
+    assert!(snap
+        .status
+        .iter()
+        .any(|e| e.path == "src/lib.rs" && e.head == 1 && e.stage == 2));
+
+    let snap = repo.commit("Add mul helper").expect("commit");
+    assert_eq!(snap.branch, "feature");
+    assert_eq!(snap.commits.len(), 2);
+    let second_oid = snap.head.clone();
+    repo.tag("v0.1.0").expect("tag");
+
+    // 4. detail & fileAtCommit & safe_path rejection
+    let detail = repo.detail(&second_oid, None).expect("detail");
+    assert_eq!(detail.changed.len(), 1);
+    assert_eq!(detail.changed[0].path, "src/lib.rs");
+    assert!(!detail.changed[0].before.contains("pub fn mul"));
+    assert!(detail.changed[0].after.contains("pub fn mul"));
+    assert!(detail.refs.iter().any(|r| r == "tag: v0.1.0"));
+
+    let (exists, content) = repo
+        .file_at_commit("src/lib.rs", &first_oid)
+        .expect("fileAtCommit");
+    assert!(exists);
+    assert!(!content.contains("pub fn mul"));
+
+    assert!(repo.file("../escape", None).is_err());
+    assert!(repo.file(".git/HEAD", None).is_err());
+
+    // 5. Native blame (committed + unsaved working buffer)
+    let blame_committed = repo
+        .blame("src/lib.rs", Some(&second_oid), None)
+        .expect("blame committed");
+    assert_eq!(blame_committed.len(), 7);
+    assert_eq!(blame_committed[0].oid, first_oid);
+    assert_eq!(blame_committed[4].oid, second_oid);
+
+    let blame_working = repo
+        .blame(
+            "src/lib.rs",
+            Some(&second_oid),
+            Some("pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n// unsaved line\n"),
+        )
+        .expect("blame working");
+    assert_eq!(blame_working.len(), 4);
+    assert_eq!(blame_working[3].uncommitted, Some(true));
+
+    // 6. Path filtering & branch comparison
+    let filtered = repo
+        .filter_commits_by_path("README.md", None)
+        .expect("filterCommitsByPath");
+    assert_eq!(filtered, vec![first_oid.clone()]);
+
+    let cmp = repo
+        .compare_branches("main", "feature")
+        .expect("compareBranches");
+    assert_eq!(cmp.merge_base.as_deref(), Some(first_oid.as_str()));
+    assert_eq!(cmp.ahead_oids, vec![second_oid.clone()]);
+    assert!(cmp.behind_oids.is_empty());
+
+    // 7. Code review session lifecycle (refs/notes/review/<session>.json)
+    let reviews = repo
+        .start_review_session("audit")
+        .expect("startReviewSession");
+    assert_eq!(reviews.sessions.len(), 1);
+    assert_eq!(reviews.sessions[0].name, "audit");
+
+    let reviews = repo
+        .add_review_comment(&json!({
+            "session": "audit",
+            "commitOid": second_oid,
+            "path": "src/lib.rs",
+            "startLine": 5,
+            "startColumn": 1,
+            "endLine": 7,
+            "endColumn": 2,
+            "side": "modified",
+            "body": "Check overflow behavior."
+        }))
+        .expect("addReviewComment");
+    assert_eq!(reviews.comments.len(), 1);
+    let comment_id = reviews.comments[0].id.clone();
+
+    let reviews = repo
+        .update_review_comment(&json!({
+            "session": "audit",
+            "commitOid": second_oid,
+            "commentId": comment_id,
+            "body": "Consider checked_mul."
+        }))
+        .expect("updateReviewComment");
+    assert_eq!(reviews.comments[0].body, "Consider checked_mul.");
+    assert!(reviews.comments[0].updated_at.is_some());
+
+    let reviews = repo
+        .delete_review_comment(&json!({
+            "session": "audit",
+            "commitOid": second_oid,
+            "commentId": comment_id
+        }))
+        .expect("deleteReviewComment");
+    assert!(reviews.comments.is_empty());
+
+    // 8. Terminal
+    let term_out = repo.terminal("git status --short").expect("terminal");
+    assert!(!term_out.is_empty());
+    assert!(repo.terminal("rm -rf /").is_err());
+}
+
+async fn http_request(addr: std::net::SocketAddr, req: &str) -> (u16, String, String) {
+    let mut stream = TcpStream::connect(addr).await.expect("connect");
+    stream.write_all(req.as_bytes()).await.expect("write");
+    stream.flush().await.expect("flush");
+    let mut buf = Vec::new();
+    stream.read_to_end(&mut buf).await.expect("read");
+    let text = String::from_utf8_lossy(&buf).into_owned();
+    let (head, body) = text.split_once("\r\n\r\n").expect("http split");
+    let status_line = head.lines().next().unwrap_or("");
+    let status = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(0);
+    (status, head.to_owned(), body.to_owned())
+}
+
+#[test]
+fn scope_http_server_serves_health_rpc_and_ui() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    rt.block_on(async {
+        let (_tmp, root) = init_test_repo();
+        let server = ScopeServer::bind(root.clone(), "127.0.0.1", 0, None, 500)
+            .await
+            .expect("bind");
+        let addr = server.addr();
+
+        let handle = tokio::spawn(async move {
+            let _ = server.serve().await;
+        });
+
+        // Health endpoint
+        let (status, _head, body) = http_request(
+            addr,
+            "GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 200);
+        let health: Value = serde_json::from_str(&body).expect("health json");
+        assert_eq!(health["ok"], true);
+        assert_eq!(health["mode"], "server");
+
+        // Root HTML
+        let (status, head, body) = http_request(
+            addr,
+            "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert!(head.contains("text/html"));
+        assert!(body.contains("<!doctype html>") || body.contains("<!DOCTYPE html>"));
+
+        // RPC: list
+        let rpc_body = r#"{"method":"list","args":[]}"#;
+        let req = format!(
+            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            rpc_body.len(),
+            rpc_body
+        );
+        let (status, _head, body) = http_request(addr, &req).await;
+        assert_eq!(status, 200);
+        let resp: Value = serde_json::from_str(&body).expect("rpc list json");
+        assert_eq!(resp["result"][0]["backend"], "server");
+        assert_eq!(resp["result"][0]["id"], "repo");
+
+        // RPC: snapshot
+        let rpc_body = r#"{"method":"snapshot","args":[]}"#;
+        let req = format!(
+            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            rpc_body.len(),
+            rpc_body
+        );
+        let (status, _head, body) = http_request(addr, &req).await;
+        assert_eq!(status, 200);
+        let resp: Value = serde_json::from_str(&body).expect("rpc snapshot json");
+        assert_eq!(resp["result"]["branch"], "main");
+        assert_eq!(resp["result"]["commits"].as_array().unwrap().len(), 1);
+
+        // RPC: unsupported method returns structured error
+        let rpc_body = r#"{"method":"demo","args":[]}"#;
+        let req = format!(
+            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            rpc_body.len(),
+            rpc_body
+        );
+        let (status, _head, body) = http_request(addr, &req).await;
+        assert_eq!(status, 200);
+        let resp: Value = serde_json::from_str(&body).expect("rpc error json");
+        assert!(resp["error"].as_str().unwrap().contains("not supported"));
+
+        handle.abort();
+    });
+}

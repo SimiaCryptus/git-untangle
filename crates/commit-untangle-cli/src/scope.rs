@@ -1,0 +1,2439 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::OsString;
+use std::io::Write;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use clap::Parser;
+use commit_untangle_git::GitCliBackend;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+
+use crate::packaging::render_manpage_scope;
+use crate::{EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
+
+mod embedded_assets {
+    include!(concat!(env!("OUT_DIR"), "/gitscope_assets.rs"));
+}
+
+const DEFAULT_COMMIT_LIMIT: usize = 500;
+const MAX_EDITABLE_FILE_BYTES: usize = 1024 * 1024;
+const MAX_HTTP_BODY_BYTES: usize = 8 * 1024 * 1024;
+const REVIEW_NOTES_PREFIX: &str = "refs/notes/review/";
+const REVIEW_NOTE_SUFFIX: &str = ".json";
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "git-scope",
+    version,
+    about = "Launch the embedded GitScope visual Git workspace for the current repository"
+)]
+pub struct ScopeCli {
+    /// Repository directory (defaults to current working directory)
+    #[arg(short = 'C', long = "repo")]
+    pub repo: Option<PathBuf>,
+
+    /// Bind address for the local HTTP server
+    #[arg(long, default_value = "127.0.0.1")]
+    pub host: String,
+
+    /// Port to listen on (0 for an OS-assigned ephemeral port)
+    #[arg(short = 'p', long, default_value_t = 0)]
+    pub port: u16,
+
+    /// Do not automatically open the browser
+    #[arg(long)]
+    pub no_open: bool,
+
+    /// Serve UI assets from a directory on disk instead of the embedded bundle
+    #[arg(long)]
+    pub assets_dir: Option<PathBuf>,
+
+    /// Initial commit limit for history snapshots
+    #[arg(long, default_value_t = DEFAULT_COMMIT_LIMIT)]
+    pub limit: usize,
+
+    /// Print a troff manpage for git-scope and exit
+    #[arg(long)]
+    pub generate_manpage: bool,
+}
+
+pub fn entrypoint_scope<I, T>(args: I) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let collected: Vec<OsString> = args.into_iter().map(Into::into).collect();
+    let cli = match ScopeCli::try_parse_from(collected) {
+        Ok(c) => c,
+        Err(e) => {
+            let kind = e.kind();
+            let _ = e.print();
+            return match kind {
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion => {
+                    EXIT_OK
+                }
+                _ => EXIT_USAGE_OR_CONFIG,
+            };
+        }
+    };
+
+    if cli.generate_manpage {
+        let mut out = std::io::stdout().lock();
+        let _ = out.write_all(render_manpage_scope().as_bytes());
+        return EXIT_OK;
+    }
+
+    let repo_dir = cli
+        .repo
+        .clone()
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+
+    let (_backend, repo_info) = match GitCliBackend::discover(&repo_dir) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: failed to initialize async runtime: {e}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    rt.block_on(async move {
+        let server = match ScopeServer::bind(
+            repo_info.toplevel.clone(),
+            &cli.host,
+            cli.port,
+            cli.assets_dir.clone(),
+            cli.limit.max(1),
+        )
+        .await
+        {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: {e}");
+                return EXIT_PRECONDITION;
+            }
+        };
+
+        let url = server.url();
+        let repo_name = server.repo().repo_name();
+        println!(
+            "git-scope serving `{repo_name}` ({})",
+            repo_info.toplevel.display()
+        );
+        println!("  URL: {url}");
+        if !server.has_ui_assets() {
+            eprintln!(
+                "  warning: embedded GitScope UI bundle is not built; run `cd gitscope && npm run build:server` and rebuild `git-scope` (or pass --assets-dir)."
+            );
+        }
+        println!("  Press Ctrl+C to stop.");
+
+        if !cli.no_open {
+            open_browser(&url);
+        }
+
+        if let Err(e) = server.serve().await {
+            eprintln!("error: server failed: {e}");
+            return EXIT_PRECONDITION;
+        }
+        EXIT_OK
+    })
+}
+
+fn open_browser(url: &str) {
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = Command::new("open");
+        c.arg(url);
+        c
+    };
+
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = Command::new("cmd");
+        c.args(["/C", "start", "", url]);
+        c
+    };
+
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    let mut cmd = {
+        let mut c = Command::new("xdg-open");
+        c.arg(url);
+        c
+    };
+
+    let _ = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+}
+
+// ---------------------------------------------------------------------------
+// Data Transfer Objects (matching gitscope/src/types.ts)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteInfo {
+    pub name: String,
+    pub url: String,
+    pub via_proxy: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSummary {
+    pub id: String,
+    pub name: String,
+    pub backend: String,
+    pub lab: bool,
+    pub permission_mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McsMetadata {
+    pub ratio: f64,
+    pub compression_pct: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baseline_cost: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body_cost: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub residual_cost: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_cost: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metric: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitDto {
+    pub oid: String,
+    pub message: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub time: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mcs: Option<McsMetadata>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RefEntry {
+    pub name: String,
+    pub oid: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StatusEntry {
+    pub path: String,
+    pub head: u8,
+    pub work: u8,
+    pub stage: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotDto {
+    pub id: String,
+    pub name: String,
+    pub backend: String,
+    pub permission_mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo_path: Option<String>,
+    pub lab: bool,
+    pub head: String,
+    pub branch: String,
+    pub branches: Vec<RefEntry>,
+    pub tags: Vec<RefEntry>,
+    pub commits: Vec<CommitDto>,
+    pub has_more_commits: bool,
+    pub status: Vec<StatusEntry>,
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommitNoteDto {
+    pub ref_name: String,
+    pub text: String,
+}
+
+// Note: gitscope expects `{ ref, text }` on CommitNote.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WireCommitNote {
+    #[serde(rename = "ref")]
+    pub ref_name: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChangedFileDto {
+    pub path: String,
+    pub before: String,
+    pub after: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetailDto {
+    pub files: Vec<String>,
+    pub changed: Vec<ChangedFileDto>,
+    pub refs: Vec<String>,
+    pub notes: Vec<WireCommitNote>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchComparisonDto {
+    pub base: String,
+    pub compare: String,
+    pub base_oid: String,
+    pub compare_oid: String,
+    pub merge_base: Option<String>,
+    pub ahead_oids: Vec<String>,
+    pub behind_oids: Vec<String>,
+    pub commits: Vec<CommitDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameLineDto {
+    pub line: usize,
+    pub oid: String,
+    pub author: String,
+    pub time: i64,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uncommitted: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewCommentDto {
+    pub id: String,
+    pub session: String,
+    pub commit_oid: String,
+    pub path: String,
+    pub start_line: u32,
+    pub start_column: u32,
+    pub end_line: u32,
+    pub end_column: u32,
+    pub side: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_text: Option<String>,
+    pub body: String,
+    pub author: String,
+    pub created_at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSessionNotePayload {
+    pub version: u32,
+    pub session: String,
+    pub commit_oid: String,
+    pub comments: Vec<ReviewCommentDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSessionSummaryDto {
+    pub name: String,
+    #[serde(rename = "ref")]
+    pub ref_name: String,
+    pub comment_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReviewDataDto {
+    pub sessions: Vec<ReviewSessionSummaryDto>,
+    pub comments: Vec<ReviewCommentDto>,
+}
+
+// ---------------------------------------------------------------------------
+// Native Accelerated Git Engine
+// ---------------------------------------------------------------------------
+
+pub struct ScopeRepo {
+    toplevel: PathBuf,
+    commit_limit: Mutex<usize>,
+}
+
+impl ScopeRepo {
+    pub fn new(toplevel: PathBuf, commit_limit: usize) -> Self {
+        Self {
+            toplevel,
+            commit_limit: Mutex::new(commit_limit.max(1)),
+        }
+    }
+
+    pub fn toplevel(&self) -> &Path {
+        &self.toplevel
+    }
+
+    pub fn repo_name(&self) -> String {
+        self.toplevel
+            .file_name()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("repository")
+            .to_owned()
+    }
+
+    fn git(&self, args: &[&str]) -> Result<Vec<u8>, String> {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&self.toplevel)
+            .args(args)
+            .output()
+            .map_err(|e| format!("failed to run git: {e}"))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+            let msg = if !stderr.is_empty() {
+                stderr
+            } else if !stdout.is_empty() {
+                stdout
+            } else {
+                format!("git {} failed with status {}", args.join(" "), out.status)
+            };
+            return Err(msg);
+        }
+        Ok(out.stdout)
+    }
+
+    fn git_with_stdin(&self, args: &[&str], stdin_bytes: &[u8]) -> Result<Vec<u8>, String> {
+        let mut child = Command::new("git")
+            .arg("-C")
+            .arg(&self.toplevel)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("failed to spawn git: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(stdin_bytes)
+                .map_err(|e| format!("failed to write to git stdin: {e}"))?;
+        }
+        let out = child
+            .wait_with_output()
+            .map_err(|e| format!("failed to wait for git: {e}"))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            return Err(if stderr.is_empty() {
+                format!("git {} failed with status {}", args.join(" "), out.status)
+            } else {
+                stderr
+            });
+        }
+        Ok(out.stdout)
+    }
+
+    fn git_string(&self, args: &[&str]) -> Result<String, String> {
+        let bytes = self.git(args)?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn resolve_oid(&self, rev: &str) -> Result<String, String> {
+        let trimmed = rev.trim();
+        if trimmed.is_empty() {
+            return Err("Empty revision.".to_owned());
+        }
+        let spec = format!("{trimmed}^{{commit}}");
+        let out = self.git_string(&["rev-parse", "--verify", &spec])?;
+        Ok(out.trim().to_owned())
+    }
+
+    fn remote_info(&self) -> Option<RemoteInfo> {
+        let url = self
+            .git_string(&["config", "--get", "remote.origin.url"])
+            .ok()?
+            .trim()
+            .to_owned();
+        if url.is_empty() {
+            return None;
+        }
+        Some(RemoteInfo {
+            name: "origin".to_owned(),
+            url,
+            via_proxy: false,
+        })
+    }
+
+    fn author_name(&self) -> String {
+        self.git_string(&["config", "--get", "user.name"])
+            .ok()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "GitScope User".to_owned())
+    }
+
+    pub fn dispatch(&self, method: &str, args: &[Value]) -> Result<Value, String> {
+        match method {
+            "list" => Ok(serde_json::to_value(self.list()).unwrap()),
+            "open" => Ok(serde_json::to_value(self.snapshot(None)?).unwrap()),
+            "refresh" | "snapshot" => {
+                let limit = args.first().and_then(|v| v.as_u64()).map(|n| n as usize);
+                Ok(serde_json::to_value(self.snapshot(limit)?).unwrap())
+            }
+            "detail" => {
+                let rev = arg_str(args, 0, "ref")?;
+                let compare = args
+                    .get(1)
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty());
+                Ok(serde_json::to_value(self.detail(rev, compare)?).unwrap())
+            }
+            "file" => {
+                let path = arg_str(args, 0, "path")?;
+                let rev = args
+                    .get(1)
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty());
+                Ok(Value::String(self.file(path, rev)?))
+            }
+            "fileAtCommit" => {
+                let path = arg_str(args, 0, "path")?;
+                let rev = arg_str(args, 1, "ref")?;
+                let (exists, content) = self.file_at_commit(path, rev)?;
+                Ok(json!({ "exists": exists, "content": content }))
+            }
+            "blame" => {
+                let path = arg_str(args, 0, "path")?;
+                let rev = args
+                    .get(1)
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty());
+                let working = args.get(2).and_then(|v| v.as_str());
+                Ok(serde_json::to_value(self.blame(path, rev, working)?).unwrap())
+            }
+            "filterCommitsByPath" => {
+                let prefix = arg_str(args, 0, "prefix")?;
+                let oids: Option<Vec<String>> = args.get(1).and_then(|v| {
+                    v.as_array().map(|arr| {
+                        arr.iter()
+                            .filter_map(|x| x.as_str().map(ToOwned::to_owned))
+                            .collect()
+                    })
+                });
+                Ok(
+                    serde_json::to_value(self.filter_commits_by_path(prefix, oids.as_deref())?)
+                        .unwrap(),
+                )
+            }
+            "compareBranches" => {
+                let base = arg_str(args, 0, "baseBranch")?;
+                let compare = arg_str(args, 1, "compareBranch")?;
+                Ok(serde_json::to_value(self.compare_branches(base, compare)?).unwrap())
+            }
+            "save" => {
+                let path = arg_str(args, 0, "path")?;
+                let text = arg_str(args, 1, "text")?;
+                Ok(serde_json::to_value(self.save(path, text)?).unwrap())
+            }
+            "remove" => {
+                let path = arg_str(args, 0, "path")?;
+                Ok(serde_json::to_value(self.remove(path)?).unwrap())
+            }
+            "stage" => {
+                let path = arg_str(args, 0, "path")?;
+                Ok(serde_json::to_value(self.stage(path)?).unwrap())
+            }
+            "commit" => {
+                let msg = arg_str(args, 0, "message")?;
+                Ok(serde_json::to_value(self.commit(msg)?).unwrap())
+            }
+            "branch" => {
+                let name = arg_str(args, 0, "name")?;
+                Ok(serde_json::to_value(self.branch(name)?).unwrap())
+            }
+            "checkout" => {
+                let rev = arg_str(args, 0, "ref")?;
+                Ok(serde_json::to_value(self.checkout(rev)?).unwrap())
+            }
+            "tag" => {
+                let name = arg_str(args, 0, "name")?;
+                Ok(serde_json::to_value(self.tag(name)?).unwrap())
+            }
+            "merge" => {
+                let target = arg_str(args, 0, "target")?;
+                let kind = args.get(1).and_then(|v| v.as_str()).unwrap_or("merge");
+                Ok(serde_json::to_value(self.merge(target, kind)?).unwrap())
+            }
+            "fetchRemote" => Ok(serde_json::to_value(self.fetch_remote()?).unwrap()),
+            "terminal" => {
+                let input = arg_str(args, 0, "input")?;
+                Ok(Value::String(self.terminal(input)?))
+            }
+            "listReviews" => Ok(serde_json::to_value(self.list_reviews()?).unwrap()),
+            "startReviewSession" => {
+                let name = arg_str(args, 0, "session")?;
+                Ok(serde_json::to_value(self.start_review_session(name)?).unwrap())
+            }
+            "addReviewComment" => {
+                let input = args
+                    .first()
+                    .ok_or_else(|| "Missing addReviewComment payload.".to_owned())?;
+                Ok(serde_json::to_value(self.add_review_comment(input)?).unwrap())
+            }
+            "updateReviewComment" => {
+                let input = args
+                    .first()
+                    .ok_or_else(|| "Missing updateReviewComment payload.".to_owned())?;
+                Ok(serde_json::to_value(self.update_review_comment(input)?).unwrap())
+            }
+            "deleteReviewComment" => {
+                let input = args
+                    .first()
+                    .ok_or_else(|| "Missing deleteReviewComment payload.".to_owned())?;
+                Ok(serde_json::to_value(self.delete_review_comment(input)?).unwrap())
+            }
+            other => Err(format!(
+                "Operation `{other}` is not supported in local server mode."
+            )),
+        }
+    }
+
+    pub fn list(&self) -> Vec<WorkspaceSummary> {
+        vec![WorkspaceSummary {
+            id: "repo".to_owned(),
+            name: self.repo_name(),
+            backend: "server".to_owned(),
+            lab: false,
+            permission_mode: "readwrite".to_owned(),
+            remote: self.remote_info(),
+            repo_path: Some(self.toplevel.display().to_string()),
+        }]
+    }
+
+    pub fn snapshot(&self, limit_override: Option<usize>) -> Result<SnapshotDto, String> {
+        let limit = {
+            let mut guard = self.commit_limit.lock().unwrap();
+            if let Some(n) = limit_override {
+                *guard = n.max(1);
+            }
+            *guard
+        };
+
+        let head = self
+            .git_string(&["rev-parse", "--verify", "HEAD"])
+            .map(|s| s.trim().to_owned())
+            .unwrap_or_default();
+
+        let branch = self
+            .git_string(&["symbolic-ref", "--short", "HEAD"])
+            .map(|s| s.trim().to_owned())
+            .unwrap_or_else(|_| {
+                if head.is_empty() {
+                    "main".to_owned()
+                } else {
+                    "HEAD".to_owned()
+                }
+            });
+
+        let branches = self.list_refs("refs/heads")?;
+        let tags = self.list_refs("refs/tags")?;
+
+        let (mut commits, has_more_commits) = self.read_commits_all(limit)?;
+        let mcs_map = self.load_mcs_metadata_map();
+        if !mcs_map.is_empty() {
+            for c in &mut commits {
+                if let Some(meta) = mcs_map.get(&c.oid) {
+                    c.mcs = Some(meta.clone());
+                }
+            }
+        }
+
+        let status = self.read_status()?;
+        let files = self.list_working_files()?;
+
+        Ok(SnapshotDto {
+            id: "repo".to_owned(),
+            name: self.repo_name(),
+            backend: "server".to_owned(),
+            permission_mode: "readwrite".to_owned(),
+            remote: self.remote_info(),
+            repo_path: Some(self.toplevel.display().to_string()),
+            lab: false,
+            head,
+            branch,
+            branches,
+            tags,
+            commits,
+            has_more_commits,
+            status,
+            files,
+        })
+    }
+
+    fn list_refs(&self, prefix: &str) -> Result<Vec<RefEntry>, String> {
+        let out = self.git_string(&[
+            "for-each-ref",
+            "--format=%(refname:short)%00%(objectname)",
+            prefix,
+        ])?;
+        let mut refs = Vec::new();
+        for line in out.lines() {
+            if let Some((name, oid)) = line.split_once('\0') {
+                if !name.is_empty() && !oid.is_empty() {
+                    refs.push(RefEntry {
+                        name: name.to_owned(),
+                        oid: oid.to_owned(),
+                    });
+                }
+            }
+        }
+        Ok(refs)
+    }
+
+    fn read_commits_all(&self, limit: usize) -> Result<(Vec<CommitDto>, bool), String> {
+        let max_count = format!("-n{}", limit + 1);
+        let out = match self.git_string(&[
+            "log",
+            "--exclude=refs/notes/*",
+            "--all",
+            "--topo-order",
+            &max_count,
+            "--format=%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e",
+        ]) {
+            Ok(s) => s,
+            Err(_) => return Ok((Vec::new(), false)),
+        };
+        let mut commits = parse_git_log_records(&out);
+        let has_more = commits.len() > limit;
+        if has_more {
+            commits.truncate(limit);
+        }
+        Ok((commits, has_more))
+    }
+
+    fn load_mcs_metadata_map(&self) -> HashMap<String, McsMetadata> {
+        let Ok(list_out) = self.git_string(&["notes", "--ref=refs/notes/mcs", "list"]) else {
+            return HashMap::new();
+        };
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        for line in list_out.lines() {
+            let mut parts = line.split_whitespace();
+            if let (Some(note_blob), Some(commit_oid)) = (parts.next(), parts.next()) {
+                pairs.push((note_blob.to_owned(), commit_oid.to_owned()));
+            }
+        }
+        if pairs.is_empty() {
+            return HashMap::new();
+        }
+        let mut stdin_buf = String::new();
+        for (blob, _) in &pairs {
+            stdin_buf.push_str(blob);
+            stdin_buf.push('\n');
+        }
+        let Ok(batch) = self.git_with_stdin(&["cat-file", "--batch"], stdin_buf.as_bytes()) else {
+            return HashMap::new();
+        };
+        let blobs = parse_cat_file_batch(&batch);
+        let mut map = HashMap::new();
+        for ((_, commit_oid), maybe_bytes) in pairs.into_iter().zip(blobs.into_iter()) {
+            if let Some(bytes) = maybe_bytes {
+                if let Ok(text) = std::str::from_utf8(&bytes) {
+                    if let Some(meta) = parse_mcs_header(text) {
+                        map.insert(commit_oid, meta);
+                    }
+                }
+            }
+        }
+        map
+    }
+
+    fn read_status(&self) -> Result<Vec<StatusEntry>, String> {
+        let out = self.git(&["status", "--porcelain=v1", "-z", "-uall"])?;
+        Ok(parse_porcelain_status_z(&out))
+    }
+
+    fn list_working_files(&self) -> Result<Vec<String>, String> {
+        let out = self.git(&[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ])?;
+        let mut set = BTreeSet::new();
+        for raw in out.split(|&b| b == 0) {
+            if raw.is_empty() {
+                continue;
+            }
+            if let Ok(path) = std::str::from_utf8(raw) {
+                if self.toplevel.join(path).is_file() {
+                    set.insert(path.to_owned());
+                }
+            }
+        }
+        Ok(set.into_iter().collect())
+    }
+
+    pub fn detail(&self, rev: &str, compare: Option<&str>) -> Result<DetailDto, String> {
+        let oid = self.resolve_oid(rev)?;
+
+        let prev_oid = if let Some(cmp) = compare {
+            Some(self.resolve_oid(cmp)?)
+        } else {
+            self.resolve_oid(&format!("{oid}^")).ok()
+        };
+
+        let files_raw = self.git(&["ls-tree", "-r", "--name-only", "-z", &oid])?;
+        let mut files: Vec<String> = files_raw
+            .split(|&b| b == 0)
+            .filter(|s| !s.is_empty())
+            .filter_map(|s| std::str::from_utf8(s).ok().map(ToOwned::to_owned))
+            .collect();
+        files.sort();
+
+        let diff_raw = if let Some(ref prev) = prev_oid {
+            self.git(&[
+                "diff-tree",
+                "--no-commit-id",
+                "-r",
+                "--name-status",
+                "-z",
+                prev,
+                &oid,
+            ])?
+        } else {
+            self.git(&[
+                "diff-tree",
+                "--root",
+                "--no-commit-id",
+                "-r",
+                "--name-status",
+                "-z",
+                &oid,
+            ])?
+        };
+
+        let changed_paths = parse_diff_tree_name_status_z(&diff_raw);
+        let mut changed = Vec::with_capacity(changed_paths.len());
+        for path in changed_paths {
+            let before = match prev_oid.as_deref() {
+                Some(prev) => self.read_blob_display(prev, &path),
+                None => String::new(),
+            };
+            let after = self.read_blob_display(&oid, &path);
+            changed.push(ChangedFileDto {
+                path,
+                before,
+                after,
+            });
+        }
+
+        let mut refs = Vec::new();
+        if let Ok(head_oid) = self.resolve_oid("HEAD") {
+            if head_oid == oid {
+                refs.push("HEAD".to_owned());
+            }
+        }
+        if let Ok(branches) = self.list_refs("refs/heads") {
+            for b in branches {
+                if b.oid == oid {
+                    refs.push(b.name);
+                }
+            }
+        }
+        if let Ok(tags) = self.list_refs("refs/tags") {
+            for t in tags {
+                if t.oid == oid {
+                    refs.push(format!("tag: {}", t.name));
+                }
+            }
+        }
+
+        let notes = self.read_notes_for_commit(&oid);
+
+        Ok(DetailDto {
+            files,
+            changed,
+            refs,
+            notes,
+        })
+    }
+
+    fn read_blob_display(&self, rev: &str, path: &str) -> String {
+        let spec = format!("{rev}:{path}");
+        match self.git(&["cat-file", "-p", &spec]) {
+            Ok(bytes) => decode_text_or_binary_placeholder(&bytes),
+            Err(_) => String::new(),
+        }
+    }
+
+    fn read_notes_for_commit(&self, oid: &str) -> Vec<WireCommitNote> {
+        let Ok(refs_out) = self.git_string(&["for-each-ref", "--format=%(refname)", "refs/notes"])
+        else {
+            return Vec::new();
+        };
+        let mut notes = Vec::new();
+        for note_ref in refs_out.lines().map(str::trim).filter(|s| !s.is_empty()) {
+            if let Ok(text) = self.git_string(&["notes", "--ref", note_ref, "show", oid]) {
+                notes.push(WireCommitNote {
+                    ref_name: note_ref.to_owned(),
+                    text: text.trim_end_matches('\n').to_owned(),
+                });
+            }
+        }
+        notes
+    }
+
+    pub fn file(&self, path: &str, rev: Option<&str>) -> Result<String, String> {
+        safe_path(path)?;
+        if let Some(r) = rev {
+            let oid = self.resolve_oid(r)?;
+            let spec = format!("{oid}:{path}");
+            match self.git(&["cat-file", "-p", &spec]) {
+                Ok(bytes) => decode_strict_utf8(&bytes),
+                Err(_) => Ok(String::new()),
+            }
+        } else {
+            let full = self.toplevel.join(path);
+            match std::fs::read(&full) {
+                Ok(bytes) => decode_strict_utf8(&bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+                Err(e) => Err(format!("Failed to read {path}: {e}")),
+            }
+        }
+    }
+
+    pub fn file_at_commit(&self, path: &str, rev: &str) -> Result<(bool, String), String> {
+        safe_path(path)?;
+        let oid = self.resolve_oid(rev)?;
+        let spec = format!("{oid}:{path}");
+        match self.git(&["cat-file", "-p", &spec]) {
+            Ok(bytes) => Ok((true, decode_text_or_binary_placeholder(&bytes))),
+            Err(_) => Ok((false, String::new())),
+        }
+    }
+
+    pub fn blame(
+        &self,
+        path: &str,
+        rev: Option<&str>,
+        working_content: Option<&str>,
+    ) -> Result<Vec<BlameLineDto>, String> {
+        safe_path(path)?;
+        let target_rev = rev.unwrap_or("HEAD");
+        let target_oid = self.resolve_oid(target_rev).ok();
+
+        if let Some(content) = working_content {
+            if content.is_empty() {
+                return Ok(Vec::new());
+            }
+            if let Some(ref oid) = target_oid {
+                if let Ok(out) = self.git_with_stdin(
+                    &["blame", "--porcelain", "--contents", "-", oid, "--", path],
+                    content.as_bytes(),
+                ) {
+                    let parsed = parse_blame_porcelain(&String::from_utf8_lossy(&out));
+                    if !parsed.is_empty() {
+                        return Ok(parsed);
+                    }
+                }
+            }
+            // Fallback for untracked / unborn file: every line is uncommitted
+            let line_count = split_blame_line_count(content);
+            return Ok((1..=line_count)
+                .map(|line| BlameLineDto {
+                    line,
+                    oid: String::new(),
+                    author: "Not Committed Yet".to_owned(),
+                    time: 0,
+                    message: "Uncommitted local change".to_owned(),
+                    uncommitted: Some(true),
+                })
+                .collect());
+        }
+
+        let Some(oid) = target_oid else {
+            return Ok(Vec::new());
+        };
+        match self.git_string(&["blame", "--porcelain", &oid, "--", path]) {
+            Ok(out) => Ok(parse_blame_porcelain(&out)),
+            Err(_) => Ok(Vec::new()),
+        }
+    }
+
+    pub fn filter_commits_by_path(
+        &self,
+        prefix: &str,
+        oids: Option<&[String]>,
+    ) -> Result<Vec<String>, String> {
+        let trimmed = prefix.trim().trim_start_matches('/').trim_end_matches('/');
+        if trimmed.is_empty() {
+            return Ok(oids.map(|s| s.to_vec()).unwrap_or_default());
+        }
+        let out = self
+            .git_string(&["rev-list", "--exclude=refs/notes/*", "--all", "--", trimmed])
+            .unwrap_or_default();
+        let matched: HashSet<&str> = out
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        if let Some(filter_list) = oids {
+            Ok(filter_list
+                .iter()
+                .filter(|oid| matched.contains(oid.as_str()))
+                .cloned()
+                .collect())
+        } else {
+            Ok(out
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+                .collect())
+        }
+    }
+
+    pub fn compare_branches(
+        &self,
+        base_branch: &str,
+        compare_branch: &str,
+    ) -> Result<BranchComparisonDto, String> {
+        let base_oid = self.resolve_oid(base_branch)?;
+        let compare_oid = self.resolve_oid(compare_branch)?;
+        let merge_base = self
+            .git_string(&["merge-base", &base_oid, &compare_oid])
+            .ok()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+
+        let ahead_range = format!("{base_oid}..{compare_oid}");
+        let behind_range = format!("{compare_oid}..{base_oid}");
+
+        let ahead_oids: Vec<String> = self
+            .git_string(&["rev-list", &ahead_range])
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+
+        let behind_oids: Vec<String> = self
+            .git_string(&["rev-list", &behind_range])
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+
+        let limit = *self.commit_limit.lock().unwrap();
+        let max_count = format!("-n{limit}");
+
+        let log_out = if let Some(ref mb) = merge_base {
+            let mut args = vec![
+                "log",
+                "--topo-order",
+                &max_count,
+                "--format=%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e",
+            ];
+            let sym = format!("{base_oid}...{compare_oid}");
+            args.push(&sym);
+            let mut commits = parse_git_log_records(&self.git_string(&args).unwrap_or_default());
+            if !commits.iter().any(|c| c.oid == *mb) {
+                if let Ok(mb_out) = self.git_string(&[
+                    "log",
+                    "-n1",
+                    "--format=%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e",
+                    mb,
+                ]) {
+                    commits.extend(parse_git_log_records(&mb_out));
+                }
+            }
+            commits
+        } else {
+            let out = self
+                .git_string(&[
+                    "log",
+                    "--topo-order",
+                    &max_count,
+                    "--format=%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e",
+                    &base_oid,
+                    &compare_oid,
+                ])
+                .unwrap_or_default();
+            parse_git_log_records(&out)
+        };
+
+        let mcs_map = self.load_mcs_metadata_map();
+        let mut commits = log_out;
+        if !mcs_map.is_empty() {
+            for c in &mut commits {
+                if let Some(meta) = mcs_map.get(&c.oid) {
+                    c.mcs = Some(meta.clone());
+                }
+            }
+        }
+
+        Ok(BranchComparisonDto {
+            base: base_branch.to_owned(),
+            compare: compare_branch.to_owned(),
+            base_oid,
+            compare_oid,
+            merge_base,
+            ahead_oids,
+            behind_oids,
+            commits,
+        })
+    }
+
+    pub fn save(&self, path: &str, text: &str) -> Result<SnapshotDto, String> {
+        safe_path(path)?;
+        if text.len() > MAX_EDITABLE_FILE_BYTES {
+            return Err("Text files are limited to 1 MiB.".to_owned());
+        }
+        let full = self.toplevel.join(path);
+        if let Some(parent) = full.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create parent directories: {e}"))?;
+        }
+        std::fs::write(&full, text.as_bytes())
+            .map_err(|e| format!("Failed to write {path}: {e}"))?;
+        self.snapshot(None)
+    }
+
+    pub fn remove(&self, path: &str) -> Result<SnapshotDto, String> {
+        safe_path(path)?;
+        let full = self.toplevel.join(path);
+        std::fs::remove_file(&full).map_err(|e| format!("Failed to remove {path}: {e}"))?;
+        self.snapshot(None)
+    }
+
+    pub fn stage(&self, path: &str) -> Result<SnapshotDto, String> {
+        if path == "." {
+            self.git(&["add", "-A"])?;
+        } else {
+            safe_path(path)?;
+            self.git(&["add", "--", path])?;
+        }
+        self.snapshot(None)
+    }
+
+    pub fn commit(&self, message: &str) -> Result<SnapshotDto, String> {
+        let trimmed = message.trim();
+        if trimmed.is_empty() {
+            return Err("Commit message is required.".to_owned());
+        }
+        self.git(&["commit", "-m", trimmed])?;
+        self.snapshot(None)
+    }
+
+    pub fn branch(&self, name: &str) -> Result<SnapshotDto, String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("Use a valid Git branch name.".to_owned());
+        }
+        self.git(&["branch", trimmed])?;
+        self.snapshot(None)
+    }
+
+    pub fn checkout(&self, rev: &str) -> Result<SnapshotDto, String> {
+        let trimmed = rev.trim();
+        if trimmed.is_empty() {
+            return Err("Branch or commit ref is required.".to_owned());
+        }
+        self.git(&["checkout", trimmed])?;
+        self.snapshot(None)
+    }
+
+    pub fn tag(&self, name: &str) -> Result<SnapshotDto, String> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err("Tag name is required.".to_owned());
+        }
+        self.git(&["tag", trimmed])?;
+        self.snapshot(None)
+    }
+
+    pub fn merge(&self, target: &str, kind: &str) -> Result<SnapshotDto, String> {
+        let trimmed = target.trim();
+        if trimmed.is_empty() {
+            return Err("Target ref is required.".to_owned());
+        }
+        if kind == "cherry-pick" {
+            self.git(&["cherry-pick", trimmed])?;
+        } else {
+            self.git(&["merge", "--no-edit", trimmed])?;
+        }
+        self.snapshot(None)
+    }
+
+    pub fn fetch_remote(&self) -> Result<SnapshotDto, String> {
+        self.git(&["fetch", "origin"])?;
+        self.snapshot(None)
+    }
+
+    pub fn terminal(&self, input: &str) -> Result<String, String> {
+        let tokens = tokenize_command(input)?;
+        if tokens.is_empty() {
+            return Ok(String::new());
+        }
+        let args: &[String] = if tokens[0] == "git" {
+            &tokens[1..]
+        } else {
+            &tokens[..]
+        };
+        if args.is_empty() || args[0] == "help" {
+            return Ok(
+                "Supported Git commands (executed natively in this repository):\n\
+                 git status | log | diff | show | branch | checkout | add | commit | tag | merge | cherry-pick | notes | blame | rev-parse | stash | fetch | untangle | mcs | review"
+                    .to_owned(),
+            );
+        }
+        let allowed_subcommands = [
+            "status",
+            "log",
+            "diff",
+            "show",
+            "branch",
+            "checkout",
+            "switch",
+            "add",
+            "reset",
+            "restore",
+            "commit",
+            "tag",
+            "merge",
+            "cherry-pick",
+            "notes",
+            "blame",
+            "rev-parse",
+            "rev-list",
+            "merge-base",
+            "stash",
+            "fetch",
+            "ls-files",
+            "untangle",
+            "mcs",
+            "review",
+        ];
+        if !allowed_subcommands.contains(&args[0].as_str()) {
+            return Err(format!(
+                "Unsupported command `{}`. Type `help` for supported Git commands.",
+                args[0]
+            ));
+        }
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&self.toplevel)
+            .args(args)
+            .output()
+            .map_err(|e| format!("failed to run git: {e}"))?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if !out.status.success() {
+            let msg = if !stderr.trim().is_empty() {
+                stderr.trim().to_owned()
+            } else if !stdout.trim().is_empty() {
+                stdout.trim().to_owned()
+            } else {
+                format!("git {} exited with {}", args[0], out.status)
+            };
+            return Err(msg);
+        }
+        let combined = match (stdout.trim_end(), stderr.trim_end()) {
+            ("", "") => "Done.".to_owned(),
+            (o, "") => o.to_owned(),
+            ("", e) => e.to_owned(),
+            (o, e) => format!("{o}\n{e}"),
+        };
+        Ok(combined)
+    }
+
+    // -----------------------------------------------------------------------
+    // Code Review Sessions (`refs/notes/review/<session>.json`)
+    // -----------------------------------------------------------------------
+
+    pub fn list_reviews(&self) -> Result<ReviewDataDto, String> {
+        let refs_out = self
+            .git_string(&["for-each-ref", "--format=%(refname)", "refs/notes/review"])
+            .unwrap_or_default();
+
+        let mut sessions = Vec::new();
+        let mut all_comments = Vec::new();
+
+        for full_ref in refs_out.lines().map(str::trim).filter(|s| !s.is_empty()) {
+            let Some(rest) = full_ref.strip_prefix(REVIEW_NOTES_PREFIX) else {
+                continue;
+            };
+            let Some(session_name) = rest.strip_suffix(REVIEW_NOTE_SUFFIX) else {
+                continue;
+            };
+            let list_out = self
+                .git_string(&["notes", "--ref", full_ref, "list"])
+                .unwrap_or_default();
+            let mut session_count = 0usize;
+            for line in list_out.lines() {
+                let mut parts = line.split_whitespace();
+                let (Some(_note_blob), Some(commit_oid)) = (parts.next(), parts.next()) else {
+                    continue;
+                };
+                if let Ok(raw) = self.git_string(&["notes", "--ref", full_ref, "show", commit_oid])
+                {
+                    let parsed = parse_review_note_payload(&raw, session_name, commit_oid);
+                    session_count += parsed.len();
+                    all_comments.extend(parsed);
+                }
+            }
+            sessions.push(ReviewSessionSummaryDto {
+                name: session_name.to_owned(),
+                ref_name: full_ref.to_owned(),
+                comment_count: session_count,
+            });
+        }
+
+        sessions.sort_by(|a, b| a.name.cmp(&b.name));
+        all_comments.sort_by_key(|c| c.created_at);
+
+        Ok(ReviewDataDto {
+            sessions,
+            comments: all_comments,
+        })
+    }
+
+    pub fn start_review_session(&self, raw_name: &str) -> Result<ReviewDataDto, String> {
+        let session = normalize_review_session_name(raw_name)?;
+        let note_ref = review_session_ref(&session);
+        let existing_ref = self.git_string(&["rev-parse", "--verify", &note_ref]);
+        if existing_ref.is_err() {
+            let head = self
+                .resolve_oid("HEAD")
+                .map_err(|_| "Create a commit before starting a review session.".to_owned())?;
+            let payload = serialize_review_note_payload(&session, &head, &[]);
+            self.write_note(&note_ref, &head, &payload)?;
+        }
+        self.list_reviews()
+    }
+
+    pub fn add_review_comment(&self, input: &Value) -> Result<ReviewDataDto, String> {
+        let raw_session = input
+            .get("session")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Enter a name for the review session.".to_owned())?;
+        let session = normalize_review_session_name(raw_session)?;
+        let body = input
+            .get("body")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        if body.is_empty() {
+            return Err("Enter a review comment.".to_owned());
+        }
+        let path = input
+            .get("path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        if path.is_empty() {
+            return Err("Select a file to annotate.".to_owned());
+        }
+        let commit_rev = input
+            .get("commitOid")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("HEAD");
+        let commit_oid = self.resolve_oid(commit_rev)?;
+        let note_ref = review_session_ref(&session);
+
+        let mut comments = self.read_review_comments_for_commit(&note_ref, &session, &commit_oid);
+
+        let start_line = input
+            .get("startLine")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(1)
+            .max(1) as u32;
+        let start_column = input
+            .get("startColumn")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(1)
+            .max(1) as u32;
+        let end_line = input
+            .get("endLine")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(start_line as u64)
+            .max(start_line as u64) as u32;
+        let end_column = input
+            .get("endColumn")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(start_column as u64)
+            .max(1) as u32;
+        let side = match input.get("side").and_then(|v| v.as_str()) {
+            Some("original") => "original".to_owned(),
+            _ => "modified".to_owned(),
+        };
+        let selected_text = input
+            .get("selectedText")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.chars().take(400).collect());
+
+        let now = now_millis();
+        let comment = ReviewCommentDto {
+            id: generate_comment_id(now),
+            session: session.clone(),
+            commit_oid: commit_oid.clone(),
+            path,
+            start_line,
+            start_column,
+            end_line,
+            end_column,
+            side,
+            selected_text,
+            body,
+            author: self.author_name(),
+            created_at: now,
+            updated_at: None,
+        };
+        comments.push(comment);
+        let payload = serialize_review_note_payload(&session, &commit_oid, &comments);
+        self.write_note(&note_ref, &commit_oid, &payload)?;
+        self.list_reviews()
+    }
+
+    pub fn update_review_comment(&self, input: &Value) -> Result<ReviewDataDto, String> {
+        let raw_session = input
+            .get("session")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Missing review session.".to_owned())?;
+        let session = normalize_review_session_name(raw_session)?;
+        let body = input
+            .get("body")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        if body.is_empty() {
+            return Err("Review comment cannot be empty.".to_owned());
+        }
+        let commit_rev = input
+            .get("commitOid")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Missing commitOid.".to_owned())?;
+        let comment_id = input
+            .get("commentId")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Missing commentId.".to_owned())?;
+        let commit_oid = self.resolve_oid(commit_rev)?;
+        let note_ref = review_session_ref(&session);
+
+        let mut comments = self.read_review_comments_for_commit(&note_ref, &session, &commit_oid);
+        let mut found = false;
+        let now = now_millis();
+        for c in &mut comments {
+            if c.id == comment_id {
+                c.body = body.clone();
+                c.updated_at = Some(now);
+                found = true;
+            }
+        }
+        if !found {
+            return Err("Review comment not found.".to_owned());
+        }
+        let payload = serialize_review_note_payload(&session, &commit_oid, &comments);
+        self.write_note(&note_ref, &commit_oid, &payload)?;
+        self.list_reviews()
+    }
+
+    pub fn delete_review_comment(&self, input: &Value) -> Result<ReviewDataDto, String> {
+        let raw_session = input
+            .get("session")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Missing review session.".to_owned())?;
+        let session = normalize_review_session_name(raw_session)?;
+        let commit_rev = input
+            .get("commitOid")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Missing commitOid.".to_owned())?;
+        let comment_id = input
+            .get("commentId")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Missing commentId.".to_owned())?;
+        let commit_oid = self.resolve_oid(commit_rev)?;
+        let note_ref = review_session_ref(&session);
+
+        let mut comments = self.read_review_comments_for_commit(&note_ref, &session, &commit_oid);
+        let before_len = comments.len();
+        comments.retain(|c| c.id != comment_id);
+        if comments.len() == before_len {
+            return Err("Review comment not found.".to_owned());
+        }
+        let payload = serialize_review_note_payload(&session, &commit_oid, &comments);
+        self.write_note(&note_ref, &commit_oid, &payload)?;
+        self.list_reviews()
+    }
+
+    fn read_review_comments_for_commit(
+        &self,
+        note_ref: &str,
+        session: &str,
+        commit_oid: &str,
+    ) -> Vec<ReviewCommentDto> {
+        match self.git_string(&["notes", "--ref", note_ref, "show", commit_oid]) {
+            Ok(raw) => parse_review_note_payload(&raw, session, commit_oid),
+            Err(_) => Vec::new(),
+        }
+    }
+
+    fn write_note(&self, note_ref: &str, commit_oid: &str, content: &str) -> Result<(), String> {
+        self.git_with_stdin(
+            &[
+                "notes", "--ref", note_ref, "add", "-f", "-F", "-", commit_oid,
+            ],
+            content.as_bytes(),
+        )?;
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Embedded HTTP/1.1 Server
+// ---------------------------------------------------------------------------
+
+pub struct ScopeServer {
+    listener: TcpListener,
+    addr: SocketAddr,
+    repo: Arc<ScopeRepo>,
+    assets_dir: Option<PathBuf>,
+}
+
+impl ScopeServer {
+    pub async fn bind(
+        toplevel: PathBuf,
+        host: &str,
+        port: u16,
+        assets_dir: Option<PathBuf>,
+        commit_limit: usize,
+    ) -> Result<Self, String> {
+        let bind_addr = format!("{host}:{port}");
+        let listener = TcpListener::bind(&bind_addr)
+            .await
+            .map_err(|e| format!("failed to bind {bind_addr}: {e}"))?;
+        let addr = listener
+            .local_addr()
+            .map_err(|e| format!("failed to read local address: {e}"))?;
+        Ok(Self {
+            listener,
+            addr,
+            repo: Arc::new(ScopeRepo::new(toplevel, commit_limit)),
+            assets_dir,
+        })
+    }
+
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    pub fn url(&self) -> String {
+        format!("http://{}/", self.addr)
+    }
+
+    pub fn repo(&self) -> &ScopeRepo {
+        &self.repo
+    }
+
+    pub fn has_ui_assets(&self) -> bool {
+        if let Some(ref dir) = self.assets_dir {
+            return dir.join("index.html").is_file();
+        }
+        embedded_assets::EMBEDDED_UI_AVAILABLE
+    }
+
+    pub async fn serve(self) -> Result<(), String> {
+        loop {
+            let (stream, _peer) = self
+                .listener
+                .accept()
+                .await
+                .map_err(|e| format!("accept error: {e}"))?;
+            let repo = Arc::clone(&self.repo);
+            let assets_dir = self.assets_dir.clone();
+            tokio::spawn(async move {
+                let _ = handle_connection(stream, repo, assets_dir).await;
+            });
+        }
+    }
+}
+
+async fn handle_connection(
+    stream: TcpStream,
+    repo: Arc<ScopeRepo>,
+    assets_dir: Option<PathBuf>,
+) -> std::io::Result<()> {
+    let mut reader = BufReader::new(stream);
+    let mut request_line = String::new();
+    let n = reader.read_line(&mut request_line).await?;
+    if n == 0 {
+        return Ok(());
+    }
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
+    if parts.len() < 2 {
+        return write_http_response(
+            reader.get_mut(),
+            400,
+            "Bad Request",
+            "text/plain; charset=utf-8",
+            b"Bad Request",
+            false,
+        )
+        .await;
+    }
+    let method = parts[0].to_owned();
+    let raw_target = parts[1].to_owned();
+    let path = raw_target.split('?').next().unwrap_or("/").to_owned();
+
+    let mut content_length: usize = 0;
+    let mut chunked = false;
+    loop {
+        let mut line = String::new();
+        let read = reader.read_line(&mut line).await?;
+        if read == 0 || line == "\r\n" || line == "\n" {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            let key = k.trim().to_ascii_lowercase();
+            let val = v.trim();
+            if key == "content-length" {
+                content_length = val.parse::<usize>().unwrap_or(0);
+            } else if key == "transfer-encoding" && val.to_ascii_lowercase().contains("chunked") {
+                chunked = true;
+            }
+        }
+    }
+
+    let mut body = Vec::new();
+    if chunked {
+        loop {
+            let mut size_line = String::new();
+            if reader.read_line(&mut size_line).await? == 0 {
+                break;
+            }
+            let hex_part = size_line.trim().split(';').next().unwrap_or("0");
+            let chunk_size = usize::from_str_radix(hex_part, 16).unwrap_or(0);
+            if chunk_size == 0 {
+                let mut trailer = String::new();
+                let _ = reader.read_line(&mut trailer).await;
+                break;
+            }
+            if body.len().saturating_add(chunk_size) > MAX_HTTP_BODY_BYTES {
+                return write_http_response(
+                    reader.get_mut(),
+                    413,
+                    "Payload Too Large",
+                    "application/json",
+                    br#"{"error":"Request body too large"}"#,
+                    false,
+                )
+                .await;
+            }
+            let start = body.len();
+            body.resize(start + chunk_size, 0);
+            reader.read_exact(&mut body[start..]).await?;
+            let mut crlf = [0u8; 2];
+            let _ = reader.read_exact(&mut crlf).await;
+        }
+    } else if content_length > 0 {
+        if content_length > MAX_HTTP_BODY_BYTES {
+            return write_http_response(
+                reader.get_mut(),
+                413,
+                "Payload Too Large",
+                "application/json",
+                br#"{"error":"Request body too large"}"#,
+                false,
+            )
+            .await;
+        }
+        body.resize(content_length, 0);
+        reader.read_exact(&mut body).await?;
+    }
+
+    let stream = reader.get_mut();
+
+    if method == "OPTIONS" {
+        return write_http_response(stream, 204, "No Content", "text/plain", b"", false).await;
+    }
+
+    if path == "/api/health" && (method == "GET" || method == "HEAD") {
+        let payload = json!({
+            "ok": true,
+            "mode": "server",
+            "repo": repo.repo_name(),
+            "repoPath": repo.toplevel().display().to_string(),
+            "embeddedUi": embedded_assets::EMBEDDED_UI_AVAILABLE,
+        });
+        let bytes = serde_json::to_vec(&payload).unwrap_or_default();
+        return write_http_response(
+            stream,
+            200,
+            "OK",
+            "application/json; charset=utf-8",
+            &bytes,
+            method == "HEAD",
+        )
+        .await;
+    }
+
+    if path == "/api/rpc" && method == "POST" {
+        let parsed: Result<Value, _> = serde_json::from_slice(&body);
+        let resp_bytes = match parsed {
+            Err(e) => serde_json::to_vec(&json!({ "error": format!("Invalid JSON body: {e}") }))
+                .unwrap_or_default(),
+            Ok(val) => {
+                let rpc_method = val
+                    .get("method")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_owned();
+                let rpc_args = val
+                    .get("args")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                let repo_clone = Arc::clone(&repo);
+                let result = tokio::task::spawn_blocking(move || {
+                    repo_clone.dispatch(&rpc_method, &rpc_args)
+                })
+                .await
+                .unwrap_or_else(|e| Err(format!("Internal server error: {e}")));
+                match result {
+                    Ok(res) => serde_json::to_vec(&json!({ "result": res })).unwrap_or_default(),
+                    Err(msg) => serde_json::to_vec(&json!({ "error": msg })).unwrap_or_default(),
+                }
+            }
+        };
+        return write_http_response(
+            stream,
+            200,
+            "OK",
+            "application/json; charset=utf-8",
+            &resp_bytes,
+            false,
+        )
+        .await;
+    }
+
+    if method != "GET" && method != "HEAD" {
+        return write_http_response(
+            stream,
+            405,
+            "Method Not Allowed",
+            "text/plain; charset=utf-8",
+            b"Method Not Allowed",
+            false,
+        )
+        .await;
+    }
+
+    let head_only = method == "HEAD";
+    if let Some((mime, bytes)) = resolve_ui_asset(&path, assets_dir.as_deref()) {
+        return write_http_response(stream, 200, "OK", mime, &bytes, head_only).await;
+    }
+
+    // SPA fallback to index.html for non-asset routes
+    if !path.starts_with("/api/") && !path.starts_with("/assets/") {
+        if let Some((mime, bytes)) = resolve_ui_asset("/index.html", assets_dir.as_deref()) {
+            return write_http_response(stream, 200, "OK", mime, &bytes, head_only).await;
+        }
+        let fallback = format!(
+            "<!doctype html><html><head><meta charset=\"utf-8\"><title>git-scope</title></head>\
+             <body style=\"font-family:system-ui,sans-serif;background:#101319;color:#e5e7eb;padding:2rem\">\
+             <h1>git-scope server is running</h1>\
+             <p>Repository: <code>{}</code></p>\
+             <p>The embedded GitScope UI bundle was not present when <code>git-scope</code> was compiled.</p>\
+             <pre>cd gitscope &amp;&amp; npm ci &amp;&amp; npm run build:server\ncargo build --bin git-scope</pre>\
+             </body></html>",
+            repo.toplevel().display()
+        );
+        return write_http_response(
+            stream,
+            200,
+            "OK",
+            "text/html; charset=utf-8",
+            fallback.as_bytes(),
+            head_only,
+        )
+        .await;
+    }
+
+    write_http_response(
+        stream,
+        404,
+        "Not Found",
+        "text/plain; charset=utf-8",
+        b"Not Found",
+        head_only,
+    )
+    .await
+}
+
+fn resolve_ui_asset(url_path: &str, assets_dir: Option<&Path>) -> Option<(&'static str, Vec<u8>)> {
+    let normalized = if url_path == "/" || url_path.is_empty() {
+        "/index.html"
+    } else {
+        url_path
+    };
+
+    if let Some(dir) = assets_dir {
+        let rel = normalized.trim_start_matches('/');
+        if !rel.is_empty() && !rel.contains("..") && !rel.contains('\\') && !rel.contains('\0') {
+            let candidate = dir.join(rel);
+            if candidate.is_file() {
+                if let Ok(bytes) = std::fs::read(&candidate) {
+                    return Some((guess_mime(normalized), bytes));
+                }
+            }
+        }
+        return None;
+    }
+
+    embedded_assets::lookup_embedded_asset(normalized).map(|(mime, bytes)| (mime, bytes.to_vec()))
+}
+
+async fn write_http_response(
+    stream: &mut TcpStream,
+    status: u16,
+    reason: &str,
+    content_type: &str,
+    body: &[u8],
+    head_only: bool,
+) -> std::io::Result<()> {
+    let cache =
+        if content_type.starts_with("text/html") || content_type.starts_with("application/json") {
+            "no-cache"
+        } else {
+            "public, max-age=31536000, immutable"
+        };
+    let header = format!(
+        "HTTP/1.1 {status} {reason}\r\n\
+         Content-Type: {content_type}\r\n\
+         Content-Length: {}\r\n\
+         Cache-Control: {cache}\r\n\
+         Connection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(header.as_bytes()).await?;
+    if !head_only && !body.is_empty() {
+        stream.write_all(body).await?;
+    }
+    stream.flush().await
+}
+
+// ---------------------------------------------------------------------------
+// Parsing & Validation Helpers
+// ---------------------------------------------------------------------------
+
+fn arg_str<'a>(args: &'a [Value], idx: usize, name: &str) -> Result<&'a str, String> {
+    args.get(idx)
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| format!("Missing string argument `{name}`."))
+}
+
+pub fn safe_path(path: &str) -> Result<&str, String> {
+    if path.is_empty()
+        || path.len() > 240
+        || path.starts_with('/')
+        || path.contains('\\')
+        || path.contains('\0')
+        || path.split('/').any(|seg| {
+            seg.is_empty() || seg == "." || seg == ".." || seg.eq_ignore_ascii_case(".git")
+        })
+    {
+        return Err(
+            "Use a relative file path outside .git, without .. or empty segments.".to_owned(),
+        );
+    }
+    Ok(path)
+}
+
+fn decode_strict_utf8(bytes: &[u8]) -> Result<String, String> {
+    if bytes.contains(&0) {
+        return Err(
+            "Binary files are preserved in backups but cannot be edited or merged in the text tools."
+                .to_owned(),
+        );
+    }
+    String::from_utf8(bytes.to_vec()).map_err(|_| {
+        "Binary files are preserved in backups but cannot be edited or merged in the text tools."
+            .to_owned()
+    })
+}
+
+fn decode_text_or_binary_placeholder(bytes: &[u8]) -> String {
+    if bytes.contains(&0) {
+        return "[Binary file — export to inspect]".to_owned();
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(s) => s.to_owned(),
+        Err(_) => "[Binary file — export to inspect]".to_owned(),
+    }
+}
+
+fn parse_git_log_records(raw: &str) -> Vec<CommitDto> {
+    let mut commits = Vec::new();
+    for rec in raw.split('\x1e') {
+        let trimmed = rec.trim_start_matches('\n');
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut fields = trimmed.splitn(5, '\x1f');
+        let (Some(oid), Some(parents_str), Some(author), Some(time_str), Some(message)) = (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) else {
+            continue;
+        };
+        let oid = oid.trim();
+        if oid.is_empty() {
+            continue;
+        }
+        let parents = parents_str
+            .split_whitespace()
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        let time = time_str.trim().parse::<i64>().unwrap_or(0);
+        commits.push(CommitDto {
+            oid: oid.to_owned(),
+            message: message.trim().to_owned(),
+            parents,
+            author: author.to_owned(),
+            time,
+            mcs: None,
+        });
+    }
+    commits
+}
+
+fn parse_cat_file_batch(raw: &[u8]) -> Vec<Option<Vec<u8>>> {
+    let mut results = Vec::new();
+    let mut i = 0usize;
+    while i < raw.len() {
+        let Some(nl_rel) = raw[i..].iter().position(|&b| b == b'\n') else {
+            break;
+        };
+        let header = String::from_utf8_lossy(&raw[i..i + nl_rel]);
+        i += nl_rel + 1;
+        let parts: Vec<&str> = header.split_whitespace().collect();
+        if parts.len() >= 3 && parts[1] != "missing" {
+            if let Ok(size) = parts[2].parse::<usize>() {
+                if i + size <= raw.len() {
+                    results.push(Some(raw[i..i + size].to_vec()));
+                    i += size;
+                    if i < raw.len() && raw[i] == b'\n' {
+                        i += 1;
+                    }
+                    continue;
+                }
+            }
+        }
+        results.push(None);
+    }
+    results
+}
+
+pub fn parse_mcs_header(text: &str) -> Option<McsMetadata> {
+    let mut fields: BTreeMap<String, String> = BTreeMap::new();
+    for (idx, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if idx == 0 && trimmed.starts_with("#!") {
+            continue;
+        }
+        let Some(rest) = trimmed.strip_prefix('#') else {
+            break;
+        };
+        let rest = rest.trim_start();
+        if let Some(after_mcs) = rest.strip_prefix("mcs:") {
+            let mut parts = after_mcs.splitn(2, char::is_whitespace);
+            if let (Some(key), Some(val)) = (parts.next(), parts.next()) {
+                let k = key.trim().to_ascii_lowercase();
+                let v = val.trim().to_owned();
+                if !k.is_empty() && !v.is_empty() {
+                    fields.insert(k, v);
+                }
+            }
+        }
+    }
+
+    let parse_num = |k: &str| -> Option<f64> {
+        fields
+            .get(k)
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|n| n.is_finite())
+    };
+
+    let baseline_cost = parse_num("baseline-cost");
+    let body_cost = parse_num("body-cost");
+    let residual_cost = parse_num("residual-cost");
+    let total_cost = parse_num("total-cost");
+    let mut ratio = parse_num("ratio");
+    if ratio.is_none() {
+        if let (Some(base), Some(total)) = (baseline_cost, total_cost) {
+            if base > 0.0 {
+                ratio = Some(total / base);
+            }
+        }
+    }
+    let ratio = ratio?;
+    let compression_pct = (1.0 - ratio) * 100.0;
+    Some(McsMetadata {
+        ratio,
+        compression_pct,
+        baseline_cost,
+        body_cost,
+        residual_cost,
+        total_cost,
+        metric: fields.get("metric").cloned(),
+        tools: fields.get("tools").cloned(),
+        model: fields.get("model").cloned(),
+    })
+}
+
+pub fn parse_porcelain_status_z(raw: &[u8]) -> Vec<StatusEntry> {
+    let mut entries = Vec::new();
+    let mut parts = raw.split(|&b| b == 0).peekable();
+    while let Some(rec) = parts.next() {
+        if rec.len() < 4 {
+            continue;
+        }
+        let x = rec[0] as char;
+        let y = rec[1] as char;
+        let Ok(path) = std::str::from_utf8(&rec[3..]) else {
+            continue;
+        };
+        // Renames/copies emit an extra NUL-terminated original path.
+        if matches!(x, 'R' | 'C') || matches!(y, 'R' | 'C') {
+            let _ = parts.next();
+        }
+        let (head, work, stage) = match (x, y) {
+            ('?', '?') => (0, 2, 0),
+            ('A', ' ') => (0, 2, 2),
+            ('A', 'M') => (0, 2, 3),
+            ('A', 'D') => (0, 0, 3),
+            (' ', 'M') => (1, 2, 1),
+            ('M', ' ') => (1, 2, 2),
+            ('M', 'M') => (1, 2, 3),
+            (' ', 'D') => (1, 0, 1),
+            ('D', ' ') => (1, 0, 0),
+            ('M', 'D') => (1, 0, 2),
+            ('R', ' ') | ('C', ' ') => (0, 2, 2),
+            ('R', 'M') | ('C', 'M') => (0, 2, 3),
+            _ => (1, 2, 1),
+        };
+        entries.push(StatusEntry {
+            path: path.to_owned(),
+            head,
+            work,
+            stage,
+        });
+    }
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    entries
+}
+
+fn parse_diff_tree_name_status_z(raw: &[u8]) -> Vec<String> {
+    let mut paths = Vec::new();
+    let mut parts = raw.split(|&b| b == 0);
+    while let Some(status_bytes) = parts.next() {
+        if status_bytes.is_empty() {
+            continue;
+        }
+        let status = String::from_utf8_lossy(status_bytes);
+        let first = status.chars().next().unwrap_or('M');
+        if matches!(first, 'R' | 'C') {
+            let _old = parts.next();
+            if let Some(new_p) = parts.next() {
+                if let Ok(s) = std::str::from_utf8(new_p) {
+                    if !s.is_empty() {
+                        paths.push(s.to_owned());
+                    }
+                }
+            }
+        } else if let Some(p) = parts.next() {
+            if let Ok(s) = std::str::from_utf8(p) {
+                if !s.is_empty() {
+                    paths.push(s.to_owned());
+                }
+            }
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+pub fn parse_blame_porcelain(raw: &str) -> Vec<BlameLineDto> {
+    #[derive(Default, Clone)]
+    struct CommitMeta {
+        author: String,
+        time: i64,
+        summary: String,
+    }
+
+    let mut metas: HashMap<String, CommitMeta> = HashMap::new();
+    let mut lines_out = Vec::new();
+    let mut cur_oid = String::new();
+    let mut cur_final_line: usize = 0;
+
+    for raw_line in raw.lines() {
+        if raw_line.starts_with('\t') {
+            let is_uncommitted = cur_oid.chars().all(|c| c == '0') && !cur_oid.is_empty();
+            let meta = metas.get(&cur_oid).cloned().unwrap_or_default();
+            lines_out.push(BlameLineDto {
+                line: cur_final_line,
+                oid: if is_uncommitted {
+                    String::new()
+                } else {
+                    cur_oid.clone()
+                },
+                author: if is_uncommitted {
+                    "Not Committed Yet".to_owned()
+                } else if meta.author.is_empty() {
+                    "Unknown".to_owned()
+                } else {
+                    meta.author
+                },
+                time: if is_uncommitted { 0 } else { meta.time },
+                message: if is_uncommitted {
+                    "Uncommitted local change".to_owned()
+                } else {
+                    meta.summary
+                },
+                uncommitted: if is_uncommitted { Some(true) } else { None },
+            });
+            continue;
+        }
+
+        let parts: Vec<&str> = raw_line.split_whitespace().collect();
+        if parts.len() >= 3
+            && parts[0].len() == 40
+            && parts[0].chars().all(|c| c.is_ascii_hexdigit())
+            && parts[1].parse::<usize>().is_ok()
+            && parts[2].parse::<usize>().is_ok()
+        {
+            cur_oid = parts[0].to_owned();
+            cur_final_line = parts[2].parse::<usize>().unwrap_or(0);
+            metas.entry(cur_oid.clone()).or_default();
+            continue;
+        }
+
+        if let Some(meta) = metas.get_mut(&cur_oid) {
+            if let Some(val) = raw_line.strip_prefix("author ") {
+                meta.author = val.to_owned();
+            } else if let Some(val) = raw_line.strip_prefix("author-time ") {
+                meta.time = val.trim().parse::<i64>().unwrap_or(0);
+            } else if let Some(val) = raw_line.strip_prefix("summary ") {
+                meta.summary = val.to_owned();
+            }
+        }
+    }
+
+    lines_out
+}
+
+fn split_blame_line_count(text: &str) -> usize {
+    if text.is_empty() {
+        return 0;
+    }
+    let normalized = text.replace("\r\n", "\n");
+    let mut parts: Vec<&str> = normalized.split('\n').collect();
+    if parts.len() > 1 && parts.last() == Some(&"") {
+        parts.pop();
+    }
+    parts.len()
+}
+
+pub fn normalize_review_session_name(raw: &str) -> Result<String, String> {
+    let mut name = raw.trim();
+    if let Some(rest) = name.strip_prefix(REVIEW_NOTES_PREFIX) {
+        name = rest;
+    } else if let Some(rest) = name.strip_prefix("review/") {
+        name = rest;
+    }
+    if let Some(rest) = name.strip_suffix(REVIEW_NOTE_SUFFIX) {
+        name = rest;
+    }
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Enter a name for the review session.".to_owned());
+    }
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        || name.starts_with('.')
+        || name.ends_with('.')
+        || name.contains("..")
+        || name.ends_with(".lock")
+    {
+        return Err(
+            "Use letters, numbers, hyphens, underscores, or dots for the review session name."
+                .to_owned(),
+        );
+    }
+    Ok(name.to_owned())
+}
+
+fn review_session_ref(session: &str) -> String {
+    format!("{REVIEW_NOTES_PREFIX}{session}{REVIEW_NOTE_SUFFIX}")
+}
+
+fn parse_review_note_payload(
+    raw: &str,
+    fallback_session: &str,
+    fallback_commit: &str,
+) -> Vec<ReviewCommentDto> {
+    if raw.trim().is_empty() {
+        return Vec::new();
+    }
+    let Ok(val) = serde_json::from_str::<Value>(raw) else {
+        return Vec::new();
+    };
+    let list = if let Some(arr) = val.as_array() {
+        arr
+    } else if let Some(arr) = val.get("comments").and_then(|v| v.as_array()) {
+        arr
+    } else {
+        return Vec::new();
+    };
+
+    let mut out = Vec::new();
+    for item in list {
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let path = obj
+            .get("path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let body = obj
+            .get("body")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        if path.is_empty() || body.trim().is_empty() {
+            continue;
+        }
+        let start_line = obj
+            .get("startLine")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(1)
+            .max(1) as u32;
+        let start_column = obj
+            .get("startColumn")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(1)
+            .max(1) as u32;
+        let end_line = obj
+            .get("endLine")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(start_line as u64)
+            .max(start_line as u64) as u32;
+        let end_column = obj
+            .get("endColumn")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(start_column as u64)
+            .max(1) as u32;
+        let side = match obj.get("side").and_then(|v| v.as_str()) {
+            Some("original") => "original".to_owned(),
+            _ => "modified".to_owned(),
+        };
+        let id = obj
+            .get("id")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| {
+                format!(
+                    "{fallback_session}-{fallback_commit}-{path}-{start_line}-{}",
+                    out.len()
+                )
+            });
+        let session = obj
+            .get("session")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(fallback_session)
+            .to_owned();
+        let commit_oid = obj
+            .get("commitOid")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(fallback_commit)
+            .to_owned();
+        let author = obj
+            .get("author")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("GitScope User")
+            .to_owned();
+        let created_at = obj.get("createdAt").and_then(|v| v.as_u64()).unwrap_or(0);
+        let updated_at = obj.get("updatedAt").and_then(|v| v.as_u64());
+        let selected_text = obj
+            .get("selectedText")
+            .and_then(|v| v.as_str())
+            .map(ToOwned::to_owned);
+
+        out.push(ReviewCommentDto {
+            id,
+            session,
+            commit_oid,
+            path,
+            start_line,
+            start_column,
+            end_line,
+            end_column,
+            side,
+            selected_text,
+            body,
+            author,
+            created_at,
+            updated_at,
+        });
+    }
+    out
+}
+
+fn serialize_review_note_payload(
+    session: &str,
+    commit_oid: &str,
+    comments: &[ReviewCommentDto],
+) -> String {
+    let payload = ReviewSessionNotePayload {
+        version: 1,
+        session: session.to_owned(),
+        commit_oid: commit_oid.to_owned(),
+        comments: comments.to_vec(),
+    };
+    serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_owned())
+}
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn generate_comment_id(now: u64) -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(1);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("c-{now:x}-{seq:x}")
+}
+
+fn tokenize_command(input: &str) -> Result<Vec<String>, String> {
+    let mut tokens = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut in_token = false;
+
+    for ch in input.chars() {
+        match quote {
+            Some(q) => {
+                if ch == q {
+                    quote = None;
+                } else {
+                    cur.push(ch);
+                }
+            }
+            None => match ch {
+                '"' | '\'' => {
+                    quote = Some(ch);
+                    in_token = true;
+                }
+                c if c.is_whitespace() => {
+                    if in_token {
+                        tokens.push(std::mem::take(&mut cur));
+                        in_token = false;
+                    }
+                }
+                c => {
+                    cur.push(c);
+                    in_token = true;
+                }
+            },
+        }
+    }
+    if quote.is_some() {
+        return Err("Unclosed quote".to_owned());
+    }
+    if in_token {
+        tokens.push(cur);
+    }
+    Ok(tokens)
+}
+
+fn guess_mime(path: &str) -> &'static str {
+    let lower = path.to_ascii_lowercase();
+    if lower.ends_with(".html") || lower.ends_with(".htm") {
+        "text/html; charset=utf-8"
+    } else if lower.ends_with(".js") || lower.ends_with(".mjs") {
+        "application/javascript; charset=utf-8"
+    } else if lower.ends_with(".css") {
+        "text/css; charset=utf-8"
+    } else if lower.ends_with(".json") || lower.ends_with(".webmanifest") {
+        "application/json; charset=utf-8"
+    } else if lower.ends_with(".svg") {
+        "image/svg+xml"
+    } else if lower.ends_with(".png") {
+        "image/png"
+    } else if lower.ends_with(".ico") {
+        "image/x-icon"
+    } else if lower.ends_with(".woff2") {
+        "font/woff2"
+    } else if lower.ends_with(".woff") {
+        "font/woff"
+    } else if lower.ends_with(".ttf") {
+        "font/ttf"
+    } else if lower.ends_with(".wasm") {
+        "application/wasm"
+    } else {
+        "application/octet-stream"
+    }
+}

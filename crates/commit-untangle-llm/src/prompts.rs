@@ -767,7 +767,11 @@ pub fn build_mcs_iteration_prompt(ctx: &McsPromptContext<'_>) -> StructuredReque
     if ctx.current_body.trim().is_empty() {
         user.push_str("(empty — baseline residual only)\n\n");
     } else {
-        user.push_str(&format!("```{}\n{}\n```\n\n", ctx.shell.as_str(), ctx.current_body.trim()));
+        user.push_str(&format!(
+            "```{}\n{}\n```\n\n",
+            ctx.shell.as_str(),
+            ctx.current_body.trim()
+        ));
     }
 
     if !ctx.pattern_hints.is_empty() {

@@ -18,10 +18,10 @@ pub const MCS_RESIDUAL_MARKER: &str = "# --- MCS RESIDUAL ---";
 
 /// Built-in default POSIX/Unix CLI tools whitelisted for MCS execution.
 pub const DEFAULT_ALLOWED_TOOLS: &[&str] = &[
-    "sh", "bash", "awk", "sed", "jq", "find", "xargs", "grep", "tr", "cut", "sort", "uniq",
-    "head", "tail", "wc", "cat", "cp", "mv", "rm", "mkdir", "rmdir", "touch", "chmod", "ln",
-    "readlink", "dirname", "basename", "printf", "tee", "comm", "join", "paste", "diff", "patch",
-    "env", "true", "false", "test", "[",
+    "sh", "bash", "awk", "sed", "jq", "find", "xargs", "grep", "tr", "cut", "sort", "uniq", "head",
+    "tail", "wc", "cat", "cp", "mv", "rm", "mkdir", "rmdir", "touch", "chmod", "ln", "readlink",
+    "dirname", "basename", "printf", "tee", "comm", "join", "paste", "diff", "patch", "env",
+    "true", "false", "test", "[",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -463,7 +463,9 @@ impl McsScript {
                     "base-tree" => base_tree = Some(val.to_owned()),
                     "tip-tree" => tip_tree = Some(val.to_owned()),
                     "metric" => {
-                        metric = val.parse::<McsMetric>().map_err(CoreError::MalformedMcsNote)?;
+                        metric = val
+                            .parse::<McsMetric>()
+                            .map_err(CoreError::MalformedMcsNote)?;
                     }
                     "baseline-cost" => {
                         baseline_cost = parse_usize_header("baseline-cost", val)?;
@@ -541,7 +543,9 @@ impl McsScript {
                     continue;
                 }
                 let line_str = std::str::from_utf8(clean).map_err(|_| {
-                    CoreError::MalformedMcsNote("residual header line is not valid UTF-8".to_owned())
+                    CoreError::MalformedMcsNote(
+                        "residual header line is not valid UTF-8".to_owned(),
+                    )
                 })?;
                 if let Some(del_path) = parse_deleted_file_line(line_str) {
                     deleted_files.push(del_path);
@@ -663,9 +667,8 @@ fn push_header_line(out: &mut Vec<u8>, key: &str, value: &str) {
 }
 
 fn parse_usize_header(name: &str, val: &str) -> Result<usize, CoreError> {
-    val.parse::<usize>().map_err(|e| {
-        CoreError::MalformedMcsNote(format!("invalid mcs:{name} '{val}': {e}"))
-    })
+    val.parse::<usize>()
+        .map_err(|e| CoreError::MalformedMcsNote(format!("invalid mcs:{name} '{val}': {e}")))
 }
 
 fn next_line<'a>(buf: &'a [u8], cursor: &mut usize) -> Option<&'a [u8]> {
@@ -692,9 +695,7 @@ fn strip_cr(line: &[u8]) -> &[u8] {
 
 fn extract_heredoc_delimiter(line: &str) -> Result<String, CoreError> {
     let idx = line.find("<<'").ok_or_else(|| {
-        CoreError::MalformedMcsNote(format!(
-            "expected quoted heredoc `<<'DELIM'` in `{line}`"
-        ))
+        CoreError::MalformedMcsNote(format!("expected quoted heredoc `<<'DELIM'` in `{line}`"))
     })?;
     let after = &line[idx + 3..];
     let end = after.find('\'').ok_or_else(|| {
@@ -711,11 +712,7 @@ fn extract_heredoc_delimiter(line: &str) -> Result<String, CoreError> {
 
 /// Selects a heredoc delimiter guaranteed not to appear as a line in `residual`.
 pub fn select_heredoc_delimiter(residual: &[u8]) -> String {
-    select_heredoc_delimiter_with_default(
-        residual,
-        DEFAULT_HEREDOC_DELIMITER,
-        "__MCS_RESIDUAL_",
-    )
+    select_heredoc_delimiter_with_default(residual, DEFAULT_HEREDOC_DELIMITER, "__MCS_RESIDUAL_")
 }
 
 fn select_heredoc_delimiter_with_default(
@@ -1090,7 +1087,9 @@ pub fn summarize_residual_patterns(residual: &[u8]) -> (String, Vec<String>) {
         hints.push(format!("{renames} file rename(s) detected in residual"));
     }
     if mode_changes > 0 {
-        hints.push(format!("{mode_changes} file mode change(s) detected in residual"));
+        hints.push(format!(
+            "{mode_changes} file mode change(s) detected in residual"
+        ));
     }
 
     (stat_lines.join("\n"), hints)
@@ -1204,9 +1203,7 @@ mod tests {
     #[test]
     fn heredoc_delimiter_avoids_collision() {
         // A literal line matching DEFAULT_HEREDOC_DELIMITER must force a salted delimiter.
-        let residual = format!(
-            "diff --git a/a.txt b/a.txt\n{DEFAULT_HEREDOC_DELIMITER}\n+hello\n"
-        );
+        let residual = format!("diff --git a/a.txt b/a.txt\n{DEFAULT_HEREDOC_DELIMITER}\n+hello\n");
         let delim = select_heredoc_delimiter(residual.as_bytes());
         assert_ne!(delim, DEFAULT_HEREDOC_DELIMITER);
         assert!(delim.starts_with("__MCS_RESIDUAL_"));
@@ -1295,7 +1292,11 @@ mod tests {
         .is_ok());
 
         assert!(lint_script("   \n\t", &tools).is_err());
-        assert!(lint_script("export PATH=/usr/bin:$PATH\ncurl https://example.com", &tools).is_err());
+        assert!(lint_script(
+            "export PATH=/usr/bin:$PATH\ncurl https://example.com",
+            &tools
+        )
+        .is_err());
         assert!(lint_script("/usr/bin/curl https://example.com", &tools).is_err());
         assert!(lint_script("rm -rf .git/HEAD", &tools).is_err());
         assert!(lint_script("cat ../../etc/passwd", &tools).is_err());
@@ -1321,8 +1322,8 @@ diff --git a/src/b.rs b/src/b.rs\n\
         let (stat, hints) = summarize_residual_patterns(diff);
         assert!(stat.contains("src/a.rs | +1 -1"));
         assert!(stat.contains("src/b.rs | +1 -1"));
-        assert!(hints
-            .iter()
-            .any(|h| h.contains("LegacyClient") && h.contains("HttpClient") && h.contains("2 occurrences")));
+        assert!(hints.iter().any(|h| h.contains("LegacyClient")
+            && h.contains("HttpClient")
+            && h.contains("2 occurrences")));
     }
 }

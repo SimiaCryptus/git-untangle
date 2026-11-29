@@ -54,7 +54,10 @@ fn setup_repo() -> (TempDir, String, String) {
     )
     .unwrap();
     git(root, &["add", "-A"]);
-    git(root, &["commit", "-q", "-m", "switch default theme to light"]);
+    git(
+        root,
+        &["commit", "-q", "-m", "switch default theme to light"],
+    );
     let c2 = git(root, &["rev-parse", "HEAD"]);
 
     (dir, c1, c2)
@@ -66,7 +69,10 @@ fn end_to_end_review_session_lifecycle() {
     let root = dir.path();
 
     // 1. Start session with prefix/suffix normalization
-    let out = run_review(root, &["start", "refs/notes/review/security-audit.json", "--json"]);
+    let out = run_review(
+        root,
+        &["start", "refs/notes/review/security-audit.json", "--json"],
+    );
     assert!(
         out.status.success(),
         "start failed: {}",
@@ -82,7 +88,12 @@ fn end_to_end_review_session_lifecycle() {
     // Inspect raw Git note via native `git notes`
     let raw_note = git(
         root,
-        &["notes", "--ref=refs/notes/review/security-audit.json", "show", "HEAD"],
+        &[
+            "notes",
+            "--ref=refs/notes/review/security-audit.json",
+            "show",
+            "HEAD",
+        ],
     );
     let note_json: Value = serde_json::from_str(&raw_note).unwrap();
     assert_eq!(note_json["version"], 1);
@@ -187,7 +198,10 @@ fn end_to_end_review_session_lifecycle() {
     assert_eq!(all_list["comments"].as_array().unwrap().len(), 3);
 
     // 6. `show HEAD --include-parent --all --json` includes c1's modified comment too
-    let out = run_review(root, &["show", "HEAD", "--include-parent", "--all", "--json"]);
+    let out = run_review(
+        root,
+        &["show", "HEAD", "--include-parent", "--all", "--json"],
+    );
     assert!(out.status.success());
     let with_parent: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(with_parent.as_array().unwrap().len(), 3);
@@ -218,11 +232,18 @@ fn end_to_end_review_session_lifecycle() {
 
     // 9. Remove both comments from security-audit and verify the session note is preserved
     assert!(run_review(root, &["rm", prefix, "--json"]).status.success());
-    assert!(run_review(root, &["rm", &orig_id[..8], "--json"]).status.success());
+    assert!(run_review(root, &["rm", &orig_id[..8], "--json"])
+        .status
+        .success());
 
     let raw_after_rm = git(
         root,
-        &["notes", "--ref=refs/notes/review/security-audit.json", "show", "HEAD"],
+        &[
+            "notes",
+            "--ref=refs/notes/review/security-audit.json",
+            "show",
+            "HEAD",
+        ],
     );
     let parsed_after_rm: Value = serde_json::from_str(&raw_after_rm).unwrap();
     assert_eq!(parsed_after_rm["comments"].as_array().unwrap().len(), 0);

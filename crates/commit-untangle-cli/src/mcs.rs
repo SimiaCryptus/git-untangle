@@ -670,7 +670,12 @@ fn resolve_commit_list(
 fn resolve_parent_or_empty_tree(backend: &GitCliBackend, commit_oid: &str) -> String {
     let out = Command::new("git")
         .current_dir(backend.root())
-        .args(["rev-parse", "--verify", "--quiet", &format!("{commit_oid}^")])
+        .args([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{commit_oid}^"),
+        ])
         .env("GIT_TERMINAL_PROMPT", "0")
         .output();
     match out {
@@ -747,14 +752,17 @@ async fn cmd_derive(
         );
     }
 
-    let (min_savings_bytes, min_compression_percent) =
-        match resolve_savings_thresholds(args.min_savings_bytes, args.min_compression_percent, defaults) {
-            Ok(pair) => pair,
-            Err(msg) => {
-                eprintln!("error: {msg}");
-                return EXIT_USAGE_OR_CONFIG;
-            }
-        };
+    let (min_savings_bytes, min_compression_percent) = match resolve_savings_thresholds(
+        args.min_savings_bytes,
+        args.min_compression_percent,
+        defaults,
+    ) {
+        Ok(pair) => pair,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_USAGE_OR_CONFIG;
+        }
+    };
 
     let shell = match args.shell {
         Some(ref s) => match s.parse::<McsShell>() {
@@ -1160,9 +1168,7 @@ fn resolve_single_commit(backend: &GitCliBackend, rev: Option<&str>) -> Result<S
         .env("GIT_TERMINAL_PROMPT", "0")
         .output();
     match out {
-        Ok(o) if o.status.success() => {
-            Ok(String::from_utf8_lossy(&o.stdout).trim().to_owned())
-        }
+        Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).trim().to_owned()),
         Ok(o) => {
             eprintln!(
                 "error: invalid revision `{spec}`: {}",
@@ -1282,9 +1288,10 @@ fn verify_single_note_raw(
             extra_tools.push(t.clone());
         }
     }
-    let sandbox = ToolSandbox::new(DEFAULT_ALLOWED_TOOLS, &extra_tools).map_err(|e| e.to_string())?;
-    let evaluator =
-        McsWorktreeEvaluator::open(backend.root(), &parsed.metadata.base).map_err(|e| e.to_string())?;
+    let sandbox =
+        ToolSandbox::new(DEFAULT_ALLOWED_TOOLS, &extra_tools).map_err(|e| e.to_string())?;
+    let evaluator = McsWorktreeEvaluator::open(backend.root(), &parsed.metadata.base)
+        .map_err(|e| e.to_string())?;
     evaluator
         .verify_full_script(
             raw,
@@ -1296,7 +1303,10 @@ fn verify_single_note_raw(
         .map_err(|e| e.to_string())
 }
 
-fn note_baseline_bytes(backend: &GitCliBackend, parsed: &McsScript) -> std::result::Result<usize, String> {
+fn note_baseline_bytes(
+    backend: &GitCliBackend,
+    parsed: &McsScript,
+) -> std::result::Result<usize, String> {
     let opt = backend
         .diff_trees_optimized(&parsed.metadata.base_tree, &parsed.metadata.tip_tree, &[])
         .map_err(|e| e.to_string())?;
@@ -1439,15 +1449,16 @@ fn cmd_verify(
 
             // When pruning, check compression criteria before spinning up a worktree.
             if args.prune {
-                let savings_res = note_baseline_bytes(backend, &parsed).and_then(|baseline_bytes| {
-                    evaluate_mcs_savings(
-                        &parsed.body,
-                        baseline_bytes,
-                        parsed.residual_byte_len(),
-                        min_savings_bytes,
-                        min_compression_percent,
-                    )
-                });
+                let savings_res =
+                    note_baseline_bytes(backend, &parsed).and_then(|baseline_bytes| {
+                        evaluate_mcs_savings(
+                            &parsed.body,
+                            baseline_bytes,
+                            parsed.residual_byte_len(),
+                            min_savings_bytes,
+                            min_compression_percent,
+                        )
+                    });
                 if let Err(reason) = savings_res {
                     match backend.remove_note(notes_ref, oid) {
                         Ok(_) => {
@@ -1687,15 +1698,16 @@ fn cmd_verify(
         let prune_reason: Option<String> = match McsScript::parse(raw.as_slice()) {
             Err(e) => Some(format!("malformed note: {e}")),
             Ok(parsed) => {
-                let savings_res = note_baseline_bytes(backend, &parsed).and_then(|baseline_bytes| {
-                    evaluate_mcs_savings(
-                        &parsed.body,
-                        baseline_bytes,
-                        parsed.residual_byte_len(),
-                        min_savings_bytes,
-                        min_compression_percent,
-                    )
-                });
+                let savings_res =
+                    note_baseline_bytes(backend, &parsed).and_then(|baseline_bytes| {
+                        evaluate_mcs_savings(
+                            &parsed.body,
+                            baseline_bytes,
+                            parsed.residual_byte_len(),
+                            min_savings_bytes,
+                            min_compression_percent,
+                        )
+                    });
                 match savings_res {
                     Err(reason) => Some(reason),
                     Ok(_) => match verify_single_note_raw(
@@ -1785,7 +1797,11 @@ fn cmd_verify(
             "tip_tree": parsed.metadata.tip_tree,
             "verified": ok,
         });
-        let _ = writeln!(std::io::stdout(), "{}", serde_json::to_string_pretty(&payload).unwrap());
+        let _ = writeln!(
+            std::io::stdout(),
+            "{}",
+            serde_json::to_string_pretty(&payload).unwrap()
+        );
     } else if ok {
         println!(
             "OK: MCS note for {short} verified exact tree {}",
@@ -2266,7 +2282,10 @@ fn cmd_split(
                     return EXIT_PRECONDITION;
                 }
                 if !args.json_stdout {
-                    println!("{short}  NONE                                         {}", orig_meta.subject);
+                    println!(
+                        "{short}  NONE                                         {}",
+                        orig_meta.subject
+                    );
                 }
                 json_rows.push(serde_json::json!({
                     "commit": oid,
@@ -2306,7 +2325,10 @@ fn cmd_split(
         if parsed.body.trim().is_empty() {
             skipped_count += 1;
             if !args.json_stdout {
-                println!("{short}  SKIPPED  (empty MCS body)                    {}", orig_meta.subject);
+                println!(
+                    "{short}  SKIPPED  (empty MCS body)                    {}",
+                    orig_meta.subject
+                );
             }
             json_rows.push(serde_json::json!({
                 "commit": oid,
@@ -2389,7 +2411,10 @@ fn cmd_split(
             }
         };
 
-        let Some(mid_tree) = eval.mid_tree.filter(|_| eval.success && eval.roundtrip_verified) else {
+        let Some(mid_tree) = eval
+            .mid_tree
+            .filter(|_| eval.success && eval.roundtrip_verified)
+        else {
             failed_count += 1;
             let detail = eval
                 .verify_error
@@ -2561,7 +2586,10 @@ fn cmd_split(
         let payload = if batch_mode {
             serde_json::Value::Array(json_rows)
         } else {
-            json_rows.into_iter().next().unwrap_or(serde_json::Value::Null)
+            json_rows
+                .into_iter()
+                .next()
+                .unwrap_or(serde_json::Value::Null)
         };
         let _ = writeln!(
             std::io::stdout(),
@@ -2927,7 +2955,10 @@ pub async fn derive_mcs(
                     body_cost: Some(cand_score.body_cost),
                     residual_cost: Some(cand_score.residual_cost),
                     total_cost: Some(cand_score.total_cost),
-                    detail: format!("accepted ({prev_total} -> {}, delta {delta})", cand_score.total_cost),
+                    detail: format!(
+                        "accepted ({prev_total} -> {}, delta {delta})",
+                        cand_score.total_cost
+                    ),
                 });
             } else {
                 let note = if eval.residual.as_slice() == best_residual.as_slice() {
@@ -3148,146 +3179,149 @@ mod tests {
     #[test]
     fn iterative_replace_append_done_and_cassette_replay() {
         block_on(async {
-        let (_dir, backend, base, tip) = setup_bulk_rename_repo();
-        let cassette_dir = TempDir::new("git-mcs-cassette").unwrap();
-        let cassette_path = cassette_dir.path().join("mcs.jsonl");
+            let (_dir, backend, base, tip) = setup_bulk_rename_repo();
+            let cassette_dir = TempDir::new("git-mcs-cassette").unwrap();
+            let cassette_path = cassette_dir.path().join("mcs.jsonl");
 
-        let mock = MockModel::with_responses(vec![
-            json!({
-                "mode": "replace",
-                "script": "find src -name '*.rs' -exec sed -i 's/LegacyClient/HttpClient/g' {} +",
-                "hypothesis": "rename LegacyClient to HttpClient across src/*.rs"
-            }),
-            json!({
-                "mode": "append",
-                "script": "find src -name '*.rs' -exec sed -i 's/send_legacy/send_http/g' {} +",
-                "hypothesis": "rename send_legacy to send_http across src/*.rs"
-            }),
-            json!({
-                "mode": "done",
-                "script": "",
-                "hypothesis": "only single manual comment remains in residual"
-            }),
-        ]);
-        let recording = RecordingModel::new(mock, &cassette_path);
+            let mock = MockModel::with_responses(vec![
+                json!({
+                    "mode": "replace",
+                    "script": "find src -name '*.rs' -exec sed -i 's/LegacyClient/HttpClient/g' {} +",
+                    "hypothesis": "rename LegacyClient to HttpClient across src/*.rs"
+                }),
+                json!({
+                    "mode": "append",
+                    "script": "find src -name '*.rs' -exec sed -i 's/send_legacy/send_http/g' {} +",
+                    "hypothesis": "rename send_legacy to send_http across src/*.rs"
+                }),
+                json!({
+                    "mode": "done",
+                    "script": "",
+                    "hypothesis": "only single manual comment remains in residual"
+                }),
+            ]);
+            let recording = RecordingModel::new(mock, &cassette_path);
 
-        let opts = McsDeriveOptions {
-            max_iterations: 6,
-            max_stalls: 3,
-            check_determinism: true,
-            ..Default::default()
-        };
+            let opts = McsDeriveOptions {
+                max_iterations: 6,
+                max_stalls: 3,
+                check_determinism: true,
+                ..Default::default()
+            };
 
-        let out = derive_mcs(&backend, &base, &tip, &[], Some(&recording), &opts)
-            .await
-            .expect("derive_mcs should succeed");
+            let out = derive_mcs(&backend, &base, &tip, &[], Some(&recording), &opts)
+                .await
+                .expect("derive_mcs should succeed");
 
-        assert!(out.report.verified);
-        assert!(
-            out.report.final_total_cost < out.report.baseline_cost,
-            "expected MDL reduction: {} < {}",
-            out.report.final_total_cost,
-            out.report.baseline_cost
-        );
-        assert_eq!(out.report.iterations.len(), 3);
-        assert!(out.report.iterations.iter().all(|it| it.accepted));
-        assert!(out.script.body.contains("LegacyClient"));
-        assert!(out.script.body.contains("send_legacy"));
+            assert!(out.report.verified);
+            assert!(
+                out.report.final_total_cost < out.report.baseline_cost,
+                "expected MDL reduction: {} < {}",
+                out.report.final_total_cost,
+                out.report.baseline_cost
+            );
+            assert_eq!(out.report.iterations.len(), 3);
+            assert!(out.report.iterations.iter().all(|it| it.accepted));
+            assert!(out.script.body.contains("LegacyClient"));
+            assert!(out.script.body.contains("send_legacy"));
 
-        // Replay the exact same run offline from the recorded JSONL cassette
-        let replay = ReplayModel::from_jsonl_file(&cassette_path).unwrap();
-        let replayed = derive_mcs(&backend, &base, &tip, &[], Some(&replay), &opts)
-            .await
-            .expect("replay derive_mcs should succeed");
-        assert_eq!(replayed.script, out.script);
-        assert_eq!(replayed.report.final_total_cost, out.report.final_total_cost);
+            // Replay the exact same run offline from the recorded JSONL cassette
+            let replay = ReplayModel::from_jsonl_file(&cassette_path).unwrap();
+            let replayed = derive_mcs(&backend, &base, &tip, &[], Some(&replay), &opts)
+                .await
+                .expect("replay derive_mcs should succeed");
+            assert_eq!(replayed.script, out.script);
+            assert_eq!(
+                replayed.report.final_total_cost,
+                out.report.final_total_cost
+            );
         });
     }
 
     #[test]
     fn recovers_from_runtime_error_and_mdl_regression_via_lessons_log() {
         block_on(async {
-        let (_dir, backend, base, tip) = setup_bulk_rename_repo();
+            let (_dir, backend, base, tip) = setup_bulk_rename_repo();
 
-        let mock = MockModel::with_responses(vec![
-            // Iter 1: runtime failure (non-zero exit)
-            json!({
-                "mode": "replace",
-                "script": "false",
-                "hypothesis": "bad command that exits 1"
-            }),
-            // Iter 2: no-op script that increases total cost (body > 0, residual unchanged)
-            json!({
-                "mode": "replace",
-                "script": "find src -name '*.rs' -exec sed -i 's/NO_SUCH_TOKEN/X/g' {} +",
-                "hypothesis": "wrong token pattern"
-            }),
-            // Iter 3: real fix that reduces MDL dramatically
-            json!({
-                "mode": "replace",
-                "script": "find src -name '*.rs' -exec sed -i -e 's/LegacyClient/HttpClient/g' -e 's/send_legacy/send_http/g' {} +",
-                "hypothesis": "rename both symbols in one pass"
-            }),
-            json!({
-                "mode": "done",
-                "script": "",
-                "hypothesis": "done"
-            }),
-        ]);
+            let mock = MockModel::with_responses(vec![
+                // Iter 1: runtime failure (non-zero exit)
+                json!({
+                    "mode": "replace",
+                    "script": "false",
+                    "hypothesis": "bad command that exits 1"
+                }),
+                // Iter 2: no-op script that increases total cost (body > 0, residual unchanged)
+                json!({
+                    "mode": "replace",
+                    "script": "find src -name '*.rs' -exec sed -i 's/NO_SUCH_TOKEN/X/g' {} +",
+                    "hypothesis": "wrong token pattern"
+                }),
+                // Iter 3: real fix that reduces MDL dramatically
+                json!({
+                    "mode": "replace",
+                    "script": "find src -name '*.rs' -exec sed -i -e 's/LegacyClient/HttpClient/g' -e 's/send_legacy/send_http/g' {} +",
+                    "hypothesis": "rename both symbols in one pass"
+                }),
+                json!({
+                    "mode": "done",
+                    "script": "",
+                    "hypothesis": "done"
+                }),
+            ]);
 
-        let opts = McsDeriveOptions {
-            max_iterations: 6,
-            max_stalls: 3,
-            ..Default::default()
-        };
+            let opts = McsDeriveOptions {
+                max_iterations: 6,
+                max_stalls: 3,
+                ..Default::default()
+            };
 
-        let out = derive_mcs(&backend, &base, &tip, &[], Some(&mock), &opts)
-            .await
-            .expect("derive_mcs should recover");
+            let out = derive_mcs(&backend, &base, &tip, &[], Some(&mock), &opts)
+                .await
+                .expect("derive_mcs should recover");
 
-        assert!(out.report.verified);
-        assert_eq!(out.lessons.len(), 3);
-        assert!(matches!(
-            out.lessons[0].outcome,
-            LessonOutcome::RejectedRuntime { .. }
-        ));
-        assert!(matches!(
-            out.lessons[1].outcome,
-            LessonOutcome::RejectedNoImprovement { .. }
-        ));
-        assert!(matches!(
-            out.lessons[2].outcome,
-            LessonOutcome::Accepted { .. }
-        ));
-        assert!(out.report.final_total_cost < out.report.baseline_cost);
+            assert!(out.report.verified);
+            assert_eq!(out.lessons.len(), 3);
+            assert!(matches!(
+                out.lessons[0].outcome,
+                LessonOutcome::RejectedRuntime { .. }
+            ));
+            assert!(matches!(
+                out.lessons[1].outcome,
+                LessonOutcome::RejectedNoImprovement { .. }
+            ));
+            assert!(matches!(
+                out.lessons[2].outcome,
+                LessonOutcome::Accepted { .. }
+            ));
+            assert!(out.report.final_total_cost < out.report.baseline_cost);
         });
     }
 
     #[test]
     fn stops_early_after_max_stalls() {
         block_on(async {
-        let (_dir, backend, base, tip) = setup_bulk_rename_repo();
+            let (_dir, backend, base, tip) = setup_bulk_rename_repo();
 
-        let mock = MockModel::with_responses(vec![
-            json!({ "mode": "replace", "script": "true", "hypothesis": "noop 1" }),
-            json!({ "mode": "replace", "script": "true", "hypothesis": "noop 2" }),
-            json!({ "mode": "replace", "script": "true", "hypothesis": "should not be called" }),
-        ]);
+            let mock = MockModel::with_responses(vec![
+                json!({ "mode": "replace", "script": "true", "hypothesis": "noop 1" }),
+                json!({ "mode": "replace", "script": "true", "hypothesis": "noop 2" }),
+                json!({ "mode": "replace", "script": "true", "hypothesis": "should not be called" }),
+            ]);
 
-        let opts = McsDeriveOptions {
-            max_iterations: 5,
-            max_stalls: 2,
-            ..Default::default()
-        };
+            let opts = McsDeriveOptions {
+                max_iterations: 5,
+                max_stalls: 2,
+                ..Default::default()
+            };
 
-        let out = derive_mcs(&backend, &base, &tip, &[], Some(&mock), &opts)
-            .await
-            .expect("derive_mcs should stop cleanly after max_stalls");
+            let out = derive_mcs(&backend, &base, &tip, &[], Some(&mock), &opts)
+                .await
+                .expect("derive_mcs should stop cleanly after max_stalls");
 
-        assert!(out.report.verified);
-        assert_eq!(out.report.iterations.len(), 2);
-        assert_eq!(out.report.final_total_cost, out.report.baseline_cost);
-        assert!(out.script.body.is_empty());
+            assert!(out.report.verified);
+            assert_eq!(out.report.iterations.len(), 2);
+            assert_eq!(out.report.final_total_cost, out.report.baseline_cost);
+            assert!(out.script.body.is_empty());
         });
     }
 

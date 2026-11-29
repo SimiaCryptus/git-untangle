@@ -50,13 +50,23 @@ fn single_commit_installs_git_replace_ref_and_is_idempotent() {
     git(r, &["add", "-A"]);
     git(r, &["commit", "-q", "-m", "tangled a and b"]);
     let tip = git(r, &["rev-parse", "HEAD"]);
-    let orig_tip_tree = git(r, &["--no-replace-objects", "rev-parse", &format!("{tip}^{{tree}}")]);
+    let orig_tip_tree = git(
+        r,
+        &[
+            "--no-replace-objects",
+            "rev-parse",
+            &format!("{tip}^{{tree}}"),
+        ],
+    );
 
     // 1. Dry run must NOT install a replace ref
     let dry = run_untangle(r, &["HEAD", "--no-llm", "--dry-run", "--json"]);
     assert!(dry.status.success());
     let refs_after_dry = git(r, &["replace", "-l"]);
-    assert!(refs_after_dry.is_empty(), "dry-run must not create replace refs");
+    assert!(
+        refs_after_dry.is_empty(),
+        "dry-run must not create replace refs"
+    );
 
     // 2. --no-replace must NOT install a replace ref
     let no_rep = run_untangle(
@@ -72,7 +82,10 @@ fn single_commit_installs_git_replace_ref_and_is_idempotent() {
     );
     assert!(no_rep.status.success());
     let refs_after_no_rep = git(r, &["replace", "-l"]);
-    assert!(refs_after_no_rep.is_empty(), "--no-replace must not create replace refs");
+    assert!(
+        refs_after_no_rep.is_empty(),
+        "--no-replace must not create replace refs"
+    );
 
     // 3. Default run installs refs/replace/<tip> -> <exploded head>
     let out = run_untangle(
@@ -110,16 +123,7 @@ fn single_commit_installs_git_replace_ref_and_is_idempotent() {
     );
 
     // 4. Running untangle a second time on HEAD is idempotent because GitCliBackend uses --no-replace-objects
-    let out2 = run_untangle(
-        r,
-        &[
-            "HEAD",
-            "--no-llm",
-            "--emit",
-            "replace",
-            "--json",
-        ],
-    );
+    let out2 = run_untangle(r, &["HEAD", "--no-llm", "--emit", "replace", "--json"]);
     assert!(
         out2.status.success(),
         "second untangle failed: {}",
@@ -156,7 +160,16 @@ fn per_commit_explodes_each_commit_in_order_without_squashing_and_installs_repla
     let c1_tree = git(r, &["rev-parse", &format!("{c1}^{{tree}}")]);
 
     // Commit 2: empty commit (tests reparenting continuity across empty commits)
-    git(r, &["commit", "-q", "--allow-empty", "-m", "commit 2: empty marker"]);
+    git(
+        r,
+        &[
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "commit 2: empty marker",
+        ],
+    );
     let c2 = git(r, &["rev-parse", "HEAD"]);
     let c2_tree = git(r, &["rev-parse", &format!("{c2}^{{tree}}")]);
 
@@ -195,17 +208,31 @@ fn per_commit_explodes_each_commit_in_order_without_squashing_and_installs_repla
     assert_eq!(summary["replace_refs"].as_array().unwrap().len(), 3);
 
     // Branch tree matches original C3 tree byte-for-byte
-    let branch_tree = git(r, &["--no-replace-objects", "rev-parse", "untangled/per-commit^{tree}"]);
+    let branch_tree = git(
+        r,
+        &[
+            "--no-replace-objects",
+            "rev-parse",
+            "untangled/per-commit^{tree}",
+        ],
+    );
     assert_eq!(branch_tree, c3_tree);
 
     // Every commit C1, C2, C3 has a git replace ref whose tree matches its original tree
     for (cid, expected_tree) in [(&c1, &c1_tree), (&c2, &c2_tree), (&c3, &c3_tree)] {
         let rref = format!("refs/replace/{cid}");
         let replacement = git(r, &["--no-replace-objects", "rev-parse", &rref]);
-        assert_ne!(&replacement, cid, "replace ref for {cid} should point to new commit");
+        assert_ne!(
+            &replacement, cid,
+            "replace ref for {cid} should point to new commit"
+        );
         let rep_tree = git(
             r,
-            &["--no-replace-objects", "rev-parse", &format!("{replacement}^{{tree}}")],
+            &[
+                "--no-replace-objects",
+                "rev-parse",
+                &format!("{replacement}^{{tree}}"),
+            ],
         );
         assert_eq!(&rep_tree, expected_tree);
     }
@@ -234,7 +261,10 @@ fn per_commit_explodes_each_commit_in_order_without_squashing_and_installs_repla
             saw_v2_after_v1 = true;
         }
     }
-    assert!(saw_v1, "per-commit must preserve intermediate commit 1 state (alpha v1)");
+    assert!(
+        saw_v1,
+        "per-commit must preserve intermediate commit 1 state (alpha v1)"
+    );
     assert!(
         saw_v2_after_v1,
         "per-commit must apply commit 3 (alpha v2) strictly after commit 1 (alpha v1)"

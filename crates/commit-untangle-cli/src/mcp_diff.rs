@@ -85,11 +85,27 @@ impl DiffScope {
                     | "--exit-code" | "--quiet" | "--check" | "--no-pager" => {
                         // Presentation/status-only flags: handled by individual tools.
                     }
-                    "-w" | "--ignore-all-space" | "-b" | "--ignore-space-change"
-                    | "--ignore-space-at-eol" | "--ignore-cr-at-eol" | "--ignore-blank-lines"
-                    | "-R" | "--patience" | "--histogram" | "--minimal" | "--myers"
-                    | "--no-renames" | "--find-copies-harder" | "-W" | "--function-context"
-                    | "-M" | "--find-renames" | "-C" | "--find-copies" | "--ignore-submodules"
+                    "-w"
+                    | "--ignore-all-space"
+                    | "-b"
+                    | "--ignore-space-change"
+                    | "--ignore-space-at-eol"
+                    | "--ignore-cr-at-eol"
+                    | "--ignore-blank-lines"
+                    | "-R"
+                    | "--patience"
+                    | "--histogram"
+                    | "--minimal"
+                    | "--myers"
+                    | "--no-renames"
+                    | "--find-copies-harder"
+                    | "-W"
+                    | "--function-context"
+                    | "-M"
+                    | "--find-renames"
+                    | "-C"
+                    | "--find-copies"
+                    | "--ignore-submodules"
                     | "--no-ext-diff" => {
                         scope.diff_flags.push(arg.clone());
                     }
@@ -100,15 +116,10 @@ impl DiffScope {
                             i += 1;
                         }
                     }
-                    other
-                        if other.starts_with("--stat=")
-                            || other.starts_with("--dirstat=") =>
-                    {
+                    other if other.starts_with("--stat=") || other.starts_with("--dirstat=") => {
                         scope.user_requested_summary_only = true;
                     }
-                    other
-                        if other.starts_with("--color=")
-                            || other.starts_with("--word-diff") => {}
+                    other if other.starts_with("--color=") || other.starts_with("--word-diff") => {}
                     other
                         if other.starts_with("--find-renames=")
                             || other.starts_with("--find-copies=")
@@ -214,7 +225,11 @@ impl DiffScope {
                 return true;
             }
             // Pathspec globs or git pathspec magic (`:(...)`) are delegated to Git.
-            if spec.contains('*') || spec.contains('?') || spec.contains('[') || spec.starts_with(":(") {
+            if spec.contains('*')
+                || spec.contains('?')
+                || spec.contains('[')
+                || spec.starts_with(":(")
+            {
                 return true;
             }
             let norm_spec = normalize_rel_path(spec);
@@ -320,12 +335,9 @@ impl DiffScope {
         let a = &self.revs[0];
         let b = &self.revs[1];
         if self.merge_base {
-            let mb = run_git_readonly(
-                repo_dir,
-                &["merge-base".to_owned(), a.clone(), b.clone()],
-            )?
-            .trim()
-            .to_owned();
+            let mb = run_git_readonly(repo_dir, &["merge-base".to_owned(), a.clone(), b.clone()])?
+                .trim()
+                .to_owned();
             Ok((DiffSide::Rev(mb), DiffSide::Rev(b.clone())))
         } else {
             Ok((DiffSide::Rev(a.clone()), DiffSide::Rev(b.clone())))
@@ -371,7 +383,12 @@ fn is_git_revision(repo_dir: &Path, candidate: &str) -> bool {
     }
     Command::new("git")
         .current_dir(repo_dir)
-        .args(["rev-parse", "--verify", "--quiet", &format!("{candidate}^{{object}}")])
+        .args([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{candidate}^{{object}}"),
+        ])
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()
         .map(|o| o.status.success())
@@ -576,11 +593,7 @@ pub fn execute_diff_tool(
     }
 }
 
-fn tool_git_diff_stat(
-    repo_dir: &Path,
-    scope: &DiffScope,
-    args: &Value,
-) -> Result<String, String> {
+fn tool_git_diff_stat(repo_dir: &Path, scope: &DiffScope, args: &Value) -> Result<String, String> {
     let max_bytes = clamp_max_bytes(args);
     let req_path = args.get("path").and_then(Value::as_str);
 
@@ -617,11 +630,7 @@ fn tool_git_diff_stat(
     Ok(cap_output(&combined, max_bytes))
 }
 
-fn tool_git_diff_patch(
-    repo_dir: &Path,
-    scope: &DiffScope,
-    args: &Value,
-) -> Result<String, String> {
+fn tool_git_diff_patch(repo_dir: &Path, scope: &DiffScope, args: &Value) -> Result<String, String> {
     let max_bytes = clamp_max_bytes(args);
     let req_path = args.get("path").and_then(Value::as_str);
 
@@ -872,7 +881,14 @@ mod tests {
         let dir = Path::new(".");
         let scope = DiffScope::from_diff_args(
             dir,
-            &os(&["-w", "--histogram", "main..HEAD", "--", "src/", "Cargo.toml"]),
+            &os(&[
+                "-w",
+                "--histogram",
+                "main..HEAD",
+                "--",
+                "src/",
+                "Cargo.toml",
+            ]),
         );
         assert!(!scope.cached);
         assert!(!scope.merge_base);

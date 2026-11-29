@@ -8,9 +8,7 @@ use tokio::io::{
 };
 
 use crate::chat::truncate_utf8_bytes;
-use crate::mcp_diff::{
-    execute_diff_tool, mcp_diff_tool_schemas, DiffScope, MCP_DIFF_SERVER_NAME,
-};
+use crate::mcp_diff::{execute_diff_tool, mcp_diff_tool_schemas, DiffScope, MCP_DIFF_SERVER_NAME};
 use crate::mcp_git::{execute_git_dispatch_tool, mcp_git_tool_schemas, MCP_GIT_SERVER_NAME};
 use crate::mcp_mergetool::{
     execute_mergetool_tool, mcp_mergetool_schemas, MCP_MERGETOOL_SERVER_NAME,
@@ -903,7 +901,10 @@ fn read_single_git_note(
     })
 }
 
-fn list_note_targets_in_ref(repo_dir: &Path, notes_ref: &str) -> Result<Vec<(String, String)>, String> {
+fn list_note_targets_in_ref(
+    repo_dir: &Path,
+    notes_ref: &str,
+) -> Result<Vec<(String, String)>, String> {
     let output = Command::new("git")
         .current_dir(repo_dir)
         .args(["notes", &format!("--ref={notes_ref}"), "list"])

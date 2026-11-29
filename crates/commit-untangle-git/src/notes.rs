@@ -252,7 +252,13 @@ impl GitCliBackend {
         if code != 0 {
             return Ok(false);
         }
-        self.git_exec(self.root(), &["update-ref", "-d", ref_name], &[], None, &[0])?;
+        self.git_exec(
+            self.root(),
+            &["update-ref", "-d", ref_name],
+            &[],
+            None,
+            &[0],
+        )?;
         Ok(true)
     }
 
@@ -263,13 +269,8 @@ impl GitCliBackend {
         path: &str,
     ) -> Result<Option<String>, GitError> {
         let spec = format!("{commit_oid}:{path}");
-        let (code, stdout, _) = self.git_exec(
-            self.root(),
-            &["show", &spec],
-            &[],
-            None,
-            &[0, 128],
-        )?;
+        let (code, stdout, _) =
+            self.git_exec(self.root(), &["show", &spec], &[], None, &[0, 128])?;
         if code != 0 {
             return Ok(None);
         }
@@ -278,13 +279,8 @@ impl GitCliBackend {
 
     /// Reads a Git config value (`git config --get <key>`), returning `Ok(None)` if unset.
     pub fn get_config(&self, key: &str) -> Result<Option<String>, GitError> {
-        let (code, stdout, _) = self.git_exec(
-            self.root(),
-            &["config", "--get", key],
-            &[],
-            None,
-            &[0, 1],
-        )?;
+        let (code, stdout, _) =
+            self.git_exec(self.root(), &["config", "--get", key], &[], None, &[0, 1])?;
         if code != 0 {
             return Ok(None);
         }

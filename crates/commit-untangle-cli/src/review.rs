@@ -570,7 +570,10 @@ fn resolve_cli_span(args: &ReviewAddArgs) -> Result<CodeSpan> {
     }
     if let Some(el) = args.end_line {
         if el < span.start_line {
-            bail!("--end-line ({el}) must be >= start line ({})", span.start_line);
+            bail!(
+                "--end-line ({el}) must be >= start line ({})",
+                span.start_line
+            );
         }
         span.end_line = el;
     }
@@ -1147,9 +1150,7 @@ fn cmd_show(backend: &GitCliBackend, args: ReviewShowArgs) -> Result<i32> {
     if args.json {
         println!("{}", serde_json::to_string_pretty(&filtered)?);
     } else {
-        let subject = backend
-            .commit_subject(&commit_oid)
-            .unwrap_or_default();
+        let subject = backend.commit_subject(&commit_oid).unwrap_or_default();
         println!(
             "commit {}  {}",
             &commit_oid[..commit_oid.len().min(12)],

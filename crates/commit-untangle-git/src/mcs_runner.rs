@@ -347,9 +347,11 @@ impl McsWorktreeEvaluator {
         }
 
         run_git_in_dir(self.worktree.path(), &["add", "-A"], None)?;
-        let mid_tree = String::from_utf8_lossy(
-            &run_git_in_dir(self.worktree.path(), &["write-tree"], None)?,
-        )
+        let mid_tree = String::from_utf8_lossy(&run_git_in_dir(
+            self.worktree.path(),
+            &["write-tree"],
+            None,
+        )?)
         .trim()
         .to_owned();
 
@@ -425,9 +427,11 @@ impl McsWorktreeEvaluator {
         }
 
         run_git_in_dir(self.worktree.path(), &["add", "-A"], None)?;
-        let final_tree = String::from_utf8_lossy(
-            &run_git_in_dir(self.worktree.path(), &["write-tree"], None)?,
-        )
+        let final_tree = String::from_utf8_lossy(&run_git_in_dir(
+            self.worktree.path(),
+            &["write-tree"],
+            None,
+        )?)
         .trim()
         .to_owned();
 
@@ -483,9 +487,11 @@ impl McsWorktreeEvaluator {
             return Ok(false);
         }
         run_git_in_dir(self.worktree.path(), &["add", "-A"], None)?;
-        let final_tree = String::from_utf8_lossy(
-            &run_git_in_dir(self.worktree.path(), &["write-tree"], None)?,
-        )
+        let final_tree = String::from_utf8_lossy(&run_git_in_dir(
+            self.worktree.path(),
+            &["write-tree"],
+            None,
+        )?)
         .trim()
         .to_owned();
         Ok(final_tree == tip_tree)
@@ -600,11 +606,7 @@ fn run_sandboxed_script(
     }
 }
 
-fn ls_tree_blob_mode_and_oid(
-    dir: &Path,
-    tree: &str,
-    path: &str,
-) -> Option<(String, String)> {
+fn ls_tree_blob_mode_and_oid(dir: &Path, tree: &str, path: &str) -> Option<(String, String)> {
     let out = run_git_in_dir(dir, &["ls-tree", tree, "--", path], None).ok()?;
     let line = std::str::from_utf8(&out).ok()?.lines().next()?;
     let (meta, _) = line.split_once('\t')?;
@@ -696,8 +698,15 @@ pub fn compute_optimized_residual(
     }
 
     if has_non_utf8 {
-        let mut fallback_args: Vec<&str> =
-            vec!["diff", "-M", "-U0", "--binary", "--full-index", from_tree, to_tree];
+        let mut fallback_args: Vec<&str> = vec![
+            "diff",
+            "-M",
+            "-U0",
+            "--binary",
+            "--full-index",
+            from_tree,
+            to_tree,
+        ];
         if !pathspecs.is_empty() {
             fallback_args.push("--");
             for p in pathspecs {
@@ -910,11 +919,11 @@ fn read_tail(path: &Path, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::GitCliBackend;
     use commit_untangle_core::mcs::{
         McsMetadata, McsMetric, McsScript, DEFAULT_ALLOWED_TOOLS, DEFAULT_NOTES_REF,
         MCS_FORMAT_VERSION,
     };
-    use crate::GitCliBackend;
 
     fn init_temp_repo() -> (TempDir, GitCliBackend, String, String, String, String) {
         let dir = TempDir::new("git-mcs-repo-test").unwrap();
@@ -935,7 +944,11 @@ mod tests {
             .trim()
             .to_owned();
 
-        fs::write(root.join("src/a.txt"), "hello HttpClient\nkeep me\n// extra manual line\n").unwrap();
+        fs::write(
+            root.join("src/a.txt"),
+            "hello HttpClient\nkeep me\n// extra manual line\n",
+        )
+        .unwrap();
         fs::write(root.join("src/b.txt"), "use HttpClient;\n").unwrap();
         run_git_in_dir(root, &["add", "-A"], None).unwrap();
         run_git_in_dir(root, &["commit", "-q", "-m", "migrate client"], None).unwrap();
@@ -955,7 +968,10 @@ mod tests {
     fn notes_crud_preserves_exact_bytes() {
         let (_dir, backend, _base, tip, _base_tree, _tip_tree) = init_temp_repo();
 
-        assert!(backend.read_note(DEFAULT_NOTES_REF, &tip).unwrap().is_none());
+        assert!(backend
+            .read_note(DEFAULT_NOTES_REF, &tip)
+            .unwrap()
+            .is_none());
         assert!(backend.list_notes(DEFAULT_NOTES_REF).unwrap().is_empty());
 
         let payload = b"#!/usr/bin/env bash\n# mcs:version 1\nset -euo pipefail\n";
@@ -980,7 +996,10 @@ mod tests {
 
         assert!(backend.remove_note(DEFAULT_NOTES_REF, &tip).unwrap());
         assert!(!backend.remove_note(DEFAULT_NOTES_REF, &tip).unwrap());
-        assert!(backend.read_note(DEFAULT_NOTES_REF, &tip).unwrap().is_none());
+        assert!(backend
+            .read_note(DEFAULT_NOTES_REF, &tip)
+            .unwrap()
+            .is_none());
     }
 
     #[test]

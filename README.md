@@ -9,15 +9,19 @@
 ### From Source (Cargo)
 
 ```bash
+# Optional: build the embedded GitScope server UI bundle before installing
+(cd gitscope && npm ci && npm run build:server)
+
 cargo install --path crates/commit-untangle-cli
 ```
 
-This installs `git-untangle`, `git-chat`, `git-mcs`, and `git-review` onto `PATH`. Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
+This installs `git-untangle`, `git-chat`, `git-mcs`, `git-review`, and `git-scope` onto `PATH`. Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
 
 ```bash
 git untangle HEAD --no-llm
 git mcs HEAD --model anthropic::claude-sonnet-4-5
 git review start security-audit
+git scope
 git chat untangle main...feature --no-llm
 git chat status   # ordinary Git commands forward transparently to `git`
 ```
@@ -39,6 +43,7 @@ git-untangle --generate-manpage > /usr/local/share/man/man1/git-untangle.1
 git-chat --generate-manpage > /usr/local/share/man/man1/git-chat.1
 git-mcs --generate-manpage > /usr/local/share/man/man1/git-mcs.1
 git-review --generate-manpage > /usr/local/share/man/man1/git-review.1
+git-scope --generate-manpage > /usr/local/share/man/man1/git-scope.1
 ```
 
 ## Quick Start
@@ -116,6 +121,10 @@ git review edit <comment-id> -m "Updated comment body."
 git review rm <comment-id>
 git review verify
 git review end
+
+# Launch the embedded GitScope visual Git UI for the current repository
+git scope
+git scope --port 7878 --no-open
 ```
 
 ## Supported LLM Providers
