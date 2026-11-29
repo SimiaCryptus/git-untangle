@@ -880,11 +880,21 @@ fn host_tool_search_dirs() -> Vec<PathBuf> {
         let mut cur = git_path.parent();
         for _ in 0..3 {
             let Some(dir) = cur else { break };
-            for rel in [Path::new("usr").join("bin"), PathBuf::from("bin")] {
-                let candidate = dir.join(rel);
-                if candidate.is_dir() && !dirs.iter().any(|d| d == &candidate) {
-                    dirs.push(candidate);
-                }
+            // Prefer `usr\bin` over `bin`: Git for Windows's `bin\bash.exe`
+            // wrapper unconditionally prepends `usr\bin` to `PATH`, bypassing
+            // the sandbox's restricted `PATH`.
+            let usr_bin = dir.join("usr").join("bin");
+            if usr_bin.is_dir() {
+                dirs.retain(|d| d != &usr_bin);
+                let insert_at = dirs
+                    .iter()
+                    .position(|d| d == &dir.join("bin"))
+                    .unwrap_or(dirs.len());
+                dirs.insert(insert_at, usr_bin);
+            }
+            let bin = dir.join("bin");
+            if bin.is_dir() && !dirs.iter().any(|d| d == &bin) {
+                dirs.push(bin);
             }
             cur = dir.parent();
         }
