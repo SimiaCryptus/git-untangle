@@ -1016,8 +1016,14 @@ mod tests {
             .unwrap();
         assert!(res.success, "stderr: {}", res.stderr_tail);
         assert!(res.roundtrip_verified, "err: {:?}", res.verify_error);
-        assert!(!res.residual.is_empty());
-        let residual_text = String::from_utf8_lossy(res.residual.as_slice());
+        assert!(!res.residual.is_empty() || !res.replaced_files.is_empty());
+        let mut residual_text = res
+            .replaced_files
+            .iter()
+            .map(|rf| rf.content.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        residual_text.push_str(&String::from_utf8_lossy(res.residual.as_slice()));
         assert!(residual_text.contains("// extra manual line"));
         assert!(!residual_text.contains("LegacyClient"));
 
@@ -1039,6 +1045,8 @@ mod tests {
                 model: None,
             },
             body: body.to_owned(),
+            deleted_files: res.deleted_files,
+            replaced_files: res.replaced_files,
             residual: res.residual,
         };
         let rendered = mcs.render();
