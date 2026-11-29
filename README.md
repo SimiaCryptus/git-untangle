@@ -91,6 +91,7 @@ git mcs -n inf --model anthropic::claude-sonnet-4-5        # entire history (con
 git mcs --all --model anthropic::claude-sonnet-4-5         # all commits across all branches
 git mcs --verify -n 5                                      # list and validate MCS notes across last 5 commits
 git mcs --prune --all                                      # remove invalid or non-compressing MCS notes across all branches
+git mcs --split -n 5                                       # explode commits into mcs:body + mcs:residual via git replace
 git mcs show HEAD --stats
 git mcs verify HEAD
 git mcs apply HEAD --body-only   # replay only the scripted refactor onto another branch

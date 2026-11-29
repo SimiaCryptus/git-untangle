@@ -810,3 +810,152 @@ fn zero_context_and_whole_file_replacement_optimize_residual_and_reject_cat_body
     );
     assert!(backend.read_note("refs/notes/mcs", &tip).unwrap().is_none());
 }
+
+#[test]
+fn split_explodes_commits_into_body_and_residual_via_git_replace() {
+    let dir = TempDir::new("git-mcs-split").unwrap();
+    let root = dir.path();
+
+    git(root, &["init", "-q"]);
+    git(root, &["config", "user.name", "Test User"]);
+    git(root, &["config", "user.email", "test@example.com"]);
+
+    fs::create_dir_all(root.join("src")).unwrap();
+    let tail = "// stable lines\npub fn a() -> i32 { 1 }\npub fn b() -> i32 { 2 }\npub fn c() -> i32 { 3 }\n";
+    for i in 1..=5 {
+        fs::write(
+            root.join(format!("src/f{i}.rs")),
+            format!("pub fn f{i}(x: AlphaV1) -> AlphaV1 {{ x }}\n{tail}"),
+        )
+        .unwrap();
+    }
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "base"]);
+    let c1 = git(root, &["rev-parse", "HEAD"]);
+
+    // Commit 2: bulk rename AlphaV1 -> AlphaV2 + hand-edited residual in src/f1.rs
+    for i in 1..=5 {
+        let mut s = format!("pub fn f{i}(x: AlphaV2) -> AlphaV2 {{ x }}\n{tail}");
+        if i == 1 {
+            s.push_str("// c2 manual residual\n");
+        }
+        fs::write(root.join(format!("src/f{i}.rs")), s).unwrap();
+    }
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "commit 2"]);
+    let c2 = git(root, &["rev-parse", "HEAD"]);
+
+    // Commit 3: bulk rename AlphaV2 -> AlphaV3 + hand-edited residual in src/f2.rs
+    for i in 1..=5 {
+        let mut s = format!("pub fn f{i}(x: AlphaV3) -> AlphaV3 {{ x }}\n{tail}");
+        if i == 1 {
+            s.push_str("// c2 manual residual\n");
+        }
+        if i == 2 {
+            s.push_str("// c3 manual residual\n");
+        }
+        fs::write(root.join(format!("src/f{i}.rs")), s).unwrap();
+    }
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "commit 3"]);
+    let c3 = git(root, &["rev-parse", "HEAD"]);
+
+    let (backend, _) = GitCliBackend::discover(root).unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+
+    // Derive and store MCS notes on c2 and c3
+    for (base, tip, from_sym, to_sym) in [
+        (&c1, &c2, "AlphaV1", "AlphaV2"),
+        (&c2, &c3, "AlphaV2", "AlphaV3"),
+    ] {
+        let mock = MockModel::with_responses(vec![
+            json!({
+                "mode": "replace",
+                "script": format!("find src -name '*.rs' -exec sed -i 's/{from_sym}/{to_sym}/g' {{}} +"),
+                "hypothesis": format!("rename {from_sym} -> {to_sym}")
+            }),
+            json!({
+                "mode": "done",
+                "script": "",
+                "hypothesis": "done"
+            }),
+        ]);
+        let out = rt
+            .block_on(derive_mcs(
+                &backend,
+                base,
+                tip,
+                &[],
+                Some(&mock),
+                &McsDeriveOptions::default(),
+            ))
+            .unwrap();
+        backend
+            .write_note("refs/notes/mcs", tip, out.script.render().as_slice(), true)
+            .unwrap();
+    }
+
+    let orig_head_tree = git(root, &["rev-parse", "HEAD^{tree}"]);
+
+    // Split the last 2 commits via `git mcs --split -n 2 --json`
+    let split_out = run_mcs(root, &["--split", "-n", "2", "--json"]);
+    assert!(
+        split_out.status.success(),
+        "split failed: {}",
+        String::from_utf8_lossy(&split_out.stderr)
+    );
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&split_out.stdout).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["status"], "split");
+    assert_eq!(rows[1]["status"], "split");
+
+    // Chained `git replace` transparently shows the exploded 5-commit history!
+    let log_subjects: Vec<String> = git(root, &["log", "--format=%s"])
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        log_subjects,
+        vec![
+            "commit 3 [mcs:residual]",
+            "commit 3 [mcs:body]",
+            "commit 2 [mcs:residual]",
+            "commit 2 [mcs:body]",
+            "base",
+        ]
+    );
+
+    // Original un-replaced history is untouched
+    let raw_subjects: Vec<String> = git(root, &["--no-replace-objects", "log", "--format=%s"])
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(raw_subjects, vec!["commit 3", "commit 2", "base"]);
+
+    // Tree at HEAD is byte-for-byte identical
+    assert_eq!(git(root, &["rev-parse", "HEAD^{tree}"]), orig_head_tree);
+
+    // HEAD (commit 3 [mcs:residual]) contains only the manual comment in src/f2.rs
+    let res_diff = git(root, &["show", "--format=", "HEAD"]);
+    assert!(res_diff.contains("// c3 manual residual"));
+    assert!(!res_diff.contains("AlphaV2"));
+
+    // HEAD~1 (commit 3 [mcs:body]) contains only the scripted rename
+    let body_diff = git(root, &["show", "--format=", "HEAD~1"]);
+    assert!(body_diff.contains("AlphaV3"));
+    assert!(!body_diff.contains("// c3 manual residual"));
+
+    // `git replace -l` links both original commits
+    let replaces = git(root, &["replace", "-l"]);
+    assert!(replaces.contains(&c2));
+    assert!(replaces.contains(&c3));
+
+    // Re-running `--split -n 2` without `--force` is idempotent and skips existing replace refs
+    let again = run_mcs(root, &["--split", "-n", "2", "--json"]);
+    assert!(again.status.success());
+    let again_rows: Vec<serde_json::Value> = serde_json::from_slice(&again.stdout).unwrap();
+    assert!(again_rows.iter().all(|r| r["status"] == "skipped"));
+}

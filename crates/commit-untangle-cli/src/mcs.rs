@@ -90,6 +90,8 @@ pub enum McsCommand {
     Apply(McsApplyArgs),
     /// List commits that have stored MCS notes
     List(McsListArgs),
+    /// Explode commits with MCS notes into body + residual commits linked via `git replace`
+    Split(McsSplitArgs),
     /// Remove the stored MCS note from a revision
     Rm(McsRmArgs),
 }
@@ -119,6 +121,10 @@ pub struct McsDeriveArgs {
     /// Like --verify, but removes MCS notes that are invalid or fail compression criteria
     #[arg(long = "prune")]
     pub prune: bool,
+
+    /// Explode commits with MCS notes into body + residual commits linked via `git replace`
+    #[arg(long = "split")]
+    pub split: bool,
 
     /// Explicit base revision (equivalent to <BASE>..<REVISION>)
     #[arg(long = "base", value_name = "REV")]
@@ -314,6 +320,49 @@ pub struct McsListArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct McsSplitArgs {
+    /// Revision whose MCS note to split into body + residual commits [default: HEAD]
+    #[arg(value_name = "REV")]
+    pub rev: Option<String>,
+
+    /// Split commits across the last N commits (or 'inf' for entire history)
+    #[arg(short = 'n', long = "max-count", value_name = "N|inf")]
+    pub max_count: Option<CommitCount>,
+
+    /// Split commits reachable from all branches
+    #[arg(long = "all")]
+    pub all: bool,
+
+    /// Overwrite existing `git replace` refs if already present
+    #[arg(short = 'f', long = "force")]
+    pub force: bool,
+
+    /// Compute body/residual trees without creating commits or `git replace` refs
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
+
+    /// Additional whitelisted tools required by the script
+    #[arg(long = "allow-tool", value_name = "TOOL")]
+    pub allow_tool: Vec<String>,
+
+    /// Script execution timeout in seconds
+    #[arg(long = "timeout", value_name = "SECS")]
+    pub timeout: Option<u64>,
+
+    /// Print split results as JSON
+    #[arg(long = "json")]
+    pub json_stdout: bool,
+
+    /// Suppress non-essential status messages on stderr
+    #[arg(short = 'q', long = "quiet")]
+    pub quiet: bool,
+
+    /// Optional repository pathspecs restricting commit traversal
+    #[arg(last = true, value_name = "PATHSPECS")]
+    pub pathspecs: Vec<String>,
+}
+
+#[derive(Debug, Args)]
 pub struct McsRmArgs {
     /// Revision whose MCS note to remove [default: HEAD]
     #[arg(value_name = "REV")]
@@ -331,6 +380,7 @@ fn normalize_mcs_argv(args: Vec<OsString>) -> Vec<OsString> {
         "verify",
         "apply",
         "list",
+        "split",
         "rm",
         "help",
         "-h",
@@ -442,6 +492,7 @@ where
             yes: false,
             verify: false,
             prune: false,
+            split: false,
             base: None,
             min_savings_bytes: None,
             min_compression_percent: None,
@@ -473,6 +524,7 @@ where
         McsCommand::Verify(args) => cmd_verify(&backend, &defaults, &notes_ref, args),
         McsCommand::Apply(args) => cmd_apply(&backend, &defaults, &notes_ref, args),
         McsCommand::List(args) => cmd_list(&backend, &notes_ref, args),
+        McsCommand::Split(args) => cmd_split(&backend, &defaults, &notes_ref, args),
         McsCommand::Rm(args) => cmd_rm(&backend, &notes_ref, args),
     }
 }
@@ -654,6 +706,26 @@ async fn cmd_derive(
     notes_ref: &str,
     args: McsDeriveArgs,
 ) -> i32 {
+    if args.split {
+        return cmd_split(
+            backend,
+            defaults,
+            notes_ref,
+            McsSplitArgs {
+                rev: args.target,
+                max_count: args.max_count,
+                all: args.all,
+                force: args.force,
+                dry_run: false,
+                allow_tool: args.allow_tool,
+                timeout: args.timeout,
+                json_stdout: args.json_stdout,
+                quiet: args.quiet,
+                pathspecs: args.pathspecs,
+            },
+        );
+    }
+
     if args.verify || args.prune {
         return cmd_verify(
             backend,
@@ -1903,6 +1975,615 @@ fn cmd_list(backend: &GitCliBackend, notes_ref: &str, args: McsListArgs) -> i32 
     }
 
     EXIT_OK
+}
+
+fn resolve_commit_list_no_replace(
+    backend: &GitCliBackend,
+    target: Option<&str>,
+    max_count: Option<CommitCount>,
+    all: bool,
+    pathspecs: &[String],
+) -> std::result::Result<Vec<String>, i32> {
+    let mut cmd_args: Vec<String> = vec!["--no-replace-objects".to_owned(), "rev-list".to_owned()];
+    if let Some(CommitCount::Count(n)) = max_count {
+        cmd_args.push(format!("--max-count={n}"));
+    }
+    if all {
+        cmd_args.push("--branches".to_owned());
+        cmd_args.push("HEAD".to_owned());
+    } else {
+        cmd_args.push(target.unwrap_or("HEAD").to_owned());
+    }
+    if !pathspecs.is_empty() {
+        cmd_args.push("--".to_owned());
+        cmd_args.extend(pathspecs.iter().cloned());
+    }
+
+    let out = Command::new("git")
+        .current_dir(backend.root())
+        .args(&cmd_args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output();
+
+    match out {
+        Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect()),
+        Ok(o) => {
+            eprintln!(
+                "error: failed to resolve commits (`git {}`): {}",
+                cmd_args.join(" "),
+                String::from_utf8_lossy(&o.stderr).trim()
+            );
+            Err(EXIT_USAGE_OR_CONFIG)
+        }
+        Err(e) => {
+            eprintln!("error: failed to invoke git: {e}");
+            Err(EXIT_PRECONDITION)
+        }
+    }
+}
+
+struct OrigCommitMeta {
+    tree: String,
+    parents: Vec<String>,
+    author_name: String,
+    author_email: String,
+    author_date: String,
+    committer_name: String,
+    committer_email: String,
+    committer_date: String,
+    subject: String,
+    body: String,
+}
+
+fn read_original_commit_meta(
+    backend: &GitCliBackend,
+    oid: &str,
+) -> std::result::Result<OrigCommitMeta, String> {
+    let out = Command::new("git")
+        .current_dir(backend.root())
+        .args([
+            "--no-replace-objects",
+            "show",
+            "-s",
+            "--format=%T%x00%P%x00%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%s%x00%b",
+            oid,
+        ])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .map_err(|e| format!("failed to run git show: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let parts: Vec<&str> = text.split('\0').collect();
+    if parts.len() < 10 {
+        return Err(format!("unexpected commit metadata format for {oid}"));
+    }
+    Ok(OrigCommitMeta {
+        tree: parts[0].trim().to_owned(),
+        parents: parts[1]
+            .split_whitespace()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        author_name: parts[2].to_owned(),
+        author_email: parts[3].to_owned(),
+        author_date: parts[4].to_owned(),
+        committer_name: parts[5].to_owned(),
+        committer_email: parts[6].to_owned(),
+        committer_date: parts[7].to_owned(),
+        subject: parts[8].trim_end_matches('\n').to_owned(),
+        body: parts[9].trim().to_owned(),
+    })
+}
+
+fn create_commit_tree(
+    backend: &GitCliBackend,
+    tree_oid: &str,
+    parents: &[String],
+    meta: &OrigCommitMeta,
+    message: &str,
+) -> std::result::Result<String, String> {
+    let mut cmd_args = vec![
+        "--no-replace-objects".to_owned(),
+        "commit-tree".to_owned(),
+        tree_oid.to_owned(),
+    ];
+    for p in parents {
+        cmd_args.push("-p".to_owned());
+        cmd_args.push(p.clone());
+    }
+    cmd_args.push("-F".to_owned());
+    cmd_args.push("-".to_owned());
+
+    let mut child = Command::new("git")
+        .current_dir(backend.root())
+        .args(&cmd_args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_AUTHOR_NAME", &meta.author_name)
+        .env("GIT_AUTHOR_EMAIL", &meta.author_email)
+        .env("GIT_AUTHOR_DATE", &meta.author_date)
+        .env("GIT_COMMITTER_NAME", &meta.committer_name)
+        .env("GIT_COMMITTER_EMAIL", &meta.committer_email)
+        .env("GIT_COMMITTER_DATE", &meta.committer_date)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("failed to spawn git commit-tree: {e}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(message.as_bytes());
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("failed waiting for git commit-tree: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+fn has_replace_ref(backend: &GitCliBackend, oid: &str) -> bool {
+    Command::new("git")
+        .current_dir(backend.root())
+        .args([
+            "--no-replace-objects",
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/replace/{oid}"),
+        ])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+fn install_replace_ref(
+    backend: &GitCliBackend,
+    original_oid: &str,
+    replacement_oid: &str,
+    force: bool,
+) -> std::result::Result<(), String> {
+    let mut args = vec!["replace"];
+    if force {
+        args.push("-f");
+    }
+    args.push(original_oid);
+    args.push(replacement_oid);
+    let out = Command::new("git")
+        .current_dir(backend.root())
+        .args(&args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .map_err(|e| format!("failed to run git replace: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    Ok(())
+}
+
+fn cmd_split(
+    backend: &GitCliBackend,
+    defaults: &crate::config::McsDefaults,
+    notes_ref: &str,
+    args: McsSplitArgs,
+) -> i32 {
+    let batch_mode = args.max_count.is_some() || args.all;
+    let commits = if batch_mode {
+        match resolve_commit_list_no_replace(
+            backend,
+            args.rev.as_deref(),
+            args.max_count,
+            args.all,
+            &args.pathspecs,
+        ) {
+            Ok(c) => c,
+            Err(code) => return code,
+        }
+    } else {
+        let spec = args.rev.as_deref().unwrap_or("HEAD");
+        let out = Command::new("git")
+            .current_dir(backend.root())
+            .args([
+                "--no-replace-objects",
+                "rev-parse",
+                "--verify",
+                &format!("{spec}^{{commit}}"),
+            ])
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .output();
+        match out {
+            Ok(o) if o.status.success() => {
+                vec![String::from_utf8_lossy(&o.stdout).trim().to_owned()]
+            }
+            Ok(o) => {
+                eprintln!(
+                    "error: invalid revision `{spec}`: {}",
+                    String::from_utf8_lossy(&o.stderr).trim()
+                );
+                return EXIT_USAGE_OR_CONFIG;
+            }
+            Err(e) => {
+                eprintln!("error: failed to invoke git: {e}");
+                return EXIT_PRECONDITION;
+            }
+        }
+    };
+
+    let timeout = args.timeout.unwrap_or(defaults.timeout_secs);
+    let mut split_count = 0usize;
+    let mut skipped_count = 0usize;
+    let mut missing_count = 0usize;
+    let mut failed_count = 0usize;
+    let mut json_rows = Vec::with_capacity(commits.len());
+
+    for oid in &commits {
+        let short = &oid[..10.min(oid.len())];
+        let orig_meta = match read_original_commit_meta(backend, oid) {
+            Ok(m) => m,
+            Err(e) => {
+                failed_count += 1;
+                eprintln!("error: {short}: {e}");
+                json_rows.push(serde_json::json!({
+                    "commit": oid,
+                    "status": "error",
+                    "error": e,
+                }));
+                continue;
+            }
+        };
+
+        if !args.force && has_replace_ref(backend, oid) {
+            skipped_count += 1;
+            if !args.json_stdout {
+                println!(
+                    "{short}  SKIPPED  (replace ref already exists; pass --force)  {}",
+                    orig_meta.subject
+                );
+            }
+            json_rows.push(serde_json::json!({
+                "commit": oid,
+                "subject": orig_meta.subject,
+                "status": "skipped",
+                "reason": "replace ref already exists",
+            }));
+            continue;
+        }
+
+        let raw = match backend.read_note(notes_ref, oid) {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => {
+                missing_count += 1;
+                if !batch_mode {
+                    eprintln!("error: no MCS note found for {short} in {notes_ref}");
+                    return EXIT_PRECONDITION;
+                }
+                if !args.json_stdout {
+                    println!("{short}  NONE                                         {}", orig_meta.subject);
+                }
+                json_rows.push(serde_json::json!({
+                    "commit": oid,
+                    "subject": orig_meta.subject,
+                    "status": "missing",
+                }));
+                continue;
+            }
+            Err(e) => {
+                failed_count += 1;
+                eprintln!("error: {short}: {e}");
+                json_rows.push(serde_json::json!({
+                    "commit": oid,
+                    "subject": orig_meta.subject,
+                    "status": "error",
+                    "error": e.to_string(),
+                }));
+                continue;
+            }
+        };
+
+        let parsed = match McsScript::parse(raw.as_slice()) {
+            Ok(s) => s,
+            Err(e) => {
+                failed_count += 1;
+                eprintln!("error: {short}: malformed MCS note: {e}");
+                json_rows.push(serde_json::json!({
+                    "commit": oid,
+                    "subject": orig_meta.subject,
+                    "status": "error",
+                    "error": format!("malformed MCS note: {e}"),
+                }));
+                continue;
+            }
+        };
+
+        if parsed.body.trim().is_empty() {
+            skipped_count += 1;
+            if !args.json_stdout {
+                println!("{short}  SKIPPED  (empty MCS body)                    {}", orig_meta.subject);
+            }
+            json_rows.push(serde_json::json!({
+                "commit": oid,
+                "subject": orig_meta.subject,
+                "status": "skipped",
+                "reason": "empty MCS body",
+            }));
+            continue;
+        }
+
+        if orig_meta.tree != parsed.metadata.tip_tree {
+            failed_count += 1;
+            let msg = format!(
+                "commit tree {} does not match MCS tip-tree {}",
+                orig_meta.tree, parsed.metadata.tip_tree
+            );
+            eprintln!("error: {short}: {msg}");
+            json_rows.push(serde_json::json!({
+                "commit": oid,
+                "subject": orig_meta.subject,
+                "status": "error",
+                "error": msg,
+            }));
+            continue;
+        }
+
+        let mut extra_tools = defaults.allow_tools.clone();
+        for t in parsed.metadata.tools.iter().chain(args.allow_tool.iter()) {
+            if !DEFAULT_ALLOWED_TOOLS.contains(&t.as_str()) && !extra_tools.contains(t) {
+                extra_tools.push(t.clone());
+            }
+        }
+        let sandbox = match ToolSandbox::new(DEFAULT_ALLOWED_TOOLS, &extra_tools) {
+            Ok(s) => s,
+            Err(e) => {
+                failed_count += 1;
+                eprintln!("error: {short}: {e}");
+                json_rows.push(serde_json::json!({
+                    "commit": oid,
+                    "subject": orig_meta.subject,
+                    "status": "error",
+                    "error": e.to_string(),
+                }));
+                continue;
+            }
+        };
+        let evaluator = match McsWorktreeEvaluator::open(backend.root(), &parsed.metadata.base) {
+            Ok(ev) => ev,
+            Err(e) => {
+                failed_count += 1;
+                eprintln!("error: {short}: {e}");
+                json_rows.push(serde_json::json!({
+                    "commit": oid,
+                    "subject": orig_meta.subject,
+                    "status": "error",
+                    "error": e.to_string(),
+                }));
+                continue;
+            }
+        };
+
+        let eval = match evaluator.evaluate_body(
+            parsed.metadata.shell,
+            &parsed.body,
+            &parsed.metadata.tip_tree,
+            &sandbox,
+            timeout,
+        ) {
+            Ok(r) => r,
+            Err(e) => {
+                failed_count += 1;
+                eprintln!("error: {short}: {e}");
+                json_rows.push(serde_json::json!({
+                    "commit": oid,
+                    "subject": orig_meta.subject,
+                    "status": "error",
+                    "error": e.to_string(),
+                }));
+                continue;
+            }
+        };
+
+        let Some(mid_tree) = eval.mid_tree.filter(|_| eval.success && eval.roundtrip_verified) else {
+            failed_count += 1;
+            let detail = eval
+                .verify_error
+                .unwrap_or_else(|| format!("MCS body failed: {}", eval.stderr_tail));
+            eprintln!("error: {short}: {detail}");
+            json_rows.push(serde_json::json!({
+                "commit": oid,
+                "subject": orig_meta.subject,
+                "status": "error",
+                "error": detail,
+            }));
+            continue;
+        };
+
+        if mid_tree == orig_meta.tree {
+            skipped_count += 1;
+            if !args.json_stdout {
+                println!(
+                    "{short}  SKIPPED  (zero residual; nothing to split)    {}",
+                    orig_meta.subject
+                );
+            }
+            json_rows.push(serde_json::json!({
+                "commit": oid,
+                "subject": orig_meta.subject,
+                "status": "skipped",
+                "reason": "zero residual; body already reproduces tip tree",
+            }));
+            continue;
+        }
+        if mid_tree == parsed.metadata.base_tree {
+            skipped_count += 1;
+            if !args.json_stdout {
+                println!(
+                    "{short}  SKIPPED  (MCS body produced no tree change)   {}",
+                    orig_meta.subject
+                );
+            }
+            json_rows.push(serde_json::json!({
+                "commit": oid,
+                "subject": orig_meta.subject,
+                "status": "skipped",
+                "reason": "MCS body produced no tree change",
+            }));
+            continue;
+        }
+
+        if args.dry_run {
+            split_count += 1;
+            if !args.json_stdout {
+                println!(
+                    "{short}  DRY-RUN  mid-tree={} -> tip-tree={}  {}",
+                    &mid_tree[..10.min(mid_tree.len())],
+                    &orig_meta.tree[..10.min(orig_meta.tree.len())],
+                    orig_meta.subject
+                );
+            }
+            json_rows.push(serde_json::json!({
+                "commit": oid,
+                "subject": orig_meta.subject,
+                "status": "dry_run",
+                "mid_tree": mid_tree,
+                "tip_tree": orig_meta.tree,
+            }));
+            continue;
+        }
+
+        let mut body_msg = format!("{} [mcs:body]\n", orig_meta.subject);
+        if !orig_meta.body.is_empty() {
+            body_msg.push('\n');
+            body_msg.push_str(&orig_meta.body);
+            body_msg.push('\n');
+        }
+        body_msg.push_str(&format!(
+            "\nMCS-Split: body\nMCS-Original-Commit: {oid}\nMCS-Body:\n"
+        ));
+        for line in parsed.body.lines() {
+            body_msg.push_str("  ");
+            body_msg.push_str(line);
+            body_msg.push('\n');
+        }
+
+        let body_commit_oid = match create_commit_tree(
+            backend,
+            &mid_tree,
+            &orig_meta.parents,
+            &orig_meta,
+            &body_msg,
+        ) {
+            Ok(id) => id,
+            Err(e) => {
+                failed_count += 1;
+                eprintln!("error: {short}: failed creating mcs:body commit: {e}");
+                json_rows.push(serde_json::json!({
+                    "commit": oid,
+                    "subject": orig_meta.subject,
+                    "status": "error",
+                    "error": e,
+                }));
+                continue;
+            }
+        };
+
+        let mut residual_msg = format!("{} [mcs:residual]\n", orig_meta.subject);
+        if !orig_meta.body.is_empty() {
+            residual_msg.push('\n');
+            residual_msg.push_str(&orig_meta.body);
+            residual_msg.push('\n');
+        }
+        residual_msg.push_str(&format!(
+            "\nMCS-Split: residual\nMCS-Original-Commit: {oid}\nMCS-Body-Commit: {body_commit_oid}\n"
+        ));
+
+        let residual_commit_oid = match create_commit_tree(
+            backend,
+            &orig_meta.tree,
+            std::slice::from_ref(&body_commit_oid),
+            &orig_meta,
+            &residual_msg,
+        ) {
+            Ok(id) => id,
+            Err(e) => {
+                failed_count += 1;
+                eprintln!("error: {short}: failed creating mcs:residual commit: {e}");
+                json_rows.push(serde_json::json!({
+                    "commit": oid,
+                    "subject": orig_meta.subject,
+                    "status": "error",
+                    "error": e,
+                }));
+                continue;
+            }
+        };
+
+        if let Err(e) = install_replace_ref(backend, oid, &residual_commit_oid, args.force) {
+            failed_count += 1;
+            eprintln!("error: {short}: failed installing git replace ref: {e}");
+            json_rows.push(serde_json::json!({
+                "commit": oid,
+                "subject": orig_meta.subject,
+                "status": "error",
+                "error": e,
+            }));
+            continue;
+        }
+
+        split_count += 1;
+        if !args.json_stdout {
+            println!(
+                "{short}  SPLIT    body={} -> residual={}  {}",
+                &body_commit_oid[..10.min(body_commit_oid.len())],
+                &residual_commit_oid[..10.min(residual_commit_oid.len())],
+                orig_meta.subject
+            );
+        }
+        json_rows.push(serde_json::json!({
+            "commit": oid,
+            "subject": orig_meta.subject,
+            "status": "split",
+            "replace_ref": format!("refs/replace/{oid}"),
+            "body_commit": body_commit_oid,
+            "residual_commit": residual_commit_oid,
+            "mid_tree": mid_tree,
+            "tip_tree": orig_meta.tree,
+        }));
+    }
+
+    if args.json_stdout {
+        let payload = if batch_mode {
+            serde_json::Value::Array(json_rows)
+        } else {
+            json_rows.into_iter().next().unwrap_or(serde_json::Value::Null)
+        };
+        let _ = writeln!(
+            std::io::stdout(),
+            "{}",
+            serde_json::to_string_pretty(&payload).unwrap()
+        );
+    } else if !args.quiet && batch_mode {
+        eprintln!(
+            "[git-mcs] Split {} commit(s): {} split, {} skipped, {} without MCS note, {} error(s)",
+            commits.len(),
+            split_count,
+            skipped_count,
+            missing_count,
+            failed_count
+        );
+    }
+
+    if failed_count > 0 {
+        EXIT_INVARIANT_VIOLATION
+    } else {
+        EXIT_OK
+    }
 }
 
 fn cmd_rm(backend: &GitCliBackend, notes_ref: &str, args: McsRmArgs) -> i32 {

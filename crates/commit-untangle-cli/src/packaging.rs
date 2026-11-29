@@ -228,8 +228,8 @@ pub fn render_manpage_chat() -> String {
 
 /// Generates shell completion scripts for `git-mcs`.
 pub fn render_completions_mcs(shell: ShellKind) -> String {
-    let subcommands = "derive show verify apply list rm";
-    let flags = "-C --repo --notes-ref -n --max-count --all -y --yes --verify --prune --base --min-savings-bytes --min-compression-percent -m --model --no-llm --allow-tool --tools --no-default-tools --shell --metric --max-iterations --max-stalls --timeout --no-note -o --output -f --force --check-determinism --record-llm --replay-llm --json --body-only --residual-only --stats --allow-dirty --dry-run -q --quiet --generate-completions --generate-manpage";
+    let subcommands = "derive show verify apply list split rm";
+    let flags = "-C --repo --notes-ref -n --max-count --all -y --yes --verify --prune --split --base --min-savings-bytes --min-compression-percent -m --model --no-llm --allow-tool --tools --no-default-tools --shell --metric --max-iterations --max-stalls --timeout --no-note -o --output -f --force --check-determinism --record-llm --replay-llm --json --body-only --residual-only --stats --allow-dirty --dry-run -q --quiet --generate-completions --generate-manpage";
     match shell {
         ShellKind::Bash => format!(
             "# Bash completion for git-mcs\n\
@@ -308,6 +308,7 @@ pub fn render_manpage_mcs() -> String {
          .TP\n\\fBverify\\fR [\\fIREV\\fR] [\\fB-n\\fR \\fIN|inf\\fR] [\\fB--all\\fR] [\\fB--prune\\fR]\nRe-execute and verify stored MCS note(s) in a clean scratch worktree and assert exact tree equivalence (pass \\fB--prune\\fR to remove invalid or non-compressing notes).\n\
          .TP\n\\fBapply\\fR [\\fIREV\\fR]\nExecute the stored MCS script in the current working tree (use \\fB--body-only\\fR to replay only the scripted transformation).\n\
          .TP\n\\fBlist\\fR\nList commits that have stored MCS notes and their compression ratios.\n\
+         .TP\n\\fBsplit\\fR [\\fIREV\\fR] [\\fB-n\\fR \\fIN|inf\\fR] [\\fB--all\\fR]\nExplode commits with stored MCS notes into separate \\fB[mcs:body]\\fR and \\fB[mcs:residual]\\fR commits linked non-destructively via \\fBgit replace\\fR (also available as \\fBgit mcs --split\\fR).\n\
          .TP\n\\fBrm\\fR [\\fIREV\\fR]\nRemove the MCS note from \\fIREV\\fR.\n\
          .SH CONFIGURATION\n\
          Settings resolve in order: CLI flags > repo .git/config (mcs.*) > global ~/.gitconfig > \
