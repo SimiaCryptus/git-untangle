@@ -2,19 +2,19 @@
 # git-untangle installer
 #
 # Pipe to a shell:
-#   curl -fsSL https://raw.githubusercontent.com/acharneski/git-untangle/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh
 #
 # Or source directly in your current shell (also updates PATH immediately):
 #   . /dev/stdin <<EOF
-#   $(curl -fsSL https://raw.githubusercontent.com/acharneski/git-untangle/main/install.sh)
+#   $(curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh)
 #   EOF
 #   # In bash/zsh:
-#   source <(curl -fsSL https://raw.githubusercontent.com/acharneski/git-untangle/main/install.sh)
+#   source <(curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh)
 #
 # Environment variables:
 #   GIT_UNTANGLE_VERSION      Pin a specific release tag (e.g. v0.1.0). Defaults to latest.
 #   GIT_UNTANGLE_INSTALL_DIR  Installation directory. Defaults to ${XDG_BIN_HOME:-$HOME/.local/bin}.
-#   GIT_UNTANGLE_REPO         GitHub owner/repo. Defaults to acharneski/git-untangle.
+#   GIT_UNTANGLE_REPO         GitHub owner/repo. Defaults to SimiaCryptus/git-untangle.
 #   GIT_UNTANGLE_SKIP_VERIFY  Set to 1 to skip SHA-256 checksum verification.
 #   GITHUB_TOKEN              Optional GitHub token for API fallback requests.
 
@@ -42,7 +42,7 @@ Install the latest git-untangle release from GitHub for this OS and architecture
 Options:
   --version <tag>       Install a specific release tag (e.g. v0.1.0)
   --install-dir <dir>   Target directory for binaries (default: ~/.local/bin)
-  --repo <owner/repo>   GitHub repository (default: acharneski/git-untangle)
+  --repo <owner/repo>   GitHub repository (default: SimiaCryptus/git-untangle)
   --skip-verify         Skip SHA-256 checksum verification
   -h, --help            Show this help message
 
@@ -273,7 +273,7 @@ git_untangle_install() {
         setopt local_options null_glob
     fi
 
-    _gu_repo="${GIT_UNTANGLE_REPO:-acharneski/git-untangle}"
+    _gu_repo="${GIT_UNTANGLE_REPO:-SimiaCryptus/git-untangle}"
     _gu_version="${GIT_UNTANGLE_VERSION:-}"
     _gu_install_dir="${GIT_UNTANGLE_INSTALL_DIR:-${XDG_BIN_HOME:-${HOME}/.local/bin}}"
     _gu_skip_verify="${GIT_UNTANGLE_SKIP_VERIFY:-0}"
