@@ -10,6 +10,7 @@ pub mod report;
 pub mod review;
 pub mod scope;
 pub mod scope_chat;
+pub mod scope_config;
 pub mod viewer;
 
 use std::collections::{BTreeSet, HashMap};

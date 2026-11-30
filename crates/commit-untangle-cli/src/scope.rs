@@ -19,6 +19,9 @@ use crate::scope_chat::{
     write_chat_sse_stream, ChatSessionManager, CreateChatSessionRequest, ExecuteCommitRequest,
     SendChatMessageRequest,
 };
+use crate::scope_config::{
+    ScopeConfigManager, SetConfigRequest, SetProviderConfigRequest, UnsetConfigRequest,
+};
 use crate::{EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 mod embedded_assets {
@@ -1538,6 +1541,7 @@ pub struct ScopeServer {
     listener: TcpListener,
     addr: SocketAddr,
     repo: Arc<ScopeRepo>,
+    config: Arc<ScopeConfigManager>,
     chat: Arc<ChatSessionManager>,
     assets_dir: Option<PathBuf>,
 }
@@ -1557,11 +1561,16 @@ impl ScopeServer {
         let addr = listener
             .local_addr()
             .map_err(|e| format!("failed to read local address: {e}"))?;
-        let chat = Arc::new(ChatSessionManager::new(toplevel.clone()));
+        let config = Arc::new(ScopeConfigManager::new(toplevel.clone()));
+        let chat = Arc::new(ChatSessionManager::new(
+            toplevel.clone(),
+            Arc::clone(&config),
+        ));
         Ok(Self {
             listener,
             addr,
             repo: Arc::new(ScopeRepo::new(toplevel, commit_limit)),
+            config,
             chat,
             assets_dir,
         })
@@ -1577,6 +1586,10 @@ impl ScopeServer {
 
     pub fn repo(&self) -> &ScopeRepo {
         &self.repo
+    }
+
+    pub fn config(&self) -> &ScopeConfigManager {
+        &self.config
     }
 
     pub fn chat(&self) -> &ChatSessionManager {
@@ -1598,10 +1611,11 @@ impl ScopeServer {
                 .await
                 .map_err(|e| format!("accept error: {e}"))?;
             let repo = Arc::clone(&self.repo);
+            let config = Arc::clone(&self.config);
             let chat = Arc::clone(&self.chat);
             let assets_dir = self.assets_dir.clone();
             tokio::spawn(async move {
-                let _ = handle_connection(stream, repo, chat, assets_dir).await;
+                let _ = handle_connection(stream, repo, config, chat, assets_dir).await;
             });
         }
     }
@@ -1610,6 +1624,7 @@ impl ScopeServer {
 async fn handle_connection(
     stream: TcpStream,
     repo: Arc<ScopeRepo>,
+    config: Arc<ScopeConfigManager>,
     chat: Arc<ChatSessionManager>,
     assets_dir: Option<PathBuf>,
 ) -> std::io::Result<()> {
@@ -1715,6 +1730,7 @@ async fn handle_connection(
             "repoPath": repo.toplevel().display().to_string(),
             "embeddedUi": embedded_assets::EMBEDDED_UI_AVAILABLE,
             "chat": true,
+            "config": true,
         });
         let bytes = serde_json::to_vec(&payload).unwrap_or_default();
         return write_http_response(
@@ -1726,6 +1742,10 @@ async fn handle_connection(
             method == "HEAD",
         )
         .await;
+    }
+
+    if path == "/api/config" || path.starts_with("/api/config/") {
+        return handle_config_api(stream, &method, &path, &body, config).await;
     }
 
     if path.starts_with("/api/chat") {
@@ -1839,6 +1859,144 @@ async fn write_json_response(
         reason,
         "application/json; charset=utf-8",
         &bytes,
+        head_only,
+    )
+    .await
+}
+
+async fn handle_config_api(
+    stream: &mut TcpStream,
+    method: &str,
+    path: &str,
+    body: &[u8],
+    config: Arc<ScopeConfigManager>,
+) -> std::io::Result<()> {
+    let head_only = method == "HEAD";
+
+    if path == "/api/config" && (method == "GET" || head_only) {
+        let cfg = Arc::clone(&config);
+        let result = tokio::task::spawn_blocking(move || cfg.snapshot())
+            .await
+            .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        return match result {
+            Ok(snap) => write_json_response(stream, 200, "OK", &snap, head_only).await,
+            Err(msg) => {
+                write_json_response(
+                    stream,
+                    500,
+                    "Internal Server Error",
+                    &json!({ "error": msg }),
+                    head_only,
+                )
+                .await
+            }
+        };
+    }
+
+    if path == "/api/config/set" && method == "POST" {
+        let req: SetConfigRequest = match serde_json::from_slice(body) {
+            Ok(r) => r,
+            Err(e) => {
+                return write_json_response(
+                    stream,
+                    400,
+                    "Bad Request",
+                    &json!({ "error": format!("Invalid JSON body: {e}") }),
+                    false,
+                )
+                .await;
+            }
+        };
+        let cfg = Arc::clone(&config);
+        let result = tokio::task::spawn_blocking(move || cfg.set_config(req))
+            .await
+            .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        return match result {
+            Ok(snap) => write_json_response(stream, 200, "OK", &snap, false).await,
+            Err(msg) => {
+                write_json_response(
+                    stream,
+                    400,
+                    "Bad Request",
+                    &json!({ "error": msg }),
+                    false,
+                )
+                .await
+            }
+        };
+    }
+
+    if path == "/api/config/unset" && method == "POST" {
+        let req: UnsetConfigRequest = match serde_json::from_slice(body) {
+            Ok(r) => r,
+            Err(e) => {
+                return write_json_response(
+                    stream,
+                    400,
+                    "Bad Request",
+                    &json!({ "error": format!("Invalid JSON body: {e}") }),
+                    false,
+                )
+                .await;
+            }
+        };
+        let cfg = Arc::clone(&config);
+        let result = tokio::task::spawn_blocking(move || cfg.unset_config(req))
+            .await
+            .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        return match result {
+            Ok(snap) => write_json_response(stream, 200, "OK", &snap, false).await,
+            Err(msg) => {
+                write_json_response(
+                    stream,
+                    400,
+                    "Bad Request",
+                    &json!({ "error": msg }),
+                    false,
+                )
+                .await
+            }
+        };
+    }
+
+    if path == "/api/config/provider" && method == "POST" {
+        let req: SetProviderConfigRequest = match serde_json::from_slice(body) {
+            Ok(r) => r,
+            Err(e) => {
+                return write_json_response(
+                    stream,
+                    400,
+                    "Bad Request",
+                    &json!({ "error": format!("Invalid JSON body: {e}") }),
+                    false,
+                )
+                .await;
+            }
+        };
+        let cfg = Arc::clone(&config);
+        let result = tokio::task::spawn_blocking(move || cfg.set_provider_config(req))
+            .await
+            .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        return match result {
+            Ok(snap) => write_json_response(stream, 200, "OK", &snap, false).await,
+            Err(msg) => {
+                write_json_response(
+                    stream,
+                    400,
+                    "Bad Request",
+                    &json!({ "error": msg }),
+                    false,
+                )
+                .await
+            }
+        };
+    }
+
+    write_json_response(
+        stream,
+        404,
+        "Not Found",
+        &json!({ "error": "Not Found" }),
         head_only,
     )
     .await

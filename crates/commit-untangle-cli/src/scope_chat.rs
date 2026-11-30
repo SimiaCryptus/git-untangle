@@ -10,8 +10,8 @@ use commit_untangle_llm::prompts::{
     build_auto_commit_message_request, AutoCommitContext, AutoCommitMessageDraft,
 };
 use commit_untangle_llm::{
-    generate_typed, ChatMessage, ChatModel, ChatRequest, ChatRole, ProviderModel, RecordingModel,
-    ReplayModel, SemanticModel, ToolChatMessage, ToolChatRequest, ToolDefinition,
+    generate_typed, ChatMessage, ChatModel, ChatRequest, ChatRole, RecordingModel, ReplayModel,
+    SemanticModel, ToolChatMessage, ToolChatRequest, ToolDefinition,
 };
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,7 @@ use crate::config::{resolve_chat_defaults, MAX_CHAT_MAX_BYTES, MIN_CHAT_MAX_BYTE
 use crate::mcp_diff::{mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{McpLogClient, McpToolCallResult, McpToolset};
 use crate::mcp_mergetool::{build_conflict_summary, list_unmerged_files};
+use crate::scope_config::ScopeConfigManager;
 
 const MAX_MCP_TOOL_ROUNDS: usize = 12;
 const EMPTY_TREE_OID: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -454,14 +455,16 @@ impl ChatSession {
 
 pub struct ChatSessionManager {
     repo_dir: PathBuf,
+    config: Arc<ScopeConfigManager>,
     sessions: RwLock<IndexMap<String, Arc<ChatSession>>>,
     counter: AtomicU64,
 }
 
 impl ChatSessionManager {
-    pub fn new(repo_dir: PathBuf) -> Self {
+    pub fn new(repo_dir: PathBuf, config: Arc<ScopeConfigManager>) -> Self {
         Self {
             repo_dir,
+            config,
             sessions: RwLock::new(IndexMap::new()),
             counter: AtomicU64::new(1),
         }
@@ -470,55 +473,18 @@ impl ChatSessionManager {
     pub fn config(&self) -> ChatConfigDto {
         let defaults = resolve_chat_defaults(&self.repo_dir).ok();
         let unmerged_files = list_unmerged_files(&self.repo_dir, &[]).unwrap_or_default();
-        let providers = vec![
-            ProviderStatusDto {
-                id: "anthropic".to_owned(),
-                label: "Anthropic".to_owned(),
-                env_var: "ANTHROPIC_API_KEY".to_owned(),
-                configured: env_non_empty("ANTHROPIC_API_KEY"),
-                example_models: vec![
-                    "anthropic::claude-sonnet-4-5".to_owned(),
-                    "anthropic::claude-haiku-4-5".to_owned(),
-                ],
-            },
-            ProviderStatusDto {
-                id: "openai".to_owned(),
-                label: "OpenAI".to_owned(),
-                env_var: "OPENAI_API_KEY".to_owned(),
-                configured: env_non_empty("OPENAI_API_KEY"),
-                example_models: vec![
-                    "openai::gpt-4.1".to_owned(),
-                    "openai::gpt-4.1-mini".to_owned(),
-                ],
-            },
-            ProviderStatusDto {
-                id: "gemini".to_owned(),
-                label: "Google Gemini".to_owned(),
-                env_var: "GEMINI_API_KEY".to_owned(),
-                configured: env_non_empty("GEMINI_API_KEY") || env_non_empty("GOOGLE_API_KEY"),
-                example_models: vec![
-                    "gemini::gemini-2.5-pro".to_owned(),
-                    "gemini::gemini-2.5-flash".to_owned(),
-                ],
-            },
-            ProviderStatusDto {
-                id: "openrouter".to_owned(),
-                label: "OpenRouter".to_owned(),
-                env_var: "OPENROUTER_API_KEY".to_owned(),
-                configured: env_non_empty("OPENROUTER_API_KEY"),
-                example_models: vec!["openrouter::anthropic/claude-sonnet-4".to_owned()],
-            },
-            ProviderStatusDto {
-                id: "ollama".to_owned(),
-                label: "Ollama (Local)".to_owned(),
-                env_var: "OLLAMA_HOST".to_owned(),
-                configured: true,
-                example_models: vec![
-                    "ollama::qwen2.5-coder".to_owned(),
-                    "ollama::llama3.1".to_owned(),
-                ],
-            },
-        ];
+        let providers = self
+            .config
+            .provider_statuses()
+            .into_iter()
+            .map(|p| ProviderStatusDto {
+                id: p.id,
+                label: p.label,
+                env_var: p.env_var,
+                configured: p.configured,
+                example_models: p.example_models,
+            })
+            .collect();
 
         ChatConfigDto {
             default_model: defaults.as_ref().and_then(|d| d.model.clone()),
@@ -592,6 +558,7 @@ impl ChatSessionManager {
             .map(ToOwned::to_owned);
 
         let (model_spec, chat_model, semantic_model) = build_models(
+            &self.config,
             explicit_model.as_deref(),
             defaults.model.as_deref(),
             replay_path.as_deref(),
@@ -2127,6 +2094,7 @@ async fn connect_mcp(
 }
 
 fn build_models(
+    config: &ScopeConfigManager,
     explicit_model: Option<&str>,
     default_model: Option<&str>,
     replay_path: Option<&Path>,
@@ -2145,11 +2113,13 @@ fn build_models(
     }
 
     let chosen = explicit_model.or(default_model).ok_or_else(|| {
-        "No LLM model configured. Enter a model (e.g. `anthropic::claude-sonnet-4-5`, `openai::gpt-4.1`, `gemini::gemini-2.5-pro`, `ollama::qwen2.5-coder`) or run `git config untangle.model <provider::id>`."
+        "No LLM model configured. Enter a model (e.g. `anthropic::claude-sonnet-4-5`, `openai::gpt-4.1`, `gemini::gemini-2.5-pro`, `ollama::qwen2.5-coder`) or set `untangle.model` in the Config tab."
             .to_owned()
     })?;
 
-    let live = ProviderModel::from_env(chosen).map_err(|e| e.to_string())?;
+    let live = config
+        .build_provider_model(chosen)
+        .map_err(|e| e.to_string())?;
     if let Some(rec) = record_path {
         let m = Arc::new(RecordingModel::new(live, rec));
         Ok((chosen.to_owned(), m.clone(), Some(m)))
@@ -2386,12 +2356,6 @@ fn extract_commit_message_candidate(reply: &str) -> String {
         }
     }
     reply.trim().to_owned()
-}
-
-fn env_non_empty(var: &str) -> bool {
-    std::env::var(var)
-        .map(|v| !v.trim().is_empty())
-        .unwrap_or(false)
 }
 
 fn split_shell_args(input: &str) -> Result<Vec<String>, String> {

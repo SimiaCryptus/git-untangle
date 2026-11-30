@@ -481,3 +481,211 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
         handle.abort();
     });
 }
+
+
+#[test]
+fn scope_http_server_config_and_provider_keys_workflow() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio rt");
+
+    rt.block_on(async {
+        let (_tmp, root) = init_test_repo();
+        let server = ScopeServer::bind(root.clone(), "127.0.0.1", 0, None, 500)
+            .await
+            .expect("bind");
+        let addr = server.addr();
+
+        let handle = tokio::spawn(async move {
+            let _ = server.serve().await;
+        });
+
+        // 1. Health advertises config support
+        let (status, _head, body) = http_request(
+            addr,
+            "GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 200);
+        let health: Value = serde_json::from_str(&body).expect("health json");
+        assert_eq!(health["config"], true);
+
+        // 2. GET /api/config returns entries & providers
+        let (status, _head, body) = http_request(
+            addr,
+            "GET /api/config HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 200);
+        let snap: Value = serde_json::from_str(&body).expect("config json");
+        assert!(snap["providers"].as_array().unwrap().len() >= 5);
+
+        // 3. Set standard + custom local git config keys
+        let set_model = json!({
+            "scope": "local",
+            "key": "untangle.model",
+            "value": "anthropic::claude-sonnet-4-5"
+        })
+        .to_string();
+        let (status, _head, body) = http_request(
+            addr,
+            &format!(
+                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                set_model.len(),
+                set_model
+            ),
+        )
+        .await;
+        assert_eq!(status, 200, "set untangle.model failed: {body}");
+        let snap: Value = serde_json::from_str(&body).expect("set resp");
+        assert_eq!(snap["effectiveModel"], "anthropic::claude-sonnet-4-5");
+        assert_eq!(snap["effectiveModelSource"], "local");
+
+        let set_custom = json!({
+            "scope": "local",
+            "key": "custom.exampleFlag",
+            "value": "hello-world"
+        })
+        .to_string();
+        let (status, _head, body) = http_request(
+            addr,
+            &format!(
+                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                set_custom.len(),
+                set_custom
+            ),
+        )
+        .await;
+        assert_eq!(status, 200, "set custom key failed: {body}");
+        let snap: Value = serde_json::from_str(&body).expect("custom resp");
+        assert!(snap["entries"].as_array().unwrap().iter().any(|e| {
+            e["key"].as_str().unwrap().eq_ignore_ascii_case("custom.exampleFlag")
+                && e["value"] == "hello-world"
+                && e["scope"] == "local"
+        }));
+
+        // 4. Reject invalid key
+        let bad_key = json!({ "scope": "local", "key": "notakey", "value": "1" }).to_string();
+        let (status, _head, _body) = http_request(
+            addr,
+            &format!(
+                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                bad_key.len(),
+                bad_key
+            ),
+        )
+        .await;
+        assert_eq!(status, 400);
+
+        // 5. Configure provider API key in local git config and verify masking
+        let secret_val = "sk-test-supersecret-9876";
+        let set_prov_local = json!({
+            "provider": "openrouter",
+            "storage": "local",
+            "apiKey": secret_val
+        })
+        .to_string();
+        let (status, _head, body) = http_request(
+            addr,
+            &format!(
+                "POST /api/config/provider HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                set_prov_local.len(),
+                set_prov_local
+            ),
+        )
+        .await;
+        assert_eq!(status, 200, "set provider local failed: {body}");
+        assert!(!body.contains(secret_val), "raw secret must never be returned over HTTP");
+        let snap: Value = serde_json::from_str(&body).expect("provider local resp");
+        let openrouter = snap["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "openrouter")
+            .unwrap();
+        assert_eq!(openrouter["localConfigured"], true);
+        assert_eq!(openrouter["configured"], true);
+        assert_eq!(openrouter["maskedKey"], "sk-t••••9876");
+
+        // 6. Override with ephemeral session-env and verify precedence, then clear
+        let set_prov_sess = json!({
+            "provider": "openrouter",
+            "storage": "session-env",
+            "apiKey": "sk-sess-ephemeral-4321"
+        })
+        .to_string();
+        let (status, _head, body) = http_request(
+            addr,
+            &format!(
+                "POST /api/config/provider HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                set_prov_sess.len(),
+                set_prov_sess
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        let snap: Value = serde_json::from_str(&body).expect("provider sess resp");
+        let openrouter = snap["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "openrouter")
+            .unwrap();
+        assert_eq!(openrouter["sessionEnvConfigured"], true);
+        assert_eq!(openrouter["activeSource"], "session-env");
+        assert_eq!(openrouter["maskedKey"], "sk-s••••4321");
+
+        // Clear session-env override -> falls back to local git config
+        let clear_sess = json!({
+            "provider": "openrouter",
+            "storage": "session-env",
+            "clearApiKey": true
+        })
+        .to_string();
+        let (status, _head, body) = http_request(
+            addr,
+            &format!(
+                "POST /api/config/provider HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                clear_sess.len(),
+                clear_sess
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        let snap: Value = serde_json::from_str(&body).expect("clear sess resp");
+        let openrouter = snap["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "openrouter")
+            .unwrap();
+        assert_eq!(openrouter["sessionEnvConfigured"], false);
+        assert_eq!(openrouter["localConfigured"], true);
+
+        // 7. Unset custom key
+        let unset_custom = json!({
+            "scope": "local",
+            "key": "custom.exampleFlag"
+        })
+        .to_string();
+        let (status, _head, body) = http_request(
+            addr,
+            &format!(
+                "POST /api/config/unset HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                unset_custom.len(),
+                unset_custom
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        let snap: Value = serde_json::from_str(&body).expect("unset resp");
+        assert!(!snap["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["key"].as_str().unwrap().eq_ignore_ascii_case("custom.exampleFlag")));
+
+        handle.abort();
+    });
+}
