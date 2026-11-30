@@ -873,6 +873,29 @@ fn run_git_in_dir(
     Ok(out.stdout)
 }
 
+/// Result of probing a command name against the host `PATH` using the same
+/// search rules as [`ToolSandbox`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedHostTool {
+    /// Path found on `PATH` (may be a symlink, shim, or wrapper).
+    pub path: PathBuf,
+    /// Canonicalized `realpath` if resolvable, otherwise identical to `path`.
+    pub realpath: PathBuf,
+}
+
+/// Probes `name` against the host `PATH` using the same search directories and
+/// Windows executable-extension rules as [`ToolSandbox::new`].
+pub fn probe_host_tool(name: &str) -> Option<ResolvedHostTool> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let dirs = host_tool_search_dirs();
+    let path = find_on_path(trimmed, &dirs)?;
+    let realpath = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    Some(ResolvedHostTool { path, realpath })
+}
+
 fn host_tool_search_dirs() -> Vec<PathBuf> {
     #[allow(unused_mut)]
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")

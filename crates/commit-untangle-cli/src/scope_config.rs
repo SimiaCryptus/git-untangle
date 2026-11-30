@@ -1,8 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::RwLock;
 
+use commit_untangle_core::mcs::DEFAULT_ALLOWED_TOOLS;
+use commit_untangle_git::mcs_runner::probe_host_tool;
 use commit_untangle_llm::{LlmError, ModelSpec, ProviderKind, ProviderModel};
 use serde::{Deserialize, Serialize};
 
@@ -105,6 +107,186 @@ pub struct SetProviderConfigRequest {
     #[serde(default)]
     pub clear_base_url: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McsToolProbeDto {
+    /// Command name / alias as invoked on PATH & stored in `mcs.allowTools` (e.g. "ruff", "sg").
+    pub command: String,
+    pub label: String,
+    pub category: String,
+    pub description: String,
+    pub available: bool,
+    /// Path found on `PATH` (may be a symlink or shim).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Canonicalized `realpath` on disk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub realpath: Option<String>,
+    pub is_builtin: bool,
+    pub enabled_local: bool,
+    pub enabled_global: bool,
+    pub enabled_effective: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McsToolsReportDto {
+    pub tools: Vec<McsToolProbeDto>,
+    pub builtin_tools: Vec<String>,
+    pub local_allow_tools: Vec<String>,
+    pub global_allow_tools: Vec<String>,
+    pub effective_allow_tools: Vec<String>,
+}
+
+struct CommonMcsToolMeta {
+    command: &'static str,
+    label: &'static str,
+    category: &'static str,
+    description: &'static str,
+}
+
+const COMMON_MCS_TOOLS: &[CommonMcsToolMeta] = &[
+    // AST & Structural Search / Rewrite
+    CommonMcsToolMeta {
+        command: "ast-grep",
+        label: "ast-grep",
+        category: "AST & Structural",
+        description: "Structural AST search and rewrite across many languages.",
+    },
+    CommonMcsToolMeta {
+        command: "sg",
+        label: "sg (ast-grep)",
+        category: "AST & Structural",
+        description: "Short CLI alias for ast-grep structural code rewrites.",
+    },
+    CommonMcsToolMeta {
+        command: "comby",
+        label: "Comby",
+        category: "AST & Structural",
+        description: "Language-aware structural find-and-replace tool.",
+    },
+    // Fast Text, Data & Scripting
+    CommonMcsToolMeta {
+        command: "rg",
+        label: "ripgrep",
+        category: "Text & Data",
+        description: "Fast regex search for targeting files to transform.",
+    },
+    CommonMcsToolMeta {
+        command: "sd",
+        label: "sd",
+        category: "Text & Data",
+        description: "Intuitive regex & literal find-and-replace alternative to sed.",
+    },
+    CommonMcsToolMeta {
+        command: "fd",
+        label: "fd",
+        category: "Text & Data",
+        description: "Fast file finder alternative to find.",
+    },
+    CommonMcsToolMeta {
+        command: "yq",
+        label: "yq",
+        category: "Text & Data",
+        description: "YAML, JSON, and TOML processor for structured config edits.",
+    },
+    CommonMcsToolMeta {
+        command: "python3",
+        label: "Python 3",
+        category: "Text & Data",
+        description: "General-purpose scripting for multi-line or AST edits.",
+    },
+    CommonMcsToolMeta {
+        command: "perl",
+        label: "Perl",
+        category: "Text & Data",
+        description: "Compact multi-line regex substitution (`perl -0777 -pi -e`).",
+    },
+    CommonMcsToolMeta {
+        command: "node",
+        label: "Node.js",
+        category: "Text & Data",
+        description: "JavaScript runtime for JSON/JS/TS codemod one-liners.",
+    },
+    // Python
+    CommonMcsToolMeta {
+        command: "ruff",
+        label: "Ruff",
+        category: "Python",
+        description: "Fast Python linter, auto-fixer, and code formatter.",
+    },
+    CommonMcsToolMeta {
+        command: "black",
+        label: "Black",
+        category: "Python",
+        description: "Uncompromising Python code formatter.",
+    },
+    CommonMcsToolMeta {
+        command: "isort",
+        label: "isort",
+        category: "Python",
+        description: "Python import sorter and normalizer.",
+    },
+    // JavaScript / TypeScript / Web
+    CommonMcsToolMeta {
+        command: "prettier",
+        label: "Prettier",
+        category: "JavaScript / Web",
+        description: "Opinionated formatter for JS, TS, CSS, JSON, and Markdown.",
+    },
+    CommonMcsToolMeta {
+        command: "biome",
+        label: "Biome",
+        category: "JavaScript / Web",
+        description: "Fast formatter and linter for JS, TS, JSX, and JSON.",
+    },
+    CommonMcsToolMeta {
+        command: "eslint",
+        label: "ESLint",
+        category: "JavaScript / Web",
+        description: "JavaScript/TypeScript linter with `--fix` auto-fixes.",
+    },
+    // Rust
+    CommonMcsToolMeta {
+        command: "rustfmt",
+        label: "rustfmt",
+        category: "Rust",
+        description: "Official Rust source code formatter.",
+    },
+    // Go
+    CommonMcsToolMeta {
+        command: "gofmt",
+        label: "gofmt",
+        category: "Go",
+        description: "Standard Go formatter and rewrite engine (`gofmt -r`).",
+    },
+    CommonMcsToolMeta {
+        command: "goimports",
+        label: "goimports",
+        category: "Go",
+        description: "Go formatter that also adds/removes import lines.",
+    },
+    // C / C++ / Shell / Config
+    CommonMcsToolMeta {
+        command: "clang-format",
+        label: "clang-format",
+        category: "C / Shell / Config",
+        description: "Formatter for C, C++, Java, Objective-C, and Protobuf.",
+    },
+    CommonMcsToolMeta {
+        command: "shfmt",
+        label: "shfmt",
+        category: "C / Shell / Config",
+        description: "Shell script parser and formatter.",
+    },
+    CommonMcsToolMeta {
+        command: "taplo",
+        label: "Taplo",
+        category: "C / Shell / Config",
+        description: "TOML formatter and validator.",
+    },
+];
 
 // ---------------------------------------------------------------------------
 // Provider Descriptors
@@ -471,6 +653,89 @@ impl ScopeConfigManager {
 
         self.snapshot()
     }
+
+    /// Probes common MCS tools (plus any custom tools configured in `mcs.allowTools` or
+    /// passed via `extra_probes`) against the host `PATH`, reporting each tool's command
+    /// alias, `PATH` location, canonicalized `realpath`, and enabled state in git config.
+    pub fn probe_mcs_tools(&self, extra_probes: &[String]) -> Result<McsToolsReportDto, String> {
+        let raw_entries = list_git_config_entries(&self.repo_dir)?;
+        let local_allow = parse_mcs_allow_tools(&raw_entries, Some("local"));
+        let global_allow = parse_mcs_allow_tools(&raw_entries, Some("global"));
+        let effective_allow = parse_mcs_allow_tools(&raw_entries, None);
+
+        let local_set: BTreeSet<&str> = local_allow.iter().map(String::as_str).collect();
+        let global_set: BTreeSet<&str> = global_allow.iter().map(String::as_str).collect();
+        let effective_set: BTreeSet<&str> = effective_allow.iter().map(String::as_str).collect();
+        let builtin_set: BTreeSet<&str> = DEFAULT_ALLOWED_TOOLS.iter().copied().collect();
+
+        let mut seen = BTreeSet::new();
+        let mut tools = Vec::new();
+
+        for meta in COMMON_MCS_TOOLS {
+            if !seen.insert(meta.command.to_owned()) {
+                continue;
+            }
+            let probed = probe_host_tool(meta.command);
+            tools.push(McsToolProbeDto {
+                command: meta.command.to_owned(),
+                label: meta.label.to_owned(),
+                category: meta.category.to_owned(),
+                description: meta.description.to_owned(),
+                available: probed.is_some(),
+                path: probed.as_ref().map(|p| p.path.display().to_string()),
+                realpath: probed.as_ref().map(|p| p.realpath.display().to_string()),
+                is_builtin: builtin_set.contains(meta.command),
+                enabled_local: local_set.contains(meta.command),
+                enabled_global: global_set.contains(meta.command),
+                enabled_effective: effective_set.contains(meta.command),
+            });
+        }
+
+        // Also probe any custom tools already in `mcs.allowTools` or explicitly requested.
+        for candidate in effective_allow.iter().chain(extra_probes.iter()) {
+            let Some(cmd) = sanitize_tool_command_name(candidate) else {
+                continue;
+            };
+            if !seen.insert(cmd.to_owned()) {
+                continue;
+            }
+            let probed = probe_host_tool(cmd);
+            let is_builtin = builtin_set.contains(cmd);
+            tools.push(McsToolProbeDto {
+                command: cmd.to_owned(),
+                label: cmd.to_owned(),
+                category: if is_builtin {
+                    "Built-in Sandbox".to_owned()
+                } else {
+                    "Custom".to_owned()
+                },
+                description: if is_builtin {
+                    "Already included in the default MCS sandbox (no allowTools entry needed)."
+                        .to_owned()
+                } else {
+                    "Custom command probed from host PATH / mcs.allowTools.".to_owned()
+                },
+                available: probed.is_some(),
+                path: probed.as_ref().map(|p| p.path.display().to_string()),
+                realpath: probed.as_ref().map(|p| p.realpath.display().to_string()),
+                is_builtin,
+                enabled_local: local_set.contains(cmd),
+                enabled_global: global_set.contains(cmd),
+                enabled_effective: effective_set.contains(cmd),
+            });
+        }
+
+        Ok(McsToolsReportDto {
+            tools,
+            builtin_tools: DEFAULT_ALLOWED_TOOLS
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect(),
+            local_allow_tools: local_allow,
+            global_allow_tools: global_allow,
+            effective_allow_tools: effective_allow,
+        })
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -542,6 +807,50 @@ fn parse_git_config_z_entries(raw: &[u8]) -> Vec<RawConfigEntry> {
         });
     }
     entries
+}
+
+fn is_mcs_allow_tools_key(key: &str) -> bool {
+    matches!(
+        key.to_ascii_lowercase().as_str(),
+        "mcs.allowtools" | "mcs.allow-tools" | "mcs.allow_tools" | "mcs.allowtool"
+    )
+}
+
+fn parse_mcs_allow_tools(entries: &[RawConfigEntry], scope_filter: Option<&str>) -> Vec<String> {
+    let mut out = Vec::new();
+    for e in entries {
+        if !is_mcs_allow_tools_key(&e.key) {
+            continue;
+        }
+        if let Some(sc) = scope_filter {
+            if !e.scope.eq_ignore_ascii_case(sc) {
+                continue;
+            }
+        }
+        for part in e.value.split(',') {
+            let trimmed = part.trim();
+            if !trimmed.is_empty() && !out.iter().any(|x| x == trimmed) {
+                out.push(trimmed.to_owned());
+            }
+        }
+    }
+    out
+}
+
+/// Validates a bare command name for PATH probing (rejects paths, whitespace, or control chars).
+fn sanitize_tool_command_name(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return None;
+    }
+    if trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    Some(trimmed)
 }
 
 fn find_entry_value(

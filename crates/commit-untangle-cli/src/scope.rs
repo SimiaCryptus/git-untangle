@@ -1792,7 +1792,7 @@ async fn handle_connection(
     }
 
     if path == "/api/config" || path.starts_with("/api/config/") {
-        return handle_config_api(stream, &method, &path, &body, config).await;
+        return handle_config_api(stream, &method, &path, &raw_target, &body, config).await;
     }
 
     if path.starts_with("/api/chat") {
@@ -1915,10 +1915,42 @@ async fn handle_config_api(
     stream: &mut TcpStream,
     method: &str,
     path: &str,
+    raw_target: &str,
     body: &[u8],
     config: Arc<ScopeConfigManager>,
 ) -> std::io::Result<()> {
     let head_only = method == "HEAD";
+
+    if path == "/api/config/mcs-tools" && (method == "GET" || head_only) {
+        let extra: Vec<String> = raw_target
+            .split_once('?')
+            .map(|(_, q)| q)
+            .unwrap_or("")
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .filter(|(k, _)| *k == "extra")
+            .flat_map(|(_, v)| v.split(','))
+            .map(percent_decode_query_value)
+            .filter(|s| !s.trim().is_empty())
+            .collect();
+        let cfg = Arc::clone(&config);
+        let result = tokio::task::spawn_blocking(move || cfg.probe_mcs_tools(&extra))
+            .await
+            .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        return match result {
+            Ok(report) => write_json_response(stream, 200, "OK", &report, head_only).await,
+            Err(msg) => {
+                write_json_response(
+                    stream,
+                    500,
+                    "Internal Server Error",
+                    &json!({ "error": msg }),
+                    head_only,
+                )
+                .await
+            }
+        };
+    }
 
     if path == "/api/config" && (method == "GET" || head_only) {
         let cfg = Arc::clone(&config);
@@ -2357,6 +2389,31 @@ pub fn safe_path(path: &str) -> Result<&str, String> {
         );
     }
     Ok(path)
+}
+
+fn percent_decode_query_value(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(h), Some(l)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            ) {
+                out.push(((h << 4) | l) as u8);
+                i += 3;
+                continue;
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn decode_strict_utf8(bytes: &[u8]) -> Result<String, String> {

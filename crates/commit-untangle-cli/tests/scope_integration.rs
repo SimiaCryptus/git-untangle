@@ -686,6 +686,53 @@ fn scope_http_server_config_and_provider_keys_workflow() {
             .iter()
             .any(|e| e["key"].as_str().unwrap().eq_ignore_ascii_case("custom.exampleFlag")));
 
+        // 8. Probe MCS tools via GET /api/config/mcs-tools and verify realpath + mcs.allowTools sync
+        let set_tools = json!({
+            "scope": "local",
+            "key": "mcs.allowTools",
+            "value": "ruff,git"
+        })
+        .to_string();
+        let (status, _head, _body) = http_request(
+            addr,
+            &format!(
+                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                set_tools.len(),
+                set_tools
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+
+        let (status, _head, body) = http_request(
+            addr,
+            "GET /api/config/mcs-tools?extra=git HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 200, "GET /api/config/mcs-tools failed: {body}");
+        let report: Value = serde_json::from_str(&body).expect("mcs-tools json");
+        let tools = report["tools"].as_array().expect("tools array");
+        assert!(
+            tools.iter().any(|t| t["command"] == "ruff"),
+            "common tool `ruff` should be listed"
+        );
+        let git_tool = tools
+            .iter()
+            .find(|t| t["command"] == "git")
+            .expect("probed `git` tool should be present");
+        assert_eq!(git_tool["available"], true);
+        assert!(
+            git_tool["realpath"]
+                .as_str()
+                .is_some_and(|p| !p.is_empty()),
+            "git realpath should be resolved: {git_tool}"
+        );
+        assert_eq!(git_tool["enabledLocal"], true);
+        assert!(
+            !report["builtinTools"].as_array().unwrap().is_empty(),
+            "builtinTools should list default sandbox commands"
+        );
+
         handle.abort();
     });
 }
