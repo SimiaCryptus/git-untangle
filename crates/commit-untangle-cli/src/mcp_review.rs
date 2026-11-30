@@ -3,9 +3,9 @@ use std::path::Path;
 
 use commit_untangle_core::review::{
     extract_selected_text, format_span, generate_uuid_v4, normalize_repo_path,
-    normalize_review_session_name, now_epoch_ms, parse_review_note_payload,
-    resolve_span_with_file, review_session_ref, serialize_review_note_payload, CodeSpan,
-    ReviewComment, ReviewCommentSide, ReviewSessionNotePayload, DEFAULT_REVIEW_AUTHOR,
+    normalize_review_session_name, now_epoch_ms, parse_review_note_payload, resolve_span_with_file,
+    review_session_ref, serialize_review_note_payload, CodeSpan, ReviewComment, ReviewCommentSide,
+    ReviewSessionNotePayload, DEFAULT_REVIEW_AUTHOR,
 };
 use commit_untangle_git::GitCliBackend;
 use serde_json::{json, Value};
@@ -301,11 +301,7 @@ pub fn execute_review_tool(
         "review_update_comment" => tool_update_comment(repo_dir, scope, args),
         "review_delete_comment" => tool_delete_comment(repo_dir, scope, args),
         "review_recollect" => tool_recollect(repo_dir, scope, args),
-        "git_show_commit"
-        | "git_diff_revisions"
-        | "git_show_file"
-        | "git_log"
-        | "git_blame"
+        "git_show_commit" | "git_diff_revisions" | "git_show_file" | "git_log" | "git_blame"
         | "git_list_refs" => return execute_git_tool(repo_dir, name, args),
         other => Err(format!("unknown review MCP tool `{other}`")),
     };
@@ -431,8 +427,7 @@ fn tool_list_comments(
     let truncated = total > limit;
     filtered.truncate(limit);
 
-    let distinct_commits: BTreeSet<&str> =
-        filtered.iter().map(|c| c.commit_oid.as_str()).collect();
+    let distinct_commits: BTreeSet<&str> = filtered.iter().map(|c| c.commit_oid.as_str()).collect();
     serde_json::to_string_pretty(&json!({
         "total": total,
         "returned": filtered.len(),
@@ -504,7 +499,8 @@ fn tool_add_comment(
         .filter(|s| !s.is_empty())
         .or(scope.session.as_deref())
         .ok_or_else(|| {
-            "missing `session` parameter (specify a review session name or start one first)".to_owned()
+            "missing `session` parameter (specify a review session name or start one first)"
+                .to_owned()
         })?;
     let session = normalize_review_session_name(raw_session)?;
     let ref_name = review_session_ref(&session)?;
@@ -665,8 +661,7 @@ fn tool_update_comment(
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
-    let mut loc =
-        locate_comment(&backend, comment_id, session, rev).map_err(|e| e.to_string())?;
+    let mut loc = locate_comment(&backend, comment_id, session, rev).map_err(|e| e.to_string())?;
     let comment = &mut loc.payload.comments[loc.index];
     comment.body = body;
     comment.updated_at = Some(now_epoch_ms());
@@ -702,8 +697,7 @@ fn tool_delete_comment(
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
-    let mut loc =
-        locate_comment(&backend, comment_id, session, rev).map_err(|e| e.to_string())?;
+    let mut loc = locate_comment(&backend, comment_id, session, rev).map_err(|e| e.to_string())?;
     let removed = loc.payload.comments.remove(loc.index);
     let rendered = serialize_review_note_payload(&loc.payload)?;
     backend

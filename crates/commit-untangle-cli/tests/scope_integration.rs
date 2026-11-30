@@ -301,7 +301,6 @@ fn scope_http_server_serves_health_rpc_and_ui() {
     });
 }
 
-
 #[test]
 fn scope_http_server_chat_sessions_and_sse_workflow() {
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -481,7 +480,6 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
         handle.abort();
     });
 }
-
 
 #[test]
 fn scope_http_server_config_and_provider_keys_workflow() {

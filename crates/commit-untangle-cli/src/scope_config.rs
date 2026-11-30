@@ -35,7 +35,7 @@ impl ConfigScope {
 pub struct GitConfigEntryDto {
     pub key: String,
     pub value: String,
-    pub scope: String,  // "local" | "global" | "system" | "worktree" | "command" | ...
+    pub scope: String, // "local" | "global" | "system" | "worktree" | "command" | ...
     pub origin: String, // e.g. "file:/home/user/.gitconfig"
     pub is_secret: bool,
 }
@@ -567,10 +567,7 @@ impl ScopeConfigManager {
 
     pub fn unset_config(&self, req: UnsetConfigRequest) -> Result<ConfigSnapshotDto, String> {
         let key = validate_git_config_key(&req.key)?;
-        run_git_config_allow_missing(
-            &self.repo_dir,
-            &[req.scope.git_flag(), "--unset-all", key],
-        )?;
+        run_git_config_allow_missing(&self.repo_dir, &[req.scope.git_flag(), "--unset-all", key])?;
         self.snapshot()
     }
 
@@ -853,11 +850,7 @@ fn sanitize_tool_command_name(raw: &str) -> Option<&str> {
     Some(trimmed)
 }
 
-fn find_entry_value(
-    entries: &[RawConfigEntry],
-    scope: &str,
-    key_lower: &str,
-) -> Option<String> {
+fn find_entry_value(entries: &[RawConfigEntry], scope: &str, key_lower: &str) -> Option<String> {
     // Git config is last-wins within a scope.
     entries
         .iter()
@@ -896,11 +889,7 @@ fn run_git_config(repo_dir: &Path, args: &[&str]) -> Result<(), String> {
         .map_err(|e| format!("failed to execute `git config`: {e}"))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!(
-            "git {} failed: {}",
-            full.join(" "),
-            stderr.trim()
-        ));
+        return Err(format!("git {} failed: {}", full.join(" "), stderr.trim()));
     }
     Ok(())
 }
@@ -917,11 +906,7 @@ fn run_git_config_allow_missing(repo_dir: &Path, args: &[&str]) -> Result<(), St
     // Exit code 5 means "key does not exist" in `git config --unset*`.
     if !out.status.success() && out.status.code() != Some(5) {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!(
-            "git {} failed: {}",
-            full.join(" "),
-            stderr.trim()
-        ));
+        return Err(format!("git {} failed: {}", full.join(" "), stderr.trim()));
     }
     Ok(())
 }

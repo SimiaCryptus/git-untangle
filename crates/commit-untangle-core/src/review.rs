@@ -1020,7 +1020,9 @@ pub fn screen_comment_for_target(
                     new_span: Some(new_span),
                     status,
                     reason: if status == RecollectCommentStatus::Relocated {
-                        Some("Code span moved in target commit; relocated automatically.".to_owned())
+                        Some(
+                            "Code span moved in target commit; relocated automatically.".to_owned(),
+                        )
                     } else {
                         None
                     },

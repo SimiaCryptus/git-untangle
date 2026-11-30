@@ -418,11 +418,7 @@ fn set_file_executable(path: &Path, enabled: bool) -> Result<(), String> {
             .map_err(|e| format!("Failed to read permissions: {e}"))?
             .permissions();
         let mode = perms.mode();
-        let next_mode = if enabled {
-            mode | 0o755
-        } else {
-            mode & !0o111
-        };
+        let next_mode = if enabled { mode | 0o755 } else { mode & !0o111 };
         perms.set_mode(next_mode);
         std::fs::set_permissions(path, perms)
             .map_err(|e| format!("Failed to update permissions: {e}"))?;
@@ -839,7 +835,11 @@ impl ScopeRepo {
         if let Ok(rd) = std::fs::read_dir(&abs_dir) {
             for entry in rd.flatten() {
                 if let Some(name) = entry.file_name().to_str() {
-                    if entry.file_type().map(|t| t.is_file() || t.is_symlink()).unwrap_or(false) {
+                    if entry
+                        .file_type()
+                        .map(|t| t.is_file() || t.is_symlink())
+                        .unwrap_or(false)
+                    {
                         entry_names.insert(name.to_owned());
                     }
                 }
@@ -856,9 +856,7 @@ impl ScopeRepo {
                 .strip_suffix(".sample")
                 .or_else(|| entry.strip_suffix(".disabled"))
                 .unwrap_or(entry);
-            if !base.is_empty()
-                && !standard_set.contains(base)
-                && validate_hook_name(base).is_ok()
+            if !base.is_empty() && !standard_set.contains(base) && validate_hook_name(base).is_ok()
             {
                 custom_names.insert(base.to_owned());
             }
@@ -948,7 +946,11 @@ impl ScopeRepo {
         self.list_hooks()
     }
 
-    pub fn toggle_hook(&self, raw_name: &str, enabled: bool) -> Result<GitHooksSnapshotDto, String> {
+    pub fn toggle_hook(
+        &self,
+        raw_name: &str,
+        enabled: bool,
+    ) -> Result<GitHooksSnapshotDto, String> {
         let name = validate_hook_name(raw_name)?;
         let (abs_dir, _, _, _) = self.resolve_hooks_dir()?;
         let active_path = abs_dir.join(&name);
@@ -1620,10 +1622,7 @@ impl ScopeRepo {
         let (onto_raw, branch_opt, autostash) = if let Some(s) = input.as_str() {
             (s, None, false)
         } else {
-            let onto = input
-                .get("onto")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let onto = input.get("onto").and_then(|v| v.as_str()).unwrap_or("");
             let branch = input
                 .get("branch")
                 .and_then(|v| v.as_str())
@@ -1703,10 +1702,12 @@ impl ScopeRepo {
         cmd.arg("--emit").arg(emit_targets.join(","));
 
         if let Some(b) = base {
-            cmd.arg("--base").arg(Self::validate_ref_arg(b, "Base revision")?);
+            cmd.arg("--base")
+                .arg(Self::validate_ref_arg(b, "Base revision")?);
         }
         if let Some(br) = branch {
-            cmd.arg("--branch").arg(Self::validate_ref_arg(br, "Output branch")?);
+            cmd.arg("--branch")
+                .arg(Self::validate_ref_arg(br, "Output branch")?);
         }
         if per_commit {
             cmd.arg("--per-commit");
@@ -1752,9 +1753,18 @@ impl ScopeRepo {
             .map(str::trim)
             .filter(|s| !s.is_empty());
         let all = input.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
-        let no_llm = input.get("noLlm").and_then(|v| v.as_bool()).unwrap_or(false);
-        let force = input.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-        let prune = input.get("prune").and_then(|v| v.as_bool()).unwrap_or(false);
+        let no_llm = input
+            .get("noLlm")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let force = input
+            .get("force")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let prune = input
+            .get("prune")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         let metric = input
             .get("metric")
             .and_then(|v| v.as_str())
@@ -1768,11 +1778,14 @@ impl ScopeRepo {
             "derive" => {
                 cmd.arg("-y");
                 if let Some(b) = base {
-                    cmd.arg("--base").arg(Self::validate_ref_arg(b, "Base revision")?);
+                    cmd.arg("--base")
+                        .arg(Self::validate_ref_arg(b, "Base revision")?);
                 }
                 if let Some(n) = max_count {
                     if n != "inf" && n.parse::<usize>().is_err() {
-                        return Err("Max commit count must be a positive integer or `inf`.".to_owned());
+                        return Err(
+                            "Max commit count must be a positive integer or `inf`.".to_owned()
+                        );
                     }
                     cmd.arg("-n").arg(n);
                 }
@@ -1787,7 +1800,9 @@ impl ScopeRepo {
                 }
                 if let Some(m) = metric {
                     if !matches!(m, "bytes" | "lines") {
-                        return Err(format!("Invalid MCS metric `{m}` (expected `bytes` or `lines`)."));
+                        return Err(format!(
+                            "Invalid MCS metric `{m}` (expected `bytes` or `lines`)."
+                        ));
                     }
                     cmd.arg("--metric").arg(m);
                 }
@@ -1798,7 +1813,9 @@ impl ScopeRepo {
             "verify" => {
                 if let Some(n) = max_count {
                     if n != "inf" && n.parse::<usize>().is_err() {
-                        return Err("Max commit count must be a positive integer or `inf`.".to_owned());
+                        return Err(
+                            "Max commit count must be a positive integer or `inf`.".to_owned()
+                        );
                     }
                     cmd.arg("-n").arg(n);
                 }
@@ -1815,7 +1832,9 @@ impl ScopeRepo {
             "split" => {
                 if let Some(n) = max_count {
                     if n != "inf" && n.parse::<usize>().is_err() {
-                        return Err("Max commit count must be a positive integer or `inf`.".to_owned());
+                        return Err(
+                            "Max commit count must be a positive integer or `inf`.".to_owned()
+                        );
                     }
                     cmd.arg("-n").arg(n);
                 }
@@ -2621,14 +2640,8 @@ async fn handle_config_api(
         return match result {
             Ok(snap) => write_json_response(stream, 200, "OK", &snap, false).await,
             Err(msg) => {
-                write_json_response(
-                    stream,
-                    400,
-                    "Bad Request",
-                    &json!({ "error": msg }),
-                    false,
-                )
-                .await
+                write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                    .await
             }
         };
     }
@@ -2654,14 +2667,8 @@ async fn handle_config_api(
         return match result {
             Ok(snap) => write_json_response(stream, 200, "OK", &snap, false).await,
             Err(msg) => {
-                write_json_response(
-                    stream,
-                    400,
-                    "Bad Request",
-                    &json!({ "error": msg }),
-                    false,
-                )
-                .await
+                write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                    .await
             }
         };
     }
@@ -2687,14 +2694,8 @@ async fn handle_config_api(
         return match result {
             Ok(snap) => write_json_response(stream, 200, "OK", &snap, false).await,
             Err(msg) => {
-                write_json_response(
-                    stream,
-                    400,
-                    "Bad Request",
-                    &json!({ "error": msg }),
-                    false,
-                )
-                .await
+                write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                    .await
             }
         };
     }
@@ -2746,14 +2747,8 @@ async fn handle_chat_api(
             return match chat.create_session(req).await {
                 Ok(detail) => write_json_response(stream, 201, "Created", &detail, false).await,
                 Err(msg) => {
-                    write_json_response(
-                        stream,
-                        400,
-                        "Bad Request",
-                        &json!({ "error": msg }),
-                        false,
-                    )
-                    .await
+                    write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                        .await
                 }
             };
         }
@@ -2820,16 +2815,14 @@ async fn handle_chat_api(
                 ("events", "GET") => {
                     return match chat.get_session(session_id).await {
                         Some(s) => write_chat_sse_stream(stream, s).await,
-                        None => {
-                            write_json_response(
-                                stream,
-                                404,
-                                "Not Found",
-                                &json!({ "error": format!("Chat session `{session_id}` not found.") }),
-                                false,
-                            )
-                            .await
-                        }
+                        None => write_json_response(
+                            stream,
+                            404,
+                            "Not Found",
+                            &json!({ "error": format!("Chat session `{session_id}` not found.") }),
+                            false,
+                        )
+                        .await,
                     };
                 }
                 ("messages", "POST") => {
@@ -2879,16 +2872,14 @@ async fn handle_chat_api(
                             )
                             .await
                         }
-                        None => {
-                            write_json_response(
-                                stream,
-                                404,
-                                "Not Found",
-                                &json!({ "error": format!("Chat session `{session_id}` not found.") }),
-                                false,
-                            )
-                            .await
-                        }
+                        None => write_json_response(
+                            stream,
+                            404,
+                            "Not Found",
+                            &json!({ "error": format!("Chat session `{session_id}` not found.") }),
+                            false,
+                        )
+                        .await,
                     };
                 }
                 ("commit", "POST") => {

@@ -1468,7 +1468,8 @@ diff --git a/src/b.rs b/src/b.rs\n\
         assert!(compact_str.starts_with("--- a/README.md\n+++ b/README.md\n@@ -170,0 +171,4 @@\n"));
 
         // Text-only README.md insert is strictly smaller than a 321-byte awk line-number insert.
-        let readme_only = compact_unified_diff(&raw.as_bytes()[..raw.find("diff --git a/bin.dat").unwrap()]);
+        let readme_only =
+            compact_unified_diff(&raw.as_bytes()[..raw.find("diff --git a/bin.dat").unwrap()]);
         assert!(
             readme_only.len() < 321,
             "expected compacted README diff ({}B) to be smaller than 321B awk insert",

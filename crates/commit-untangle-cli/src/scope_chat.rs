@@ -593,7 +593,9 @@ impl ChatSessionManager {
             ChatMode::General => {
                 let status_snapshot =
                     run_git_text(&self.repo_dir, &["status", "--short", "--branch"])
-                        .unwrap_or_else(|| format!("(working directory: {})", self.repo_dir.display()));
+                        .unwrap_or_else(|| {
+                            format!("(working directory: {})", self.repo_dir.display())
+                        });
                 let total = status_snapshot.len();
                 let (prefix, trunc) = truncate_utf8_bytes(&status_snapshot, max_bytes);
                 let initial_ctx = format!(
@@ -627,7 +629,10 @@ Always report exact command outcomes clearly and confirm before destructive oper
                 (
                     "General Git Chat".to_owned(),
                     "git chat".to_owned(),
-                    format!("Working directory `{}` ({total} bytes status)", self.repo_dir.display()),
+                    format!(
+                        "Working directory `{}` ({total} bytes status)",
+                        self.repo_dir.display()
+                    ),
                     initial_ctx,
                     trunc,
                     total,
@@ -700,14 +705,16 @@ Always report exact command outcomes clearly and confirm before destructive oper
                     },
                     cap.context_text
                 );
-                let default_title = match req.rev_range.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                let default_title = match req
+                    .rev_range
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
                     Some(rev) => format!("Log: {rev}"),
                     None => format!("Log (last {limit})"),
                 };
-                let cmd_disp = format!(
-                    "git chat {}",
-                    log_args.join(" ")
-                );
+                let cmd_disp = format!("git chat {}", log_args.join(" "));
                 let summary = format!(
                     "`{}` — {} bytes captured (limit: {} bytes, truncated: {})",
                     cap.command_display, cap.total_bytes, max_bytes, cap.truncated
@@ -753,19 +760,33 @@ Always report exact command outcomes clearly and confirm before destructive oper
                     }
                 }
                 if diff_target == "range" {
-                    if let Some(ref range) = req.rev_range.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(ref range) = req
+                        .rev_range
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         diff_args.push((*range).to_owned());
                     } else {
                         let base = req.base_ref.as_deref().map(str::trim).unwrap_or("");
                         let cmp = req.compare_ref.as_deref().map(str::trim).unwrap_or("");
                         if !base.is_empty() && !cmp.is_empty() {
-                            let sep = if req.merge_base.unwrap_or(false) { "..." } else { ".." };
+                            let sep = if req.merge_base.unwrap_or(false) {
+                                "..."
+                            } else {
+                                ".."
+                            };
                             diff_args.push(format!("{base}{sep}{cmp}"));
                         } else if !base.is_empty() {
                             diff_args.push(base.to_owned());
                         }
                     }
-                } else if let Some(ref range) = req.rev_range.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                } else if let Some(ref range) = req
+                    .rev_range
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
                     diff_args.push((*range).to_owned());
                 }
 
@@ -778,7 +799,8 @@ Always report exact command outcomes clearly and confirm before destructive oper
 
                 let os_diff_args: Vec<OsString> = diff_args.iter().map(OsString::from).collect();
                 let scope = DiffScope::from_diff_args(&self.repo_dir, &os_diff_args);
-                let cap = capture_diff_overview_in_dir(&self.repo_dir, &scope, &diff_args, max_bytes)?;
+                let cap =
+                    capture_diff_overview_in_dir(&self.repo_dir, &scope, &diff_args, max_bytes)?;
                 let scope_desc = scope.describe();
 
                 let (client, srv_name, tools) =
@@ -875,7 +897,11 @@ After resolving conflicts, check `git_merge_status` and tell the user how to fin
                 } else {
                     format!("git chat mergetool -- {}", pathspecs.join(" "))
                 };
-                let default_title = format!("Mergetool ({} conflict{})", conflicts.len(), if conflicts.len() == 1 { "" } else { "s" });
+                let default_title = format!(
+                    "Mergetool ({} conflict{})",
+                    conflicts.len(),
+                    if conflicts.len() == 1 { "" } else { "s" }
+                );
                 let summary = format!("{} unmerged file(s)", conflicts.len());
                 let messages = vec![
                     ToolChatMessage::System {
@@ -1119,7 +1145,9 @@ When asked to revise a commit message, return the revised commit message clearly
                     tokens.remove(0);
                 }
                 if tokens.is_empty() {
-                    return Err("Enter a Git command to run (e.g. `status --short --branch`).".to_owned());
+                    return Err(
+                        "Enter a Git command to run (e.g. `status --short --branch`).".to_owned(),
+                    );
                 }
                 let cap = capture_git_in_dir(&self.repo_dir, &tokens, max_bytes)?;
                 let system_prompt = format!(
@@ -1211,7 +1239,10 @@ When asked to revise a commit message, return the revised commit message clearly
             active_task: Mutex::new(None),
         });
 
-        self.sessions.write().await.insert(id.clone(), Arc::clone(&session));
+        self.sessions
+            .write()
+            .await
+            .insert(id.clone(), Arc::clone(&session));
 
         // Kick off initial turn automatically if commit mode or initialPrompt is set.
         let initial_prompt = req
@@ -1403,7 +1434,10 @@ When asked to revise a commit message, return the revised commit message clearly
         {
             let inner = session.inner.lock().await;
             if inner.status == "running" {
-                return Err("This session is already processing a response. Wait or cancel first.".to_owned());
+                return Err(
+                    "This session is already processing a response. Wait or cancel first."
+                        .to_owned(),
+                );
             }
         }
 
@@ -1438,10 +1472,7 @@ When asked to revise a commit message, return the revised commit message clearly
                 let body = if inner.tools.is_empty() {
                     "No MCP tools are attached to this session mode.".to_owned()
                 } else {
-                    let mut lines = vec![format!(
-                        "Connected MCP tools ({}):",
-                        inner.tools.len()
-                    )];
+                    let mut lines = vec![format!("Connected MCP tools ({}):", inner.tools.len())];
                     for t in &inner.tools {
                         lines.push(format!("- `{}`: {}", t.name, t.description));
                     }
@@ -1749,7 +1780,10 @@ async fn run_direct_tool_turn(
     let _ = session.events_tx.send(ChatStreamEvent::TurnEnd {
         session_id: session_id.to_owned(),
         status: "idle".to_owned(),
-        repo_may_have_changed: matches!(mode, ChatMode::General | ChatMode::Mergetool | ChatMode::Review),
+        repo_may_have_changed: matches!(
+            mode,
+            ChatMode::General | ChatMode::Mergetool | ChatMode::Review
+        ),
     });
 }
 
@@ -1875,7 +1909,10 @@ async fn run_chat_turn(
                     session_id: session_id.to_owned(),
                     status: "idle".to_owned(),
                     repo_may_have_changed: any_tool_called
-                        && matches!(mode, ChatMode::General | ChatMode::Mergetool | ChatMode::Review),
+                        && matches!(
+                            mode,
+                            ChatMode::General | ChatMode::Mergetool | ChatMode::Review
+                        ),
                 });
                 return;
             }
@@ -1965,7 +2002,9 @@ async fn run_chat_turn(
             session,
             session_id,
             assistant_id,
-            format!("Exceeded maximum MCP tool rounds ({MAX_MCP_TOOL_ROUNDS}) without a final answer."),
+            format!(
+                "Exceeded maximum MCP tool rounds ({MAX_MCP_TOOL_ROUNDS}) without a final answer."
+            ),
             None,
         )
         .await;
@@ -1995,7 +2034,8 @@ async fn run_chat_turn(
                             let cleaned = extract_commit_message_candidate(&reply);
                             let mut lines = cleaned.lines();
                             let subject = lines.next().unwrap_or("").trim().to_owned();
-                            let rest: String = lines.collect::<Vec<_>>().join("\n").trim().to_owned();
+                            let rest: String =
+                                lines.collect::<Vec<_>>().join("\n").trim().to_owned();
                             CommitDraftDto {
                                 subject,
                                 body: if rest.is_empty() { None } else { Some(rest) },

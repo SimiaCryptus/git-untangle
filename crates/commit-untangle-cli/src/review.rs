@@ -1366,12 +1366,8 @@ pub(crate) fn recollect_review_session(
             blob_cache.get(&key).and_then(|v| v.as_deref())
         };
 
-        let (kept, outcome) = screen_comment_for_target(
-            comment,
-            &target_commit_oid,
-            &target_session,
-            file_content,
-        );
+        let (kept, outcome) =
+            screen_comment_for_target(comment, &target_commit_oid, &target_session, file_content);
         match outcome.status {
             RecollectCommentStatus::Unchanged => unchanged_count += 1,
             RecollectCommentStatus::Relocated => relocated_count += 1,
@@ -1489,7 +1485,10 @@ fn cmd_recollect(backend: &GitCliBackend, args: ReviewRecollectArgs) -> Result<i
                 .as_deref()
                 .map(|r| format!(" ({r})"))
                 .unwrap_or_default();
-            println!("  {tag} {}:{} — {}{}", o.path, span_desc, o.body_preview, reason);
+            println!(
+                "  {tag} {}:{} — {}{}",
+                o.path, span_desc, o.body_preview, reason
+            );
         }
     }
 
