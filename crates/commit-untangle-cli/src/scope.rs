@@ -15,6 +15,10 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::packaging::render_manpage_scope;
+use crate::scope_chat::{
+    write_chat_sse_stream, ChatSessionManager, CreateChatSessionRequest, ExecuteCommitRequest,
+    SendChatMessageRequest,
+};
 use crate::{EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 mod embedded_assets {
@@ -1534,6 +1538,7 @@ pub struct ScopeServer {
     listener: TcpListener,
     addr: SocketAddr,
     repo: Arc<ScopeRepo>,
+    chat: Arc<ChatSessionManager>,
     assets_dir: Option<PathBuf>,
 }
 
@@ -1552,10 +1557,12 @@ impl ScopeServer {
         let addr = listener
             .local_addr()
             .map_err(|e| format!("failed to read local address: {e}"))?;
+        let chat = Arc::new(ChatSessionManager::new(toplevel.clone()));
         Ok(Self {
             listener,
             addr,
             repo: Arc::new(ScopeRepo::new(toplevel, commit_limit)),
+            chat,
             assets_dir,
         })
     }
@@ -1570,6 +1577,10 @@ impl ScopeServer {
 
     pub fn repo(&self) -> &ScopeRepo {
         &self.repo
+    }
+
+    pub fn chat(&self) -> &ChatSessionManager {
+        &self.chat
     }
 
     pub fn has_ui_assets(&self) -> bool {
@@ -1587,9 +1598,10 @@ impl ScopeServer {
                 .await
                 .map_err(|e| format!("accept error: {e}"))?;
             let repo = Arc::clone(&self.repo);
+            let chat = Arc::clone(&self.chat);
             let assets_dir = self.assets_dir.clone();
             tokio::spawn(async move {
-                let _ = handle_connection(stream, repo, assets_dir).await;
+                let _ = handle_connection(stream, repo, chat, assets_dir).await;
             });
         }
     }
@@ -1598,6 +1610,7 @@ impl ScopeServer {
 async fn handle_connection(
     stream: TcpStream,
     repo: Arc<ScopeRepo>,
+    chat: Arc<ChatSessionManager>,
     assets_dir: Option<PathBuf>,
 ) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream);
@@ -1701,6 +1714,7 @@ async fn handle_connection(
             "repo": repo.repo_name(),
             "repoPath": repo.toplevel().display().to_string(),
             "embeddedUi": embedded_assets::EMBEDDED_UI_AVAILABLE,
+            "chat": true,
         });
         let bytes = serde_json::to_vec(&payload).unwrap_or_default();
         return write_http_response(
@@ -1712,6 +1726,10 @@ async fn handle_connection(
             method == "HEAD",
         )
         .await;
+    }
+
+    if path.starts_with("/api/chat") {
+        return handle_chat_api(stream, &method, &path, &body, chat).await;
     }
 
     if path == "/api/rpc" && method == "POST" {
@@ -1802,6 +1820,256 @@ async fn handle_connection(
         "Not Found",
         "text/plain; charset=utf-8",
         b"Not Found",
+        head_only,
+    )
+    .await
+}
+
+async fn write_json_response(
+    stream: &mut TcpStream,
+    status: u16,
+    reason: &str,
+    payload: &impl Serialize,
+    head_only: bool,
+) -> std::io::Result<()> {
+    let bytes = serde_json::to_vec(payload).unwrap_or_else(|_| b"{}".to_vec());
+    write_http_response(
+        stream,
+        status,
+        reason,
+        "application/json; charset=utf-8",
+        &bytes,
+        head_only,
+    )
+    .await
+}
+
+async fn handle_chat_api(
+    stream: &mut TcpStream,
+    method: &str,
+    path: &str,
+    body: &[u8],
+    chat: Arc<ChatSessionManager>,
+) -> std::io::Result<()> {
+    let head_only = method == "HEAD";
+
+    if path == "/api/chat/config" && (method == "GET" || head_only) {
+        let cfg = chat.config();
+        return write_json_response(stream, 200, "OK", &cfg, head_only).await;
+    }
+
+    if path == "/api/chat/sessions" {
+        if method == "GET" || head_only {
+            let list = chat.list_sessions().await;
+            return write_json_response(stream, 200, "OK", &json!({ "sessions": list }), head_only)
+                .await;
+        }
+        if method == "POST" {
+            let req: CreateChatSessionRequest = match serde_json::from_slice(body) {
+                Ok(r) => r,
+                Err(e) => {
+                    return write_json_response(
+                        stream,
+                        400,
+                        "Bad Request",
+                        &json!({ "error": format!("Invalid JSON body: {e}") }),
+                        false,
+                    )
+                    .await;
+                }
+            };
+            return match chat.create_session(req).await {
+                Ok(detail) => write_json_response(stream, 201, "Created", &detail, false).await,
+                Err(msg) => {
+                    write_json_response(
+                        stream,
+                        400,
+                        "Bad Request",
+                        &json!({ "error": msg }),
+                        false,
+                    )
+                    .await
+                }
+            };
+        }
+        return write_json_response(
+            stream,
+            405,
+            "Method Not Allowed",
+            &json!({ "error": "Method Not Allowed" }),
+            false,
+        )
+        .await;
+    }
+
+    if let Some(rest) = path.strip_prefix("/api/chat/sessions/") {
+        let segments: Vec<&str> = rest.split('/').filter(|s| !s.is_empty()).collect();
+        if segments.is_empty() {
+            return write_json_response(
+                stream,
+                404,
+                "Not Found",
+                &json!({ "error": "Not Found" }),
+                head_only,
+            )
+            .await;
+        }
+        let session_id = segments[0];
+
+        if segments.len() == 1 {
+            if method == "GET" || head_only {
+                return match chat.get_session(session_id).await {
+                    Some(s) => {
+                        let detail = s.detail().await;
+                        write_json_response(stream, 200, "OK", &detail, head_only).await
+                    }
+                    None => {
+                        write_json_response(
+                            stream,
+                            404,
+                            "Not Found",
+                            &json!({ "error": format!("Chat session `{session_id}` not found.") }),
+                            head_only,
+                        )
+                        .await
+                    }
+                };
+            }
+            if method == "DELETE" {
+                let deleted = chat.delete_session(session_id).await;
+                if deleted {
+                    return write_json_response(stream, 200, "OK", &json!({ "ok": true }), false)
+                        .await;
+                }
+                return write_json_response(
+                    stream,
+                    404,
+                    "Not Found",
+                    &json!({ "error": format!("Chat session `{session_id}` not found.") }),
+                    false,
+                )
+                .await;
+            }
+        } else if segments.len() == 2 {
+            match (segments[1], method) {
+                ("events", "GET") => {
+                    return match chat.get_session(session_id).await {
+                        Some(s) => write_chat_sse_stream(stream, s).await,
+                        None => {
+                            write_json_response(
+                                stream,
+                                404,
+                                "Not Found",
+                                &json!({ "error": format!("Chat session `{session_id}` not found.") }),
+                                false,
+                            )
+                            .await
+                        }
+                    };
+                }
+                ("messages", "POST") => {
+                    let req: SendChatMessageRequest = match serde_json::from_slice(body) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return write_json_response(
+                                stream,
+                                400,
+                                "Bad Request",
+                                &json!({ "error": format!("Invalid JSON body: {e}") }),
+                                false,
+                            )
+                            .await;
+                        }
+                    };
+                    return match chat.send_message(session_id, req.content).await {
+                        Ok(val) => write_json_response(stream, 200, "OK", &val, false).await,
+                        Err(msg) => {
+                            let status = if msg.contains("not found") { 404 } else { 400 };
+                            let reason = if status == 404 {
+                                "Not Found"
+                            } else {
+                                "Bad Request"
+                            };
+                            write_json_response(
+                                stream,
+                                status,
+                                reason,
+                                &json!({ "error": msg }),
+                                false,
+                            )
+                            .await
+                        }
+                    };
+                }
+                ("cancel", "POST") => {
+                    return match chat.get_session(session_id).await {
+                        Some(s) => {
+                            let cancelled = s.cancel().await;
+                            write_json_response(
+                                stream,
+                                200,
+                                "OK",
+                                &json!({ "ok": true, "cancelled": cancelled }),
+                                false,
+                            )
+                            .await
+                        }
+                        None => {
+                            write_json_response(
+                                stream,
+                                404,
+                                "Not Found",
+                                &json!({ "error": format!("Chat session `{session_id}` not found.") }),
+                                false,
+                            )
+                            .await
+                        }
+                    };
+                }
+                ("commit", "POST") => {
+                    let req: ExecuteCommitRequest = match serde_json::from_slice(body) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return write_json_response(
+                                stream,
+                                400,
+                                "Bad Request",
+                                &json!({ "error": format!("Invalid JSON body: {e}") }),
+                                false,
+                            )
+                            .await;
+                        }
+                    };
+                    return match chat.execute_commit(session_id, req).await {
+                        Ok(resp) => write_json_response(stream, 200, "OK", &resp, false).await,
+                        Err(msg) => {
+                            let status = if msg.contains("not found") { 404 } else { 400 };
+                            let reason = if status == 404 {
+                                "Not Found"
+                            } else {
+                                "Bad Request"
+                            };
+                            write_json_response(
+                                stream,
+                                status,
+                                reason,
+                                &json!({ "error": msg }),
+                                false,
+                            )
+                            .await
+                        }
+                    };
+                }
+                _ => {}
+            }
+        }
+    }
+
+    write_json_response(
+        stream,
+        404,
+        "Not Found",
+        &json!({ "error": "Not Found" }),
         head_only,
     )
     .await

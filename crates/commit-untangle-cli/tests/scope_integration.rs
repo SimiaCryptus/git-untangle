@@ -300,3 +300,184 @@ fn scope_http_server_serves_health_rpc_and_ui() {
         handle.abort();
     });
 }
+
+
+#[test]
+fn scope_http_server_chat_sessions_and_sse_workflow() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio rt");
+
+    rt.block_on(async {
+        let (_tmp, root) = init_test_repo();
+        // Create an empty replay cassette file so sessions can be constructed offline
+        let cassette_path = root.join("empty-cassette.jsonl");
+        std::fs::write(&cassette_path, "").expect("write empty cassette");
+
+        let server = ScopeServer::bind(root.clone(), "127.0.0.1", 0, None, 500)
+            .await
+            .expect("bind");
+        let addr = server.addr();
+
+        let handle = tokio::spawn(async move {
+            let _ = server.serve().await;
+        });
+
+        // 1. Health advertises chat support
+        let (status, _head, body) = http_request(
+            addr,
+            "GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 200);
+        let health: Value = serde_json::from_str(&body).expect("health json");
+        assert_eq!(health["chat"], true);
+
+        // 2. Chat config endpoint
+        let (status, _head, body) = http_request(
+            addr,
+            "GET /api/chat/config HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 200);
+        let cfg: Value = serde_json::from_str(&body).expect("chat config json");
+        assert!(cfg["providers"].as_array().unwrap().len() >= 4);
+        assert!(cfg["defaultMaxBytes"].as_u64().unwrap() >= 512);
+
+        // 3. Create two concurrent sessions: `log` and `diff`
+        let log_req = json!({
+            "mode": "log",
+            "limit": 10,
+            "replayLlm": cassette_path.display().to_string(),
+        })
+        .to_string();
+        let (status, _head, body) = http_request(
+            addr,
+            &format!(
+                "POST /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                log_req.len(),
+                log_req
+            ),
+        )
+        .await;
+        assert_eq!(status, 201, "log session create failed: {body}");
+        let log_session: Value = serde_json::from_str(&body).expect("log session json");
+        let log_id = log_session["id"].as_str().unwrap().to_owned();
+        assert_eq!(log_session["mode"], "log");
+        assert!(!log_session["tools"].as_array().unwrap().is_empty());
+
+        let diff_req = json!({
+            "mode": "diff",
+            "diffTarget": "working",
+            "replayLlm": cassette_path.display().to_string(),
+        })
+        .to_string();
+        let (status, _head, body) = http_request(
+            addr,
+            &format!(
+                "POST /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                diff_req.len(),
+                diff_req
+            ),
+        )
+        .await;
+        assert_eq!(status, 201, "diff session create failed: {body}");
+        let diff_session: Value = serde_json::from_str(&body).expect("diff session json");
+        let diff_id = diff_session["id"].as_str().unwrap().to_owned();
+        assert_eq!(diff_session["mode"], "diff");
+        assert_ne!(log_id, diff_id);
+
+        // 4. List sessions shows both
+        let (status, _head, body) = http_request(
+            addr,
+            "GET /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 200);
+        let list: Value = serde_json::from_str(&body).expect("list json");
+        assert_eq!(list["sessions"].as_array().unwrap().len(), 2);
+
+        // 5. Connect to SSE stream for the log session and send a direct `/tool git_log` command
+        let mut sse_stream = TcpStream::connect(addr).await.expect("connect sse");
+        let sse_req = format!(
+            "GET /api/chat/sessions/{log_id}/events HTTP/1.1\r\nHost: localhost\r\nAccept: text/event-stream\r\n\r\n"
+        );
+        sse_stream
+            .write_all(sse_req.as_bytes())
+            .await
+            .expect("write sse req");
+
+        // Read initial headers + snapshot event
+        let mut sse_buf = vec![0u8; 8192];
+        let n = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            sse_stream.read(&mut sse_buf),
+        )
+        .await
+        .expect("sse timeout")
+        .expect("sse read");
+        let initial_chunk = String::from_utf8_lossy(&sse_buf[..n]).into_owned();
+        assert!(initial_chunk.contains("text/event-stream"), "{initial_chunk}");
+        assert!(initial_chunk.contains("event: snapshot"), "{initial_chunk}");
+
+        // Invoke `/tool git_log {"limit": 5}` over POST /messages
+        let msg_body = json!({ "content": "/tool git_log {\"limit\": 5}" }).to_string();
+        let (status, _head, body) = http_request(
+            addr,
+            &format!(
+                "POST /api/chat/sessions/{log_id}/messages HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                msg_body.len(),
+                msg_body
+            ),
+        )
+        .await;
+        assert_eq!(status, 200, "send message failed: {body}");
+
+        // Collect realtime SSE events until `event: turn_end`
+        let mut collected = String::new();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !collected.contains("event: turn_end") && tokio::time::Instant::now() < deadline {
+            let mut chunk = vec![0u8; 4096];
+            match tokio::time::timeout(
+                std::time::Duration::from_millis(500),
+                sse_stream.read(&mut chunk),
+            )
+            .await
+            {
+                Ok(Ok(0)) => break,
+                Ok(Ok(bytes_read)) => {
+                    collected.push_str(&String::from_utf8_lossy(&chunk[..bytes_read]));
+                }
+                _ => {}
+            }
+        }
+        assert!(collected.contains("event: turn_start"), "{collected}");
+        assert!(collected.contains("event: tool_call_start"), "{collected}");
+        assert!(collected.contains("event: tool_call_end"), "{collected}");
+        assert!(collected.contains("event: assistant_message"), "{collected}");
+        assert!(collected.contains("Initial commit"), "{collected}");
+        assert!(collected.contains("event: turn_end"), "{collected}");
+
+        // 6. Delete a session
+        let (status, _head, _body) = http_request(
+            addr,
+            &format!(
+                "DELETE /api/chat/sessions/{diff_id} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+
+        let (status, _head, body) = http_request(
+            addr,
+            "GET /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 200);
+        let list: Value = serde_json::from_str(&body).expect("list json");
+        assert_eq!(list["sessions"].as_array().unwrap().len(), 1);
+
+        handle.abort();
+    });
+}
