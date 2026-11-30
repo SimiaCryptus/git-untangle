@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -7,8 +8,9 @@ use clap::{Args, Parser, Subcommand};
 use commit_untangle_core::review::{
     extract_selected_text, format_span, generate_uuid_v4, normalize_repo_path,
     normalize_review_session_name, now_epoch_ms, parse_review_note_payload, parse_span,
-    resolve_span_with_file, review_session_ref, serialize_review_note_payload,
-    session_name_from_ref, truncate_selected_text, validate_review_note_payload, CodeSpan,
+    resolve_span_with_file, review_session_ref, screen_comment_for_target,
+    serialize_review_note_payload, session_name_from_ref, truncate_selected_text,
+    validate_review_note_payload, CodeSpan, RecollectCommentStatus, RecollectReviewReport,
     ReviewComment, ReviewCommentSide, ReviewData, ReviewSessionNotePayload, ReviewSessionSummary,
     DEFAULT_REVIEW_AUTHOR, REVIEW_NOTES_REF_PREFIX,
 };
@@ -77,6 +79,9 @@ pub enum ReviewCommand {
     /// Validate review notes against the code-review JSON schema
     #[command(visible_alias = "validate")]
     Verify(ReviewVerifyArgs),
+    /// Recollect a review session onto a target commit (in-place consolidation or fork), screening comments for applicability
+    #[command(visible_alias = "consolidate")]
+    Recollect(ReviewRecollectArgs),
 }
 
 #[derive(Debug, Args)]
@@ -314,6 +319,28 @@ pub struct ReviewVerifyArgs {
     pub json: bool,
 }
 
+#[derive(Debug, Args)]
+pub struct ReviewRecollectArgs {
+    /// Source review session name (defaults to active session in review.activeSession)
+    pub session: Option<String>,
+
+    /// Target commit revision to consolidate the review onto [default: HEAD]
+    #[arg(short = 'r', long = "rev", default_value = "HEAD")]
+    pub rev: String,
+
+    /// Fork into a new review session name instead of consolidating in-place
+    #[arg(short = 'f', long = "fork", value_name = "NEW_SESSION")]
+    pub fork: Option<String>,
+
+    /// Preview which comments would be kept, relocated, or dropped without writing notes
+    #[arg(long = "dry-run")]
+    pub dry_run: bool,
+
+    /// Emit JSON output
+    #[arg(long = "json")]
+    pub json: bool,
+}
+
 #[derive(Serialize)]
 struct StartOutput {
     session: String,
@@ -423,6 +450,7 @@ where
         Some(ReviewCommand::List(args)) => cmd_list(&backend, args),
         Some(ReviewCommand::Show(args)) => cmd_show(&backend, args),
         Some(ReviewCommand::Verify(args)) => cmd_verify(&backend, args),
+        Some(ReviewCommand::Recollect(args)) => cmd_recollect(&backend, args),
         None => cmd_status(&backend, ReviewStatusArgs { json: false }),
     };
 
@@ -446,7 +474,7 @@ fn active_session(backend: &GitCliBackend) -> Result<Option<String>> {
     }
 }
 
-fn discover_session_refs(backend: &GitCliBackend) -> Result<Vec<(String, String)>> {
+pub(crate) fn discover_session_refs(backend: &GitCliBackend) -> Result<Vec<(String, String)>> {
     let refs = backend.list_refs_with_prefix(REVIEW_NOTES_REF_PREFIX)?;
     let mut sessions = Vec::new();
     for r in refs {
@@ -457,7 +485,7 @@ fn discover_session_refs(backend: &GitCliBackend) -> Result<Vec<(String, String)
     Ok(sessions)
 }
 
-fn load_session_payloads(
+pub(crate) fn load_session_payloads(
     backend: &GitCliBackend,
     session: &str,
     ref_name: &str,
@@ -475,7 +503,7 @@ fn load_session_payloads(
     Ok(payloads)
 }
 
-fn load_all_review_data(
+pub(crate) fn load_all_review_data(
     backend: &GitCliBackend,
     session_filter: Option<&str>,
 ) -> Result<ReviewData> {
@@ -857,15 +885,15 @@ fn cmd_add(backend: &GitCliBackend, args: ReviewAddArgs) -> Result<i32> {
     Ok(EXIT_OK)
 }
 
-struct LocatedComment {
-    session: String,
-    ref_name: String,
-    commit_oid: String,
-    index: usize,
-    payload: ReviewSessionNotePayload,
+pub(crate) struct LocatedComment {
+    pub session: String,
+    pub ref_name: String,
+    pub commit_oid: String,
+    pub index: usize,
+    pub payload: ReviewSessionNotePayload,
 }
 
-fn locate_comment(
+pub(crate) fn locate_comment(
     backend: &GitCliBackend,
     id_query: &str,
     session_opt: Option<&str>,
@@ -1260,6 +1288,212 @@ fn cmd_verify(backend: &GitCliBackend, args: ReviewVerifyArgs) -> Result<i32> {
     } else {
         Ok(EXIT_PRECONDITION)
     }
+}
+
+/// Recollects all comments from `source_session` onto `target_rev`, screening each comment for
+/// applicability to the target commit.
+///
+/// - If `fork_session` is `None`: consolidates in-place into `source_session` on `target_commit_oid`
+///   and removes notes on all other commits in `source_session`.
+/// - If `fork_session` is `Some(new_name)`: creates/replaces `new_name` on `target_commit_oid`
+///   (removing any other commit notes on `new_name`), leaving `source_session` untouched.
+pub(crate) fn recollect_review_session(
+    backend: &GitCliBackend,
+    source_session_raw: &str,
+    target_rev: &str,
+    fork_session_raw: Option<&str>,
+    dry_run: bool,
+) -> Result<RecollectReviewReport> {
+    let source_session =
+        normalize_review_session_name(source_session_raw).map_err(|e| anyhow::anyhow!(e))?;
+    let source_ref = review_session_ref(&source_session).map_err(|e| anyhow::anyhow!(e))?;
+
+    let discovered = discover_session_refs(backend)?;
+    if !discovered.iter().any(|(name, _)| name == &source_session) {
+        bail!("review session '{source_session}' not found ({source_ref})");
+    }
+
+    let (target_session, forked) = match fork_session_raw.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => {
+            let norm = normalize_review_session_name(raw).map_err(|e| anyhow::anyhow!(e))?;
+            if norm == source_session {
+                bail!(
+                    "fork session name '{norm}' must differ from source session '{source_session}' (omit --fork for in-place consolidation)"
+                );
+            }
+            (norm, true)
+        }
+        None => (source_session.clone(), false),
+    };
+    let target_ref = review_session_ref(&target_session).map_err(|e| anyhow::anyhow!(e))?;
+    let target_commit_oid = backend.resolve_commit_oid(target_rev)?;
+    let target_parent_oid = backend.parent_commit_oid(&target_commit_oid)?;
+
+    let source_payloads = load_session_payloads(backend, &source_session, &source_ref)?;
+    let mut all_comments: Vec<ReviewComment> = Vec::new();
+    let mut seen_ids: HashSet<String> = HashSet::new();
+    for (_oid, payload) in &source_payloads {
+        for c in &payload.comments {
+            if seen_ids.insert(c.id.clone()) {
+                all_comments.push(c.clone());
+            }
+        }
+    }
+    all_comments.sort_by_key(|c| c.created_at);
+
+    // Cache file contents at target commit (modified side) and parent commit (original side).
+    let mut blob_cache: HashMap<(ReviewCommentSide, String), Option<String>> = HashMap::new();
+    let mut kept_comments: Vec<ReviewComment> = Vec::new();
+    let mut outcomes = Vec::with_capacity(all_comments.len());
+    let mut unchanged_count = 0usize;
+    let mut relocated_count = 0usize;
+    let mut dropped_count = 0usize;
+
+    for comment in &all_comments {
+        let key = (comment.side, comment.path.clone());
+        let file_content = if let Some(cached) = blob_cache.get(&key) {
+            cached.as_deref()
+        } else {
+            let lookup_oid = match comment.side {
+                ReviewCommentSide::Modified => Some(target_commit_oid.as_str()),
+                ReviewCommentSide::Original => target_parent_oid.as_deref(),
+            };
+            let loaded = match lookup_oid {
+                Some(oid) => backend.read_blob_at_commit(oid, &comment.path)?,
+                None => None,
+            };
+            blob_cache.insert(key.clone(), loaded);
+            blob_cache.get(&key).and_then(|v| v.as_deref())
+        };
+
+        let (kept, outcome) = screen_comment_for_target(
+            comment,
+            &target_commit_oid,
+            &target_session,
+            file_content,
+        );
+        match outcome.status {
+            RecollectCommentStatus::Unchanged => unchanged_count += 1,
+            RecollectCommentStatus::Relocated => relocated_count += 1,
+            RecollectCommentStatus::Dropped => dropped_count += 1,
+        }
+        if let Some(c) = kept {
+            kept_comments.push(c);
+        }
+        outcomes.push(outcome);
+    }
+
+    // Determine which other commit notes will be removed from target_ref.
+    let existing_target_entries = backend.list_notes(&target_ref).unwrap_or_default();
+    let mut removed_note_commits: Vec<String> = existing_target_entries
+        .into_iter()
+        .map(|e| e.target_oid)
+        .filter(|oid| oid != &target_commit_oid)
+        .collect();
+    removed_note_commits.sort();
+    removed_note_commits.dedup();
+
+    if !dry_run {
+        let payload = ReviewSessionNotePayload {
+            version: commit_untangle_core::review::REVIEW_NOTE_VERSION,
+            session: target_session.clone(),
+            commit_oid: target_commit_oid.clone(),
+            comments: kept_comments,
+        };
+        let rendered = serialize_review_note_payload(&payload).map_err(|e| anyhow::anyhow!(e))?;
+        backend.write_note(&target_ref, &target_commit_oid, rendered.as_bytes(), true)?;
+
+        for other_oid in &removed_note_commits {
+            let _ = backend.remove_note(&target_ref, other_oid)?;
+        }
+    }
+
+    Ok(RecollectReviewReport {
+        source_session,
+        target_session,
+        target_commit_oid,
+        forked,
+        dry_run,
+        total_comments: all_comments.len(),
+        kept_count: unchanged_count + relocated_count,
+        unchanged_count,
+        relocated_count,
+        dropped_count,
+        removed_note_commits,
+        outcomes,
+    })
+}
+
+fn cmd_recollect(backend: &GitCliBackend, args: ReviewRecollectArgs) -> Result<i32> {
+    let source_raw = match args.session {
+        Some(ref s) => s.clone(),
+        None => match active_session(backend)? {
+            Some(s) => s,
+            None => bail!(
+                "no review session specified and no active session set (pass <SESSION> or run `git review use <SESSION>`)"
+            ),
+        },
+    };
+
+    let report = recollect_review_session(
+        backend,
+        &source_raw,
+        &args.rev,
+        args.fork.as_deref(),
+        args.dry_run,
+    )?;
+
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        let short_oid = &report.target_commit_oid[..report.target_commit_oid.len().min(12)];
+        let prefix = if report.dry_run { "[dry-run] " } else { "" };
+        if report.forked {
+            println!(
+                "{prefix}Forked review '{}' -> '{}' onto commit {short_oid}",
+                report.source_session, report.target_session
+            );
+        } else {
+            println!(
+                "{prefix}Consolidated review '{}' in-place onto commit {short_oid}",
+                report.source_session
+            );
+        }
+        println!(
+            "  Comments: {} total — {} kept ({} unchanged, {} relocated), {} dropped",
+            report.total_comments,
+            report.kept_count,
+            report.unchanged_count,
+            report.relocated_count,
+            report.dropped_count
+        );
+        if !report.removed_note_commits.is_empty() {
+            println!(
+                "  Removed notes from {} other commit(s).",
+                report.removed_note_commits.len()
+            );
+        }
+        for o in &report.outcomes {
+            let tag = match o.status {
+                RecollectCommentStatus::Unchanged => "KEEP ",
+                RecollectCommentStatus::Relocated => "MOVE ",
+                RecollectCommentStatus::Dropped => "DROP ",
+            };
+            let span_desc = match (&o.new_span, o.status) {
+                (Some(ns), RecollectCommentStatus::Relocated) => format!("{} -> {ns}", o.old_span),
+                (Some(ns), _) => ns.clone(),
+                (None, _) => o.old_span.clone(),
+            };
+            let reason = o
+                .reason
+                .as_deref()
+                .map(|r| format!(" ({r})"))
+                .unwrap_or_default();
+            println!("  {tag} {}:{} — {}{}", o.path, span_desc, o.body_preview, reason);
+        }
+    }
+
+    Ok(EXIT_OK)
 }
 
 fn print_comment_summary(c: &ReviewComment) {

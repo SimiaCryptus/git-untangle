@@ -13,6 +13,9 @@ use crate::mcp_git::{execute_git_dispatch_tool, mcp_git_tool_schemas, MCP_GIT_SE
 use crate::mcp_mergetool::{
     execute_mergetool_tool, mcp_mergetool_schemas, MCP_MERGETOOL_SERVER_NAME,
 };
+use crate::mcp_review::{
+    execute_review_tool, mcp_review_tool_schemas, ReviewChatScope, MCP_REVIEW_SERVER_NAME,
+};
 
 pub const MCP_PROTOCOL_VERSION: &str = "2024-11-05";
 pub const MCP_SERVER_NAME: &str = "git-chat-log-mcp";
@@ -31,6 +34,8 @@ pub enum McpToolset {
     GitDispatch,
     /// Merge conflict inspection and resolution (`git chat mergetool`).
     Mergetool,
+    /// Code review inspection, authoring, updating, and recollection (`git chat review`).
+    Review(ReviewChatScope),
 }
 
 impl McpToolset {
@@ -40,6 +45,7 @@ impl McpToolset {
             Self::Diff(_) => MCP_DIFF_SERVER_NAME,
             Self::GitDispatch => MCP_GIT_SERVER_NAME,
             Self::Mergetool => MCP_MERGETOOL_SERVER_NAME,
+            Self::Review(_) => MCP_REVIEW_SERVER_NAME,
         }
     }
 
@@ -49,6 +55,7 @@ impl McpToolset {
             Self::Diff(_) => mcp_diff_tool_schemas(),
             Self::GitDispatch => mcp_git_tool_schemas(),
             Self::Mergetool => mcp_mergetool_schemas(),
+            Self::Review(_) => mcp_review_tool_schemas(),
         }
     }
 
@@ -58,6 +65,7 @@ impl McpToolset {
             Self::Diff(scope) => execute_diff_tool(repo_dir, scope, name, args),
             Self::GitDispatch => execute_git_dispatch_tool(repo_dir, name, args),
             Self::Mergetool => execute_mergetool_tool(repo_dir, name, args),
+            Self::Review(scope) => execute_review_tool(repo_dir, scope, name, args),
         }
     }
 }

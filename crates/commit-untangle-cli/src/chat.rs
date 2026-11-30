@@ -16,6 +16,9 @@ use crate::config::{resolve_chat_defaults, MAX_CHAT_MAX_BYTES, MIN_CHAT_MAX_BYTE
 use crate::mcp_diff::{mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{McpLogClient, McpToolset};
 use crate::mcp_mergetool::{build_conflict_summary, list_unmerged_files};
+use crate::mcp_review::{
+    build_review_initial_context, build_review_system_prompt, ReviewChatScope,
+};
 use crate::{write_stdout, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 const MAX_MCP_TOOL_ROUNDS: usize = 12;
@@ -365,6 +368,10 @@ pub fn run_chat_command(inv: ChatInvocation) -> i32 {
 
     if subcmd == "mergetool" {
         return run_chat_mergetool(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+    }
+
+    if subcmd == "review" {
+        return run_chat_review(&inv, &cwd, defaults.model.as_deref(), max_bytes);
     }
 
     let model_opt = match build_chat_model(&inv, defaults.model.as_deref()) {
@@ -1255,6 +1262,114 @@ After resolving conflicts, check `git_merge_status` and tell the user how to fin
         system_prompt,
         initial_context,
         format!("{} unmerged file(s)", conflicts.len()),
+        max_bytes,
+        inv,
+    ))
+}
+
+fn parse_chat_review_scope(args: &[OsString]) -> Result<ReviewChatScope, String> {
+    let mut scope = ReviewChatScope::default();
+    let mut i = 0usize;
+    while i < args.len() {
+        let cur = args[i].to_string_lossy();
+        match cur.as_ref() {
+            "-s" | "--session" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| "missing value for --session".to_owned())?;
+                scope.session = Some(val.to_string_lossy().into_owned());
+            }
+            "-r" | "--rev" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| "missing value for --rev".to_owned())?;
+                scope.rev = Some(val.to_string_lossy().into_owned());
+            }
+            other if other.starts_with("--session=") => {
+                scope.session = Some(other.trim_start_matches("--session=").to_owned());
+            }
+            other if other.starts_with("--rev=") => {
+                scope.rev = Some(other.trim_start_matches("--rev=").to_owned());
+            }
+            other if !other.starts_with('-') => {
+                if scope.session.is_none() {
+                    scope.session = Some(other.to_owned());
+                } else if scope.rev.is_none() {
+                    scope.rev = Some(other.to_owned());
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    Ok(scope)
+}
+
+fn run_chat_review(
+    inv: &ChatInvocation,
+    cwd: &Path,
+    default_model: Option<&str>,
+    max_bytes: usize,
+) -> i32 {
+    let scope = match parse_chat_review_scope(&inv.git_args[1..]) {
+        Ok(s) => s,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_USAGE_OR_CONFIG;
+        }
+    };
+
+    let (initial_context, summary, _total, _truncated) =
+        match build_review_initial_context(cwd, &scope, max_bytes) {
+            Ok(v) => v,
+            Err(msg) => {
+                eprintln!("error: {msg}");
+                return EXIT_PRECONDITION;
+            }
+        };
+
+    if inv.no_chat {
+        let _ = write_stdout(&format!("{initial_context}\n"));
+        return EXIT_OK;
+    }
+
+    let model_opt = match build_chat_model(inv, default_model) {
+        Ok(m) => m,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_USAGE_OR_CONFIG;
+        }
+    };
+    let Some(model) = model_opt else {
+        eprintln!(
+            "error: `git chat review` requires an LLM model (set --model <provider::id> or `git config untangle.model ...`)"
+        );
+        return EXIT_USAGE_OR_CONFIG;
+    };
+
+    let system_prompt = build_review_system_prompt(&scope);
+
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: failed to initialize runtime: {e}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    rt.block_on(run_mcp_chat_loop(
+        model.as_ref(),
+        cwd.to_path_buf(),
+        McpToolset::Review(scope),
+        "git-chat review",
+        system_prompt,
+        initial_context,
+        summary,
         max_bytes,
         inv,
     ))

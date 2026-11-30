@@ -4,6 +4,7 @@ pub mod mcp_diff;
 pub mod mcp_git;
 pub mod mcp_log;
 pub mod mcp_mergetool;
+pub mod mcp_review;
 pub mod mcs;
 pub mod packaging;
 pub mod report;

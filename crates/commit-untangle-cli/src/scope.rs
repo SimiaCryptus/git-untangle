@@ -626,6 +626,12 @@ impl ScopeRepo {
                     .ok_or_else(|| "Missing deleteReviewComment payload.".to_owned())?;
                 Ok(serde_json::to_value(self.delete_review_comment(input)?).unwrap())
             }
+            "recollectReview" => {
+                let input = args
+                    .first()
+                    .ok_or_else(|| "Missing recollectReview payload.".to_owned())?;
+                Ok(self.recollect_review(input)?)
+            }
             other => Err(format!(
                 "Operation `{other}` is not supported in local server mode."
             )),
@@ -1508,6 +1514,47 @@ impl ScopeRepo {
         let payload = serialize_review_note_payload(&session, &commit_oid, &comments);
         self.write_note(&note_ref, &commit_oid, &payload)?;
         self.list_reviews()
+    }
+
+    pub fn recollect_review(&self, input: &Value) -> Result<Value, String> {
+        let source_session = input
+            .get("session")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "Missing review session to recollect.".to_owned())?;
+        let target_rev = input
+            .get("targetCommitOid")
+            .or_else(|| input.get("targetRev"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("HEAD");
+        let fork_session = input
+            .get("forkSession")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let dry_run = input
+            .get("dryRun")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
+        let (backend, _) = GitCliBackend::discover(&self.toplevel)
+            .map_err(|e| format!("failed to open git repository: {e}"))?;
+        let report = crate::review::recollect_review_session(
+            &backend,
+            source_session,
+            target_rev,
+            fork_session,
+            dry_run,
+        )
+        .map_err(|e| e.to_string())?;
+        let review_data = self.list_reviews()?;
+        Ok(json!({
+            "report": report,
+            "reviewData": review_data,
+        }))
     }
 
     fn read_review_comments_for_commit(

@@ -18,7 +18,7 @@ pub const MAX_SELECTED_TEXT_CHARS: usize = 400;
 pub const DEFAULT_REVIEW_AUTHOR: &str = "GitScope User";
 
 /// Diff pane side to which a review comment applies.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReviewCommentSide {
     Original,
@@ -759,6 +759,340 @@ pub fn generate_uuid_v4() -> String {
     )
 }
 
+/// Outcome status for an individual review comment screened during recollection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecollectCommentStatus {
+    Unchanged,
+    Relocated,
+    Dropped,
+}
+
+/// Detailed outcome for a single comment during review recollection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecollectCommentOutcome {
+    pub comment_id: String,
+    pub path: String,
+    pub old_commit_oid: String,
+    pub old_span: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new_span: Option<String>,
+    pub status: RecollectCommentStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub body_preview: String,
+}
+
+/// Summary report returned after recollecting (consolidating or forking) a review onto a target commit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecollectReviewReport {
+    pub source_session: String,
+    pub target_session: String,
+    pub target_commit_oid: String,
+    pub forked: bool,
+    pub dry_run: bool,
+    pub total_comments: usize,
+    pub kept_count: usize,
+    pub unchanged_count: usize,
+    pub relocated_count: usize,
+    pub dropped_count: usize,
+    pub removed_note_commits: Vec<String>,
+    pub outcomes: Vec<RecollectCommentOutcome>,
+}
+
+/// Normalizes CRLF to LF for deterministic span matching.
+fn normalize_lf(s: &str) -> String {
+    s.replace("\r\n", "\n")
+}
+
+/// Converts a byte offset in an LF-normalized string to 1-based `(line, column)` (in chars).
+fn byte_offset_to_line_col(text: &str, byte_offset: usize) -> (u32, u32) {
+    let prefix = &text[..byte_offset.min(text.len())];
+    let line = prefix.bytes().filter(|&b| b == b'\n').count() as u32 + 1;
+    let line_start = prefix.rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let col = prefix[line_start..].chars().count() as u32 + 1;
+    (line, col)
+}
+
+/// Finds all exact occurrences of `needle` in `haystack` (LF-normalized) and returns the
+/// 1-based `(start_line, start_col, end_line, end_col)` closest to `preferred_start_line`.
+fn find_closest_exact_span(
+    haystack: &str,
+    needle: &str,
+    preferred_start_line: u32,
+) -> Option<(u32, u32, u32, u32)> {
+    if needle.is_empty() {
+        return None;
+    }
+    let mut best: Option<(u32, (u32, u32, u32, u32))> = None;
+    let mut search_from = 0usize;
+    while let Some(rel_idx) = haystack[search_from..].find(needle) {
+        let abs_start = search_from + rel_idx;
+        let abs_end = abs_start + needle.len();
+        let (sl, sc) = byte_offset_to_line_col(haystack, abs_start);
+        let (el, ec) = byte_offset_to_line_col(haystack, abs_end);
+        let dist = sl.abs_diff(preferred_start_line);
+        if best.map(|(bd, _)| dist < bd).unwrap_or(true) {
+            best = Some((dist, (sl, sc, el, ec)));
+        }
+        // Advance by at least one char to find overlapping or subsequent matches.
+        let step = haystack[abs_start..]
+            .chars()
+            .next()
+            .map(char::len_utf8)
+            .unwrap_or(1);
+        search_from = abs_start + step;
+        if search_from >= haystack.len() {
+            break;
+        }
+    }
+    best.map(|(_, span)| span)
+}
+
+/// Fallback matcher: searches for trimmed lines of `needle` consecutively in `haystack` lines,
+/// picking the match closest to `preferred_start_line`.
+fn find_closest_trimmed_lines_span(
+    haystack: &str,
+    needle: &str,
+    preferred_start_line: u32,
+) -> Option<(u32, u32, u32, u32)> {
+    let needle_lines: Vec<&str> = needle.split('\n').map(str::trim).collect();
+    if needle_lines.is_empty() || needle_lines.iter().all(|l| l.is_empty()) {
+        return None;
+    }
+    let hay_lines: Vec<&str> = haystack.split('\n').collect();
+    if needle_lines.len() > hay_lines.len() {
+        return None;
+    }
+    let mut best: Option<(u32, (u32, u32, u32, u32))> = None;
+    for start_idx in 0..=(hay_lines.len() - needle_lines.len()) {
+        let mut all_match = true;
+        for (offset, nl) in needle_lines.iter().enumerate() {
+            let hl = hay_lines[start_idx + offset].trim();
+            if needle_lines.len() == 1 {
+                if !hl.contains(nl) {
+                    all_match = false;
+                    break;
+                }
+            } else if hl != *nl {
+                all_match = false;
+                break;
+            }
+        }
+        if all_match {
+            let sl = (start_idx + 1) as u32;
+            let el = (start_idx + needle_lines.len()) as u32;
+            let first_line = hay_lines[start_idx];
+            let last_line = hay_lines[start_idx + needle_lines.len() - 1];
+            let (sc, ec) = if needle_lines.len() == 1 {
+                if let Some(pos) = first_line.find(needle_lines[0]) {
+                    let sc = first_line[..pos].chars().count() as u32 + 1;
+                    let ec = sc + needle_lines[0].chars().count() as u32;
+                    (sc, ec)
+                } else {
+                    (1, (first_line.chars().count() + 1) as u32)
+                }
+            } else {
+                let lead_ws = first_line.len() - first_line.trim_start().len();
+                let sc = first_line[..lead_ws].chars().count() as u32 + 1;
+                let ec = (last_line.trim_end().chars().count() + 1).max(1) as u32;
+                (sc, ec)
+            };
+            let dist = sl.abs_diff(preferred_start_line);
+            if best.map(|(bd, _)| dist < bd).unwrap_or(true) {
+                best = Some((dist, (sl, sc, el, ec)));
+            }
+        }
+    }
+    best.map(|(_, span)| span)
+}
+
+/// Screens a review comment for applicability to `target_commit_oid` given the target file's
+/// content (`None` if the file does not exist in the target commit/side).
+///
+/// - If `selected_text` is present, verifies whether it still matches at the original span;
+///   if moved, relocates the span to the closest matching location; if absent, drops the comment.
+/// - If `selected_text` is absent, verifies that `start_line..=end_line` are within the file's
+///   line bounds.
+pub fn screen_comment_for_target(
+    comment: &ReviewComment,
+    target_commit_oid: &str,
+    target_session: &str,
+    target_file_content: Option<&str>,
+) -> (Option<ReviewComment>, RecollectCommentOutcome) {
+    let old_span = format_span(
+        comment.start_line,
+        comment.start_column,
+        comment.end_line,
+        comment.end_column,
+    );
+    let body_preview: String = comment.body.chars().take(120).collect();
+
+    let Some(raw_content) = target_file_content else {
+        return (
+            None,
+            RecollectCommentOutcome {
+                comment_id: comment.id.clone(),
+                path: comment.path.clone(),
+                old_commit_oid: comment.commit_oid.clone(),
+                old_span,
+                new_span: None,
+                status: RecollectCommentStatus::Dropped,
+                reason: Some("File does not exist in target commit.".to_owned()),
+                body_preview,
+            },
+        );
+    };
+
+    let content = normalize_lf(raw_content);
+    let lines: Vec<&str> = content.split('\n').collect();
+    let line_count = lines.len() as u32;
+
+    if let Some(raw_sel) = comment
+        .selected_text
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        let sel = normalize_lf(raw_sel);
+        let orig_span = CodeSpan {
+            start_line: comment.start_line,
+            start_column: comment.start_column,
+            end_line: comment.end_line,
+            end_column: comment.end_column,
+            end_col_explicit: true,
+        };
+        let at_orig = extract_selected_text(&content, &orig_span);
+        let matches_orig = at_orig
+            .as_deref()
+            .map(|extracted| extracted == sel || extracted.trim() == sel.trim())
+            .unwrap_or(false);
+
+        if matches_orig {
+            let mut updated = comment.clone();
+            updated.session = target_session.to_owned();
+            updated.commit_oid = target_commit_oid.to_owned();
+            return (
+                Some(updated),
+                RecollectCommentOutcome {
+                    comment_id: comment.id.clone(),
+                    path: comment.path.clone(),
+                    old_commit_oid: comment.commit_oid.clone(),
+                    old_span: old_span.clone(),
+                    new_span: Some(old_span),
+                    status: RecollectCommentStatus::Unchanged,
+                    reason: None,
+                    body_preview,
+                },
+            );
+        }
+
+        if let Some((sl, sc, el, ec)) = find_closest_exact_span(&content, &sel, comment.start_line)
+            .or_else(|| find_closest_trimmed_lines_span(&content, &sel, comment.start_line))
+        {
+            let mut updated = comment.clone();
+            updated.session = target_session.to_owned();
+            updated.commit_oid = target_commit_oid.to_owned();
+            updated.start_line = sl;
+            updated.start_column = sc;
+            updated.end_line = el;
+            updated.end_column = ec;
+            let new_span = format_span(sl, sc, el, ec);
+            let status = if (sl, sc, el, ec)
+                == (
+                    comment.start_line,
+                    comment.start_column,
+                    comment.end_line,
+                    comment.end_column,
+                ) {
+                RecollectCommentStatus::Unchanged
+            } else {
+                RecollectCommentStatus::Relocated
+            };
+            return (
+                Some(updated),
+                RecollectCommentOutcome {
+                    comment_id: comment.id.clone(),
+                    path: comment.path.clone(),
+                    old_commit_oid: comment.commit_oid.clone(),
+                    old_span,
+                    new_span: Some(new_span),
+                    status,
+                    reason: if status == RecollectCommentStatus::Relocated {
+                        Some("Code span moved in target commit; relocated automatically.".to_owned())
+                    } else {
+                        None
+                    },
+                    body_preview,
+                },
+            );
+        }
+
+        return (
+            None,
+            RecollectCommentOutcome {
+                comment_id: comment.id.clone(),
+                path: comment.path.clone(),
+                old_commit_oid: comment.commit_oid.clone(),
+                old_span,
+                new_span: None,
+                status: RecollectCommentStatus::Dropped,
+                reason: Some("Selected code excerpt no longer exists in target commit.".to_owned()),
+                body_preview,
+            },
+        );
+    }
+
+    // No selected_text: check line bounds
+    if comment.start_line >= 1 && comment.end_line <= line_count {
+        let mut updated = comment.clone();
+        updated.session = target_session.to_owned();
+        updated.commit_oid = target_commit_oid.to_owned();
+        let start_max_col =
+            (lines[(comment.start_line - 1) as usize].chars().count() + 1).max(1) as u32;
+        let end_max_col =
+            (lines[(comment.end_line - 1) as usize].chars().count() + 1).max(1) as u32;
+        updated.start_column = updated.start_column.min(start_max_col).max(1);
+        updated.end_column = updated.end_column.min(end_max_col).max(1);
+        let new_span = format_span(
+            updated.start_line,
+            updated.start_column,
+            updated.end_line,
+            updated.end_column,
+        );
+        return (
+            Some(updated),
+            RecollectCommentOutcome {
+                comment_id: comment.id.clone(),
+                path: comment.path.clone(),
+                old_commit_oid: comment.commit_oid.clone(),
+                old_span,
+                new_span: Some(new_span),
+                status: RecollectCommentStatus::Unchanged,
+                reason: None,
+                body_preview,
+            },
+        );
+    }
+
+    (
+        None,
+        RecollectCommentOutcome {
+            comment_id: comment.id.clone(),
+            path: comment.path.clone(),
+            old_commit_oid: comment.commit_oid.clone(),
+            old_span,
+            new_span: None,
+            status: RecollectCommentStatus::Dropped,
+            reason: Some(format!(
+                "Line span exceeds target file length ({line_count} lines)."
+            )),
+            body_preview,
+        },
+    )
+}
+
 /// Returns the current Unix epoch timestamp in milliseconds.
 pub fn now_epoch_ms() -> i64 {
     SystemTime::now()
@@ -919,5 +1253,74 @@ mod tests {
         assert_eq!(u.len(), 36);
         assert_eq!(&u[14..15], "4");
         assert!(matches!(&u[19..20], "8" | "9" | "a" | "b"));
+    }
+
+    #[test]
+    fn screen_comment_unchanged_relocated_and_dropped() {
+        let old_oid = "1111111111111111111111111111111111111111";
+        let new_oid = "2222222222222222222222222222222222222222";
+        let base_comment = ReviewComment {
+            id: "c-1".to_owned(),
+            session: "audit".to_owned(),
+            commit_oid: old_oid.to_owned(),
+            path: "src/lib.rs".to_owned(),
+            start_line: 2,
+            start_column: 1,
+            end_line: 2,
+            end_column: 18,
+            side: ReviewCommentSide::Modified,
+            selected_text: Some("let answer = 42;".to_owned()),
+            body: "Use a named constant.".to_owned(),
+            author: "Tester".to_owned(),
+            created_at: 1000,
+            updated_at: None,
+        };
+
+        // 1. Unchanged at exact span
+        let file_same = "fn main() {\nlet answer = 42;\n}\n";
+        let (kept, outcome) =
+            screen_comment_for_target(&base_comment, new_oid, "audit-v2", Some(file_same));
+        let kept = kept.expect("should keep unchanged");
+        assert_eq!(outcome.status, RecollectCommentStatus::Unchanged);
+        assert_eq!(kept.commit_oid, new_oid);
+        assert_eq!(kept.session, "audit-v2");
+        assert_eq!(kept.start_line, 2);
+
+        // 2. Relocated after lines inserted above
+        let file_shifted = "// header\n// another\nfn main() {\n    let answer = 42;\n}\n";
+        let (kept, outcome) =
+            screen_comment_for_target(&base_comment, new_oid, "audit", Some(file_shifted));
+        let kept = kept.expect("should relocate");
+        assert_eq!(outcome.status, RecollectCommentStatus::Relocated);
+        assert_eq!(kept.start_line, 4);
+        assert_eq!(kept.start_column, 5);
+        assert_eq!(kept.end_line, 4);
+        assert_eq!(kept.end_column, 21);
+
+        // 3. Dropped when text removed
+        let file_rewritten = "fn main() {\n    println!(\"hi\");\n}\n";
+        let (kept, outcome) =
+            screen_comment_for_target(&base_comment, new_oid, "audit", Some(file_rewritten));
+        assert!(kept.is_none());
+        assert_eq!(outcome.status, RecollectCommentStatus::Dropped);
+
+        // 4. Dropped when file missing
+        let (kept, outcome) = screen_comment_for_target(&base_comment, new_oid, "audit", None);
+        assert!(kept.is_none());
+        assert_eq!(outcome.status, RecollectCommentStatus::Dropped);
+        assert!(outcome.reason.unwrap().contains("does not exist"));
+
+        // 5. No selected_text: line bounds check
+        let mut no_sel = base_comment.clone();
+        no_sel.selected_text = None;
+        let (kept_ok, outcome_ok) =
+            screen_comment_for_target(&no_sel, new_oid, "audit", Some("a\nb\nc\n"));
+        assert!(kept_ok.is_some());
+        assert_eq!(outcome_ok.status, RecollectCommentStatus::Unchanged);
+
+        let (kept_oob, outcome_oob) =
+            screen_comment_for_target(&no_sel, new_oid, "audit", Some("only-one-line"));
+        assert!(kept_oob.is_none());
+        assert_eq!(outcome_oob.status, RecollectCommentStatus::Dropped);
     }
 }

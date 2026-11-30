@@ -25,6 +25,9 @@ use crate::config::{resolve_chat_defaults, MAX_CHAT_MAX_BYTES, MIN_CHAT_MAX_BYTE
 use crate::mcp_diff::{mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{McpLogClient, McpToolCallResult, McpToolset};
 use crate::mcp_mergetool::{build_conflict_summary, list_unmerged_files};
+use crate::mcp_review::{
+    build_review_initial_context, build_review_system_prompt, ReviewChatScope,
+};
 use crate::scope_config::ScopeConfigManager;
 
 const MAX_MCP_TOOL_ROUNDS: usize = 12;
@@ -42,6 +45,7 @@ pub enum ChatMode {
     Diff,
     Mergetool,
     Commit,
+    Review,
     Command,
 }
 
@@ -53,6 +57,7 @@ impl ChatMode {
             Self::Diff => "Diff Review",
             Self::Mergetool => "Mergetool",
             Self::Commit => "Commit Draft",
+            Self::Review => "Code Review",
             Self::Command => "Custom Command",
         }
     }
@@ -110,6 +115,10 @@ pub struct CreateChatSessionRequest {
     pub all: Option<bool>,
     pub amend: Option<bool>,
     pub allow_empty: Option<bool>,
+
+    // Review mode
+    pub review_session: Option<String>,
+    pub review_rev: Option<String>,
 
     // Shared / Command / Mergetool
     pub pathspecs: Option<Vec<String>>,
@@ -1042,6 +1051,62 @@ When asked to revise a commit message, return the revised commit message clearly
                     Some(cparams),
                 )
             }
+            ChatMode::Review => {
+                let scope = ReviewChatScope {
+                    session: req
+                        .review_session
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToOwned::to_owned),
+                    rev: req
+                        .review_rev
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(ToOwned::to_owned),
+                };
+                let (initial_ctx, summary, total, trunc) =
+                    build_review_initial_context(&self.repo_dir, &scope, max_bytes)?;
+                let system_prompt = build_review_system_prompt(&scope);
+                let (client, srv_name, tools) =
+                    connect_mcp(self.repo_dir.clone(), McpToolset::Review(scope.clone())).await?;
+                let mut cmd_parts = vec!["git chat review".to_owned()];
+                if let Some(ref s) = scope.session {
+                    cmd_parts.push(s.clone());
+                }
+                if let Some(ref r) = scope.rev {
+                    cmd_parts.push("--rev".to_owned());
+                    cmd_parts.push(r.clone());
+                }
+                let default_title = match (&scope.session, &scope.rev) {
+                    (Some(s), Some(r)) => format!("Review: {s} ({})", &r[..r.len().min(7)]),
+                    (Some(s), None) => format!("Review: {s}"),
+                    (None, Some(r)) => format!("Review ({})", &r[..r.len().min(7)]),
+                    (None, None) => "Code Review Chat".to_owned(),
+                };
+                let messages = vec![
+                    ToolChatMessage::System {
+                        content: system_prompt,
+                    },
+                    ToolChatMessage::User {
+                        content: initial_ctx.clone(),
+                    },
+                ];
+                (
+                    default_title,
+                    cmd_parts.join(" "),
+                    summary,
+                    initial_ctx,
+                    trunc,
+                    total,
+                    Some(Arc::new(Mutex::new(client))),
+                    Some(srv_name),
+                    tools,
+                    LlmHistory::Tool(messages),
+                    None,
+                )
+            }
             ChatMode::Command => {
                 let raw_cmd = req
                     .git_command
@@ -1684,7 +1749,7 @@ async fn run_direct_tool_turn(
     let _ = session.events_tx.send(ChatStreamEvent::TurnEnd {
         session_id: session_id.to_owned(),
         status: "idle".to_owned(),
-        repo_may_have_changed: matches!(mode, ChatMode::General | ChatMode::Mergetool),
+        repo_may_have_changed: matches!(mode, ChatMode::General | ChatMode::Mergetool | ChatMode::Review),
     });
 }
 
@@ -1810,7 +1875,7 @@ async fn run_chat_turn(
                     session_id: session_id.to_owned(),
                     status: "idle".to_owned(),
                     repo_may_have_changed: any_tool_called
-                        && matches!(mode, ChatMode::General | ChatMode::Mergetool),
+                        && matches!(mode, ChatMode::General | ChatMode::Mergetool | ChatMode::Review),
                 });
                 return;
             }

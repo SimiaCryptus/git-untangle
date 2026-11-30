@@ -1,0 +1,927 @@
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use commit_untangle_core::review::{
+    extract_selected_text, format_span, generate_uuid_v4, normalize_repo_path,
+    normalize_review_session_name, now_epoch_ms, parse_review_note_payload,
+    resolve_span_with_file, review_session_ref, serialize_review_note_payload, CodeSpan,
+    ReviewComment, ReviewCommentSide, ReviewSessionNotePayload, DEFAULT_REVIEW_AUTHOR,
+};
+use commit_untangle_git::GitCliBackend;
+use serde_json::{json, Value};
+
+use crate::chat::truncate_utf8_bytes;
+use crate::mcp_log::{execute_git_tool, mcp_tool_schemas, McpToolCallResult};
+use crate::review::{
+    discover_session_refs, load_all_review_data, load_session_payloads, locate_comment,
+    recollect_review_session,
+};
+
+pub const MCP_REVIEW_SERVER_NAME: &str = "git-chat-review-mcp";
+
+/// Optional initial focus for a `git chat review` session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReviewChatScope {
+    pub session: Option<String>,
+    pub rev: Option<String>,
+}
+
+/// Returns true if an MCP tool mutates review notes in the repository.
+pub fn is_review_mutation_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "review_start_session"
+            | "review_add_comment"
+            | "review_update_comment"
+            | "review_delete_comment"
+            | "review_recollect"
+    )
+}
+
+/// Returns the MCP tool schemas exposed by `git chat review`.
+pub fn mcp_review_tool_schemas() -> Vec<Value> {
+    let mut tools = vec![
+        json!({
+            "name": "review_list_sessions",
+            "description": "List all code review sessions stored under refs/notes/review/*.json along with their comment counts and annotated commit OIDs.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        }),
+        json!({
+            "name": "review_list_comments",
+            "description": "List code review comments across sessions or filtered by session, commit revision, file path, or text query.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session": { "type": "string", "description": "Optional review session name to filter by." },
+                    "rev": { "type": "string", "description": "Optional commit revision (OID, branch, tag) to filter by." },
+                    "path": { "type": "string", "description": "Optional repository-relative file path filter." },
+                    "search": { "type": "string", "description": "Optional case-insensitive substring filter over comment body, path, or selectedText." },
+                    "limit": { "type": "integer", "description": "Maximum comments to return (default 100, max 500)." }
+                }
+            }
+        }),
+        json!({
+            "name": "review_start_session",
+            "description": "Create or ensure a named code review session exists (refs/notes/review/<session>.json), initializing an empty note on the target commit (default HEAD) if new.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session": { "type": "string", "description": "Review session name (letters, digits, '-', '_', '.')." },
+                    "rev": { "type": "string", "description": "Commit revision to initialize the session note on (default 'HEAD')." }
+                },
+                "required": ["session"]
+            }
+        }),
+        json!({
+            "name": "review_add_comment",
+            "description": "Attach a new inline code review comment to a commit, file path, and line span. Automatically extracts selectedText from the commit blob.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session": { "type": "string", "description": "Review session name (defaults to the scoped session if set)." },
+                    "rev": { "type": "string", "description": "Target commit revision (default: scoped rev or 'HEAD')." },
+                    "path": { "type": "string", "description": "Repository-relative POSIX file path (e.g. 'src/main.rs')." },
+                    "start_line": { "type": "integer", "description": "1-based inclusive starting line number." },
+                    "end_line": { "type": "integer", "description": "1-based inclusive ending line number (defaults to start_line)." },
+                    "start_column": { "type": "integer", "description": "Optional 1-based inclusive starting column (default 1)." },
+                    "end_column": { "type": "integer", "description": "Optional 1-based ending column (defaults to end of end_line)." },
+                    "side": {
+                        "type": "string",
+                        "enum": ["modified", "original"],
+                        "description": "Diff pane side: 'modified' (default, after/right) or 'original' (before/left)."
+                    },
+                    "body": { "type": "string", "description": "Non-empty review comment body." },
+                    "author": { "type": "string", "description": "Optional author display name (defaults to git user.name)." }
+                },
+                "required": ["path", "start_line", "body"]
+            }
+        }),
+        json!({
+            "name": "review_update_comment",
+            "description": "Edit the body of an existing review comment by its comment_id (exact UUID or unique prefix).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "comment_id": { "type": "string", "description": "Comment UUID or unique prefix." },
+                    "body": { "type": "string", "description": "Updated review comment body." },
+                    "session": { "type": "string", "description": "Optional session name to narrow lookup." },
+                    "rev": { "type": "string", "description": "Optional commit revision to narrow lookup." }
+                },
+                "required": ["comment_id", "body"]
+            }
+        }),
+        json!({
+            "name": "review_delete_comment",
+            "description": "Delete an existing review comment by its comment_id (exact UUID or unique prefix).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "comment_id": { "type": "string", "description": "Comment UUID or unique prefix." },
+                    "session": { "type": "string", "description": "Optional session name to narrow lookup." },
+                    "rev": { "type": "string", "description": "Optional commit revision to narrow lookup." }
+                },
+                "required": ["comment_id"]
+            }
+        }),
+        json!({
+            "name": "review_recollect",
+            "description": "Recollect a review session onto a target commit: either consolidate in-place (replacing/removing notes on other commits) or fork into a new session. Screens all comments for applicability to the target commit, automatically relocating shifted spans and dropping inapplicable ones.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session": { "type": "string", "description": "Source review session name (defaults to the scoped session if set)." },
+                    "target_rev": { "type": "string", "description": "Target commit revision to consolidate onto (default 'HEAD')." },
+                    "fork_session": { "type": "string", "description": "Optional new session name to fork into instead of consolidating in-place." },
+                    "dry_run": { "type": "boolean", "description": "If true, preview kept/relocated/dropped outcomes without modifying Git notes (default false)." }
+                }
+            }
+        }),
+    ];
+
+    // Reuse read-only code & history inspection tools from mcp_log
+    const REUSED_GIT_TOOLS: &[&str] = &[
+        "git_show_commit",
+        "git_diff_revisions",
+        "git_show_file",
+        "git_log",
+        "git_blame",
+        "git_list_refs",
+    ];
+    for schema in mcp_tool_schemas() {
+        if let Some(name) = schema.get("name").and_then(Value::as_str) {
+            if REUSED_GIT_TOOLS.contains(&name) {
+                tools.push(schema);
+            }
+        }
+    }
+
+    tools
+}
+
+/// Builds a concise, grounded initial context summary for `git chat review`.
+pub fn build_review_initial_context(
+    repo_dir: &Path,
+    scope: &ReviewChatScope,
+    max_bytes: usize,
+) -> Result<(String, String, usize, bool), String> {
+    let (backend, _) =
+        GitCliBackend::discover(repo_dir).map_err(|e| format!("failed to open git repo: {e}"))?;
+    let head_oid = backend.resolve_commit_oid("HEAD").ok();
+    let sessions = discover_session_refs(&backend).unwrap_or_default();
+
+    let mut buf = String::new();
+    buf.push_str(&format!("Repository: {}\n", repo_dir.display()));
+    if let Some(ref head) = head_oid {
+        buf.push_str(&format!("HEAD: {}\n", &head[..head.len().min(12)]));
+    }
+
+    if let Some(ref target_rev) = scope.rev {
+        if let Ok(resolved) = backend.resolve_commit_oid(target_rev) {
+            buf.push_str(&format!(
+                "Target revision: {} ({})\n",
+                target_rev,
+                &resolved[..resolved.len().min(12)]
+            ));
+        }
+    }
+
+    if let Some(ref session_raw) = scope.session {
+        let session = normalize_review_session_name(session_raw)?;
+        let ref_name = review_session_ref(&session)?;
+        let payloads = load_session_payloads(&backend, &session, &ref_name).unwrap_or_default();
+        let total_comments: usize = payloads.iter().map(|(_, p)| p.comments.len()).sum();
+        buf.push_str(&format!(
+            "\nFocused review session: `{session}` ({ref_name})\nCommits annotated: {}, total comments: {}\n",
+            payloads.len(),
+            total_comments
+        ));
+        if payloads.is_empty() {
+            buf.push_str("(Session has no notes yet; you can start it and add comments.)\n");
+        } else {
+            for (oid, payload) in &payloads {
+                let short = &oid[..oid.len().min(10)];
+                buf.push_str(&format!(
+                    "\n--- Commit {short} ({} comment(s)) ---\n",
+                    payload.comments.len()
+                ));
+                for c in &payload.comments {
+                    let span = format_span(c.start_line, c.start_column, c.end_line, c.end_column);
+                    buf.push_str(&format!(
+                        "- [{}] {}:{} ({}) by {}: {}\n",
+                        &c.id[..c.id.len().min(8)],
+                        c.path,
+                        span,
+                        c.side,
+                        c.author,
+                        c.body.replace('\n', " ")
+                    ));
+                }
+            }
+        }
+    } else {
+        buf.push_str(&format!(
+            "\nDiscovered review sessions ({}):\n",
+            sessions.len()
+        ));
+        if sessions.is_empty() {
+            buf.push_str("  (none yet — use `review_start_session` and `review_add_comment` to perform a new review)\n");
+        } else {
+            for (name, ref_name) in &sessions {
+                let payloads = load_session_payloads(&backend, name, ref_name).unwrap_or_default();
+                let count: usize = payloads.iter().map(|(_, p)| p.comments.len()).sum();
+                let commits: Vec<String> = payloads
+                    .iter()
+                    .map(|(oid, _)| oid[..oid.len().min(8)].to_owned())
+                    .collect();
+                buf.push_str(&format!(
+                    "  - `{name}` ({count} comment(s) across {} commit(s): {})\n",
+                    commits.len(),
+                    commits.join(", ")
+                ));
+            }
+        }
+    }
+
+    let total_bytes = buf.len();
+    let (prefix, truncated) = truncate_utf8_bytes(&buf, max_bytes);
+    let mut context_text = prefix.to_owned();
+    if truncated {
+        context_text.push_str(&format!(
+            "\n[... truncated at {max_bytes} bytes; total {total_bytes} bytes — use review_list_comments to inspect more ...]"
+        ));
+    }
+
+    let summary = match (&scope.session, &scope.rev) {
+        (Some(s), Some(r)) => format!("Review `{s}` @ `{r}` ({total_bytes} bytes context)"),
+        (Some(s), None) => format!("Review `{s}` ({total_bytes} bytes context)"),
+        (None, Some(r)) => format!("Review on `{r}` ({} session(s))", sessions.len()),
+        (None, None) => format!("{} review session(s) discovered", sessions.len()),
+    };
+
+    Ok((context_text, summary, total_bytes, truncated))
+}
+
+/// System prompt for `git chat review`.
+pub fn build_review_system_prompt(scope: &ReviewChatScope) -> String {
+    let focus = match (&scope.session, &scope.rev) {
+        (Some(s), Some(r)) => format!("The current session focus is review `{s}` at commit `{r}`."),
+        (Some(s), None) => format!("The current session focus is review `{s}`."),
+        (None, Some(r)) => format!("The current session focus is commit `{r}`."),
+        (None, None) => "No specific review session is pinned yet; inspect existing sessions or start a new one as requested.".to_owned(),
+    };
+    format!(
+        "You are git-chat review, an interactive code review assistant connected to an MCP review & Git inspection server. \
+         {focus} \
+         You can:\n\
+         1. **Perform a new review**: inspect commits and files (`git_show_commit`, `git_diff_revisions`, `git_show_file`, `git_blame`), \
+         start a review session (`review_start_session`), and attach grounded inline comments (`review_add_comment`) with exact file paths and line numbers.\n\
+         2. **Review and update an existing review**: list sessions and comments (`review_list_sessions`, `review_list_comments`), \
+         verify whether comments still apply against the code, edit or remove comments (`review_update_comment`, `review_delete_comment`), \
+         and consolidate in-place or fork a review onto a target commit (`review_recollect`).\n\
+         3. **Chat about a review**: explain findings, group issues by severity or file, check git history/blame for context, and propose concrete fixes.\n\
+         Always ground comments and answers in actual file contents and line numbers from tool results."
+    )
+}
+
+/// Executes a tool call for `McpToolset::Review`.
+pub fn execute_review_tool(
+    repo_dir: &Path,
+    scope: &ReviewChatScope,
+    name: &str,
+    args: &Value,
+) -> McpToolCallResult {
+    let res = match name {
+        "review_list_sessions" => tool_list_sessions(repo_dir),
+        "review_list_comments" => tool_list_comments(repo_dir, scope, args),
+        "review_start_session" => tool_start_session(repo_dir, scope, args),
+        "review_add_comment" => tool_add_comment(repo_dir, scope, args),
+        "review_update_comment" => tool_update_comment(repo_dir, scope, args),
+        "review_delete_comment" => tool_delete_comment(repo_dir, scope, args),
+        "review_recollect" => tool_recollect(repo_dir, scope, args),
+        "git_show_commit"
+        | "git_diff_revisions"
+        | "git_show_file"
+        | "git_log"
+        | "git_blame"
+        | "git_list_refs" => return execute_git_tool(repo_dir, name, args),
+        other => Err(format!("unknown review MCP tool `{other}`")),
+    };
+
+    match res {
+        Ok(text) => McpToolCallResult {
+            text,
+            is_error: false,
+        },
+        Err(msg) => McpToolCallResult {
+            text: msg,
+            is_error: true,
+        },
+    }
+}
+
+fn open_backend(repo_dir: &Path) -> Result<GitCliBackend, String> {
+    GitCliBackend::discover(repo_dir)
+        .map(|(b, _)| b)
+        .map_err(|e| format!("failed to open git repository: {e}"))
+}
+
+fn tool_list_sessions(repo_dir: &Path) -> Result<String, String> {
+    let backend = open_backend(repo_dir)?;
+    let sessions = discover_session_refs(&backend).map_err(|e| e.to_string())?;
+    let mut rows = Vec::new();
+    for (name, ref_name) in sessions {
+        let payloads = load_session_payloads(&backend, &name, &ref_name).unwrap_or_default();
+        let comment_count: usize = payloads.iter().map(|(_, p)| p.comments.len()).sum();
+        let commits: Vec<String> = payloads.iter().map(|(oid, _)| oid.clone()).collect();
+        rows.push(json!({
+            "session": name,
+            "ref": ref_name,
+            "commitCount": commits.len(),
+            "commentCount": comment_count,
+            "commits": commits,
+        }));
+    }
+    serde_json::to_string_pretty(&json!({ "sessions": rows }))
+        .map_err(|e| format!("failed to serialize sessions: {e}"))
+}
+
+fn tool_list_comments(
+    repo_dir: &Path,
+    scope: &ReviewChatScope,
+    args: &Value,
+) -> Result<String, String> {
+    let backend = open_backend(repo_dir)?;
+    let session_filter = args
+        .get("session")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(scope.session.as_deref())
+        .map(normalize_review_session_name)
+        .transpose()?;
+
+    let rev_oid = match args
+        .get("rev")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(r) => Some(backend.resolve_commit_oid(r).map_err(|e| e.to_string())?),
+        None => None,
+    };
+
+    let path_filter = args
+        .get("path")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(normalize_repo_path)
+        .transpose()?;
+
+    let search_q = args
+        .get("search")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty());
+
+    let limit = args
+        .get("limit")
+        .and_then(Value::as_u64)
+        .map(|n| (n as usize).clamp(1, 500))
+        .unwrap_or(100);
+
+    let data =
+        load_all_review_data(&backend, session_filter.as_deref()).map_err(|e| e.to_string())?;
+    let mut filtered: Vec<ReviewComment> = data
+        .comments
+        .into_iter()
+        .filter(|c| {
+            if let Some(ref oid) = rev_oid {
+                if &c.commit_oid != oid {
+                    return false;
+                }
+            }
+            if let Some(ref p) = path_filter {
+                if &c.path != p {
+                    return false;
+                }
+            }
+            if let Some(ref q) = search_q {
+                let hay = format!(
+                    "{}\n{}\n{}",
+                    c.path.to_ascii_lowercase(),
+                    c.body.to_ascii_lowercase(),
+                    c.selected_text
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                );
+                if !hay.contains(q) {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+
+    let total = filtered.len();
+    let truncated = total > limit;
+    filtered.truncate(limit);
+
+    let distinct_commits: BTreeSet<&str> =
+        filtered.iter().map(|c| c.commit_oid.as_str()).collect();
+    serde_json::to_string_pretty(&json!({
+        "total": total,
+        "returned": filtered.len(),
+        "truncated": truncated,
+        "commits": distinct_commits,
+        "comments": filtered,
+    }))
+    .map_err(|e| format!("failed to serialize comments: {e}"))
+}
+
+fn tool_start_session(
+    repo_dir: &Path,
+    scope: &ReviewChatScope,
+    args: &Value,
+) -> Result<String, String> {
+    let backend = open_backend(repo_dir)?;
+    let raw_session = args
+        .get("session")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "missing required parameter `session`".to_owned())?;
+    let session = normalize_review_session_name(raw_session)?;
+    let ref_name = review_session_ref(&session)?;
+
+    let rev = args
+        .get("rev")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(scope.rev.as_deref())
+        .unwrap_or("HEAD");
+    let commit_oid = backend.resolve_commit_oid(rev).map_err(|e| e.to_string())?;
+
+    let existing = backend
+        .list_notes(&ref_name)
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+    let created = if !existing {
+        let payload = ReviewSessionNotePayload::empty(&session, &commit_oid);
+        let rendered = serialize_review_note_payload(&payload)?;
+        backend
+            .write_note(&ref_name, &commit_oid, rendered.as_bytes(), true)
+            .map_err(|e| e.to_string())?;
+        true
+    } else {
+        false
+    };
+
+    serde_json::to_string_pretty(&json!({
+        "session": session,
+        "ref": ref_name,
+        "commitOid": commit_oid,
+        "created": created,
+    }))
+    .map_err(|e| format!("failed to serialize result: {e}"))
+}
+
+fn tool_add_comment(
+    repo_dir: &Path,
+    scope: &ReviewChatScope,
+    args: &Value,
+) -> Result<String, String> {
+    let backend = open_backend(repo_dir)?;
+    let raw_session = args
+        .get("session")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(scope.session.as_deref())
+        .ok_or_else(|| {
+            "missing `session` parameter (specify a review session name or start one first)".to_owned()
+        })?;
+    let session = normalize_review_session_name(raw_session)?;
+    let ref_name = review_session_ref(&session)?;
+
+    let rev = args
+        .get("rev")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(scope.rev.as_deref())
+        .unwrap_or("HEAD");
+    let commit_oid = backend.resolve_commit_oid(rev).map_err(|e| e.to_string())?;
+
+    let raw_path = args
+        .get("path")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "missing required parameter `path`".to_owned())?;
+    let path = normalize_repo_path(raw_path)?;
+
+    let body = args
+        .get("body")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "missing or empty `body`".to_owned())?
+        .to_owned();
+
+    let start_line = args
+        .get("start_line")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "missing required integer `start_line`".to_owned())?
+        .max(1) as u32;
+    let end_line = args
+        .get("end_line")
+        .and_then(Value::as_u64)
+        .map(|n| (n as u32).max(start_line))
+        .unwrap_or(start_line);
+    let start_column = args
+        .get("start_column")
+        .and_then(Value::as_u64)
+        .map(|n| (n as u32).max(1))
+        .unwrap_or(1);
+    let (end_column, end_col_explicit) = match args.get("end_column").and_then(Value::as_u64) {
+        Some(n) => ((n as u32).max(1), true),
+        None => (1, false),
+    };
+
+    let side = match args.get("side").and_then(Value::as_str) {
+        Some("original") => ReviewCommentSide::Original,
+        _ => ReviewCommentSide::Modified,
+    };
+
+    let blob_commit = match side {
+        ReviewCommentSide::Modified => Some(commit_oid.clone()),
+        ReviewCommentSide::Original => backend
+            .parent_commit_oid(&commit_oid)
+            .map_err(|e| e.to_string())?,
+    };
+    let file_content = match blob_commit {
+        Some(ref oid) => backend
+            .read_blob_at_commit(oid, &path)
+            .map_err(|e| e.to_string())?,
+        None => None,
+    };
+
+    let span = resolve_span_with_file(
+        CodeSpan {
+            start_line,
+            start_column,
+            end_line,
+            end_column,
+            end_col_explicit,
+        },
+        file_content.as_deref(),
+    );
+    let selected_text = file_content
+        .as_deref()
+        .and_then(|src| extract_selected_text(src, &span));
+
+    let author = match args
+        .get("author")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(a) => a.to_owned(),
+        None => backend
+            .get_config("user.name")
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| DEFAULT_REVIEW_AUTHOR.to_owned()),
+    };
+
+    let comment = ReviewComment {
+        id: generate_uuid_v4(),
+        session: session.clone(),
+        commit_oid: commit_oid.clone(),
+        path,
+        start_line: span.start_line,
+        start_column: span.start_column,
+        end_line: span.end_line,
+        end_column: span.end_column,
+        side,
+        selected_text,
+        body,
+        author,
+        created_at: now_epoch_ms(),
+        updated_at: None,
+    };
+
+    let mut payload = match backend
+        .read_note(&ref_name, &commit_oid)
+        .map_err(|e| e.to_string())?
+    {
+        Some(raw) => {
+            let text = String::from_utf8_lossy(raw.as_slice());
+            parse_review_note_payload(&text, &session, &commit_oid)
+                .unwrap_or_else(|_| ReviewSessionNotePayload::empty(&session, &commit_oid))
+        }
+        None => ReviewSessionNotePayload::empty(&session, &commit_oid),
+    };
+    payload.comments.push(comment.clone());
+
+    let rendered = serialize_review_note_payload(&payload)?;
+    backend
+        .write_note(&ref_name, &commit_oid, rendered.as_bytes(), true)
+        .map_err(|e| e.to_string())?;
+
+    serde_json::to_string_pretty(&comment).map_err(|e| format!("failed to serialize comment: {e}"))
+}
+
+fn tool_update_comment(
+    repo_dir: &Path,
+    scope: &ReviewChatScope,
+    args: &Value,
+) -> Result<String, String> {
+    let backend = open_backend(repo_dir)?;
+    let comment_id = args
+        .get("comment_id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "missing required parameter `comment_id`".to_owned())?;
+    let body = args
+        .get("body")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "missing or empty `body`".to_owned())?
+        .to_owned();
+    let session = args
+        .get("session")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(scope.session.as_deref());
+    let rev = args
+        .get("rev")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let mut loc =
+        locate_comment(&backend, comment_id, session, rev).map_err(|e| e.to_string())?;
+    let comment = &mut loc.payload.comments[loc.index];
+    comment.body = body;
+    comment.updated_at = Some(now_epoch_ms());
+    let updated = comment.clone();
+
+    let rendered = serialize_review_note_payload(&loc.payload)?;
+    backend
+        .write_note(&loc.ref_name, &loc.commit_oid, rendered.as_bytes(), true)
+        .map_err(|e| e.to_string())?;
+
+    serde_json::to_string_pretty(&updated).map_err(|e| format!("failed to serialize comment: {e}"))
+}
+
+fn tool_delete_comment(
+    repo_dir: &Path,
+    scope: &ReviewChatScope,
+    args: &Value,
+) -> Result<String, String> {
+    let backend = open_backend(repo_dir)?;
+    let comment_id = args
+        .get("comment_id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "missing required parameter `comment_id`".to_owned())?;
+    let session = args
+        .get("session")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(scope.session.as_deref());
+    let rev = args
+        .get("rev")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let mut loc =
+        locate_comment(&backend, comment_id, session, rev).map_err(|e| e.to_string())?;
+    let removed = loc.payload.comments.remove(loc.index);
+    let rendered = serialize_review_note_payload(&loc.payload)?;
+    backend
+        .write_note(&loc.ref_name, &loc.commit_oid, rendered.as_bytes(), true)
+        .map_err(|e| e.to_string())?;
+
+    serde_json::to_string_pretty(&json!({
+        "deleted": true,
+        "comment": removed,
+        "remainingInCommit": loc.payload.comments.len(),
+    }))
+    .map_err(|e| format!("failed to serialize result: {e}"))
+}
+
+fn tool_recollect(
+    repo_dir: &Path,
+    scope: &ReviewChatScope,
+    args: &Value,
+) -> Result<String, String> {
+    let backend = open_backend(repo_dir)?;
+    let raw_session = args
+        .get("session")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(scope.session.as_deref())
+        .ok_or_else(|| "missing `session` parameter to recollect".to_owned())?;
+    let target_rev = args
+        .get("target_rev")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("HEAD");
+    let fork_session = args
+        .get("fork_session")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let dry_run = args
+        .get("dry_run")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    let report = recollect_review_session(&backend, raw_session, target_rev, fork_session, dry_run)
+        .map_err(|e| e.to_string())?;
+
+    serde_json::to_string_pretty(&report).map_err(|e| format!("failed to serialize report: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use commit_untangle_git::tempdir::TempDir;
+    use std::fs;
+    use std::process::Command;
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .current_dir(dir)
+            .args(args)
+            .env("GIT_AUTHOR_NAME", "Tester")
+            .env("GIT_AUTHOR_EMAIL", "tester@example.com")
+            .env("GIT_COMMITTER_NAME", "Tester")
+            .env("GIT_COMMITTER_EMAIL", "tester@example.com")
+            .output()
+            .expect("git command should run");
+        assert!(
+            out.status.success(),
+            "git {:?} failed: {}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    }
+
+    #[test]
+    fn mcp_review_end_to_end_and_recollect_fork_and_inplace() {
+        let tmp = TempDir::new("mcp-review-e2e").unwrap();
+        let dir = tmp.path();
+        git(dir, &["init", "-b", "main"]);
+        fs::write(
+            dir.join("app.rs"),
+            "fn main() {\n    let keep_me = 1;\n    let drop_me = 2;\n}\n",
+        )
+        .unwrap();
+        git(dir, &["add", "app.rs"]);
+        git(dir, &["commit", "-m", "initial commit"]);
+        let c1 = git(dir, &["rev-parse", "HEAD"]);
+
+        let scope = ReviewChatScope {
+            session: Some("audit".to_owned()),
+            rev: Some(c1.clone()),
+        };
+
+        // Start session & add 2 comments on c1
+        let start = execute_review_tool(
+            dir,
+            &scope,
+            "review_start_session",
+            &json!({ "session": "audit", "rev": c1 }),
+        );
+        assert!(!start.is_error, "{}", start.text);
+
+        let add1 = execute_review_tool(
+            dir,
+            &scope,
+            "review_add_comment",
+            &json!({
+                "path": "app.rs",
+                "start_line": 2,
+                "end_line": 2,
+                "body": "Rename keep_me to something descriptive."
+            }),
+        );
+        assert!(!add1.is_error, "{}", add1.text);
+        let c1_json: Value = serde_json::from_str(&add1.text).unwrap();
+        let id1 = c1_json["id"].as_str().unwrap().to_owned();
+
+        let add2 = execute_review_tool(
+            dir,
+            &scope,
+            "review_add_comment",
+            &json!({
+                "path": "app.rs",
+                "start_line": 3,
+                "end_line": 3,
+                "body": "drop_me looks unused."
+            }),
+        );
+        assert!(!add2.is_error, "{}", add2.text);
+
+        // Update comment 1
+        let upd = execute_review_tool(
+            dir,
+            &scope,
+            "review_update_comment",
+            &json!({
+                "comment_id": id1,
+                "body": "Rename keep_me to initial_count."
+            }),
+        );
+        assert!(!upd.is_error, "{}", upd.text);
+
+        // Create commit c2 where keep_me shifts down 2 lines and drop_me is removed
+        fs::write(
+            dir.join("app.rs"),
+            "// banner 1\n// banner 2\nfn main() {\n    let keep_me = 1;\n}\n",
+        )
+        .unwrap();
+        git(dir, &["add", "app.rs"]);
+        git(dir, &["commit", "-m", "refactor app.rs"]);
+        let c2 = git(dir, &["rev-parse", "HEAD"]);
+
+        // 1. Fork recollection onto c2
+        let fork_res = execute_review_tool(
+            dir,
+            &scope,
+            "review_recollect",
+            &json!({
+                "session": "audit",
+                "target_rev": c2,
+                "fork_session": "audit-c2"
+            }),
+        );
+        assert!(!fork_res.is_error, "{}", fork_res.text);
+        let fork_report: Value = serde_json::from_str(&fork_res.text).unwrap();
+        assert_eq!(fork_report["forked"], true);
+        assert_eq!(fork_report["keptCount"], 1);
+        assert_eq!(fork_report["relocatedCount"], 1);
+        assert_eq!(fork_report["droppedCount"], 1);
+
+        // Original session `audit` still has 2 comments on c1
+        let orig_list = execute_review_tool(
+            dir,
+            &scope,
+            "review_list_comments",
+            &json!({ "session": "audit" }),
+        );
+        let orig_val: Value = serde_json::from_str(&orig_list.text).unwrap();
+        assert_eq!(orig_val["total"], 2);
+
+        // Forked session `audit-c2` has 1 comment on c2 at line 4
+        let fork_list = execute_review_tool(
+            dir,
+            &scope,
+            "review_list_comments",
+            &json!({ "session": "audit-c2" }),
+        );
+        let fork_val: Value = serde_json::from_str(&fork_list.text).unwrap();
+        assert_eq!(fork_val["total"], 1);
+        assert_eq!(fork_val["comments"][0]["commitOid"], c2);
+        assert_eq!(fork_val["comments"][0]["startLine"], 4);
+
+        // 2. In-place consolidation of `audit` onto c2 removes note on c1
+        let inplace_res = execute_review_tool(
+            dir,
+            &scope,
+            "review_recollect",
+            &json!({
+                "session": "audit",
+                "target_rev": c2
+            }),
+        );
+        assert!(!inplace_res.is_error, "{}", inplace_res.text);
+        let inplace_report: Value = serde_json::from_str(&inplace_res.text).unwrap();
+        assert_eq!(inplace_report["forked"], false);
+        assert_eq!(inplace_report["keptCount"], 1);
+        assert_eq!(inplace_report["droppedCount"], 1);
+        assert_eq!(inplace_report["removedNoteCommits"][0], c1);
+
+        let after_list = execute_review_tool(
+            dir,
+            &scope,
+            "review_list_comments",
+            &json!({ "session": "audit" }),
+        );
+        let after_val: Value = serde_json::from_str(&after_list.text).unwrap();
+        assert_eq!(after_val["total"], 1);
+        assert_eq!(after_val["comments"][0]["commitOid"], c2);
+    }
+}
