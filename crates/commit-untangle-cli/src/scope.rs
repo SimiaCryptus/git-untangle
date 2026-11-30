@@ -366,6 +366,13 @@ pub struct GitHooksSnapshotDto {
     pub hooks: Vec<GitHookInfoDto>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandActionResultDto {
+    pub snapshot: SnapshotDto,
+    pub output: String,
+}
+
 fn validate_hook_name(raw: &str) -> Result<String, String> {
     let name = raw.trim();
     if name.is_empty() || name.len() > 80 {
@@ -683,6 +690,22 @@ impl ScopeRepo {
                 let target = arg_str(args, 0, "target")?;
                 let kind = args.get(1).and_then(|v| v.as_str()).unwrap_or("merge");
                 Ok(serde_json::to_value(self.merge(target, kind)?).unwrap())
+            }
+            "rebase" => {
+                let input = args
+                    .first()
+                    .ok_or_else(|| "Missing rebase payload.".to_owned())?;
+                Ok(serde_json::to_value(self.rebase(input)?).unwrap())
+            }
+            "untangle" => {
+                let empty = json!({});
+                let input = args.first().unwrap_or(&empty);
+                Ok(serde_json::to_value(self.untangle(input)?).unwrap())
+            }
+            "mcs" => {
+                let empty = json!({});
+                let input = args.first().unwrap_or(&empty);
+                Ok(serde_json::to_value(self.mcs(input)?).unwrap())
             }
             "fetchRemote" => Ok(serde_json::to_value(self.fetch_remote()?).unwrap()),
             "terminal" => {
@@ -1532,6 +1555,293 @@ impl ScopeRepo {
         self.snapshot(None)
     }
 
+    fn resolve_tool_command(&self, bin_name: &str, git_subcommand: &str) -> Command {
+        let exe_filename = format!("{bin_name}{}", std::env::consts::EXE_SUFFIX);
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let direct = dir.join(&exe_filename);
+                if direct.is_file() {
+                    let mut cmd = Command::new(direct);
+                    cmd.arg("-C").arg(&self.toplevel);
+                    return cmd;
+                }
+                if let Some(parent_dir) = dir.parent() {
+                    let parent_candidate = parent_dir.join(&exe_filename);
+                    if parent_candidate.is_file() {
+                        let mut cmd = Command::new(parent_candidate);
+                        cmd.arg("-C").arg(&self.toplevel);
+                        return cmd;
+                    }
+                }
+            }
+        }
+        let mut cmd = Command::new("git");
+        cmd.arg("-C").arg(&self.toplevel).arg(git_subcommand);
+        cmd
+    }
+
+    fn run_captured(cmd: &mut Command, label: &str) -> Result<String, String> {
+        let out = cmd
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("failed to run {label}: {e}"))?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if !out.status.success() {
+            let msg = match (stderr.trim(), stdout.trim()) {
+                ("", "") => format!("{label} exited with {}", out.status),
+                (e, "") => e.to_owned(),
+                ("", o) => o.to_owned(),
+                (e, o) => format!("{e}\n{o}"),
+            };
+            return Err(msg);
+        }
+        let combined = match (stdout.trim_end(), stderr.trim_end()) {
+            ("", "") => "Done.".to_owned(),
+            (o, "") => o.to_owned(),
+            ("", e) => e.to_owned(),
+            (o, e) => format!("{o}\n{e}"),
+        };
+        Ok(combined)
+    }
+
+    fn validate_ref_arg(raw: &str, field: &str) -> Result<String, String> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err(format!("{field} is required."));
+        }
+        if trimmed.starts_with('-') {
+            return Err(format!("Invalid {field}: cannot start with '-'."));
+        }
+        Ok(trimmed.to_owned())
+    }
+
+    pub fn rebase(&self, input: &Value) -> Result<CommandActionResultDto, String> {
+        let (onto_raw, branch_opt, autostash) = if let Some(s) = input.as_str() {
+            (s, None, false)
+        } else {
+            let onto = input
+                .get("onto")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let branch = input
+                .get("branch")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let autostash = input
+                .get("autostash")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            (onto, branch, autostash)
+        };
+        let onto = Self::validate_ref_arg(onto_raw, "Target base branch or ref")?;
+        let mut cmd = Command::new("git");
+        cmd.arg("-C").arg(&self.toplevel).arg("rebase");
+        if autostash {
+            cmd.arg("--autostash");
+        }
+        cmd.arg(&onto);
+        if let Some(branch_raw) = branch_opt {
+            let branch = Self::validate_ref_arg(branch_raw, "Branch to rebase")?;
+            cmd.arg(branch);
+        }
+        let output = Self::run_captured(&mut cmd, "git rebase")?;
+        let snapshot = self.snapshot(None)?;
+        Ok(CommandActionResultDto { snapshot, output })
+    }
+
+    pub fn untangle(&self, input: &Value) -> Result<CommandActionResultDto, String> {
+        let target = input
+            .get("target")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let base = input
+            .get("base")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let branch = input
+            .get("branch")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let per_commit = input
+            .get("perCommit")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let replace = input
+            .get("replace")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let emit_branch = input
+            .get("emitBranch")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        let no_llm = input
+            .get("noLlm")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let dry_run = input
+            .get("dryRun")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
+        let mut cmd = self.resolve_tool_command("git-untangle", "untangle");
+
+        let mut emit_targets: Vec<&str> = Vec::new();
+        if emit_branch {
+            emit_targets.push("branch");
+        }
+        if replace {
+            emit_targets.push("replace");
+        }
+        if emit_targets.is_empty() {
+            emit_targets.push(if dry_run { "none" } else { "branch" });
+        }
+        cmd.arg("--emit").arg(emit_targets.join(","));
+
+        if let Some(b) = base {
+            cmd.arg("--base").arg(Self::validate_ref_arg(b, "Base revision")?);
+        }
+        if let Some(br) = branch {
+            cmd.arg("--branch").arg(Self::validate_ref_arg(br, "Output branch")?);
+        }
+        if per_commit {
+            cmd.arg("--per-commit");
+        }
+        if no_llm {
+            cmd.arg("--no-llm");
+        }
+        if dry_run {
+            cmd.arg("--dry-run");
+        }
+        if let Some(t) = target {
+            cmd.arg(Self::validate_ref_arg(t, "Target revision or range")?);
+        }
+
+        let output = Self::run_captured(&mut cmd, "git untangle")?;
+        let snapshot = self.snapshot(None)?;
+        Ok(CommandActionResultDto { snapshot, output })
+    }
+
+    pub fn mcs(&self, input: &Value) -> Result<CommandActionResultDto, String> {
+        let action = input
+            .get("action")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("derive");
+        if !matches!(action, "derive" | "verify" | "split" | "rm") {
+            return Err(format!("Unsupported MCS action `{action}`."));
+        }
+        let target = input
+            .get("target")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let base = input
+            .get("base")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let max_count = input
+            .get("maxCount")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let all = input.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
+        let no_llm = input.get("noLlm").and_then(|v| v.as_bool()).unwrap_or(false);
+        let force = input.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
+        let prune = input.get("prune").and_then(|v| v.as_bool()).unwrap_or(false);
+        let metric = input
+            .get("metric")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        let mut cmd = self.resolve_tool_command("git-mcs", "mcs");
+        cmd.arg(action);
+
+        match action {
+            "derive" => {
+                cmd.arg("-y");
+                if let Some(b) = base {
+                    cmd.arg("--base").arg(Self::validate_ref_arg(b, "Base revision")?);
+                }
+                if let Some(n) = max_count {
+                    if n != "inf" && n.parse::<usize>().is_err() {
+                        return Err("Max commit count must be a positive integer or `inf`.".to_owned());
+                    }
+                    cmd.arg("-n").arg(n);
+                }
+                if all {
+                    cmd.arg("--all");
+                }
+                if no_llm {
+                    cmd.arg("--no-llm");
+                }
+                if force {
+                    cmd.arg("--force");
+                }
+                if let Some(m) = metric {
+                    if !matches!(m, "bytes" | "lines") {
+                        return Err(format!("Invalid MCS metric `{m}` (expected `bytes` or `lines`)."));
+                    }
+                    cmd.arg("--metric").arg(m);
+                }
+                if let Some(t) = target {
+                    cmd.arg(Self::validate_ref_arg(t, "Target revision or range")?);
+                }
+            }
+            "verify" => {
+                if let Some(n) = max_count {
+                    if n != "inf" && n.parse::<usize>().is_err() {
+                        return Err("Max commit count must be a positive integer or `inf`.".to_owned());
+                    }
+                    cmd.arg("-n").arg(n);
+                }
+                if all {
+                    cmd.arg("--all");
+                }
+                if prune {
+                    cmd.arg("--prune");
+                }
+                if let Some(t) = target {
+                    cmd.arg(Self::validate_ref_arg(t, "Target revision or range")?);
+                }
+            }
+            "split" => {
+                if let Some(n) = max_count {
+                    if n != "inf" && n.parse::<usize>().is_err() {
+                        return Err("Max commit count must be a positive integer or `inf`.".to_owned());
+                    }
+                    cmd.arg("-n").arg(n);
+                }
+                if all {
+                    cmd.arg("--all");
+                }
+                if force {
+                    cmd.arg("--force");
+                }
+                if let Some(t) = target {
+                    cmd.arg(Self::validate_ref_arg(t, "Target revision or range")?);
+                }
+            }
+            "rm" => {
+                if let Some(t) = target {
+                    cmd.arg(Self::validate_ref_arg(t, "Target revision")?);
+                }
+            }
+            _ => unreachable!(),
+        }
+
+        let output = Self::run_captured(&mut cmd, &format!("git mcs {action}"))?;
+        let snapshot = self.snapshot(None)?;
+        Ok(CommandActionResultDto { snapshot, output })
+    }
+
     pub fn terminal(&self, input: &str) -> Result<String, String> {
         let tokens = tokenize_command(input)?;
         if tokens.is_empty() {
@@ -1545,7 +1855,7 @@ impl ScopeRepo {
         if args.is_empty() || args[0] == "help" {
             return Ok(
                 "Supported Git commands (executed natively in this repository):\n\
-                 git status | log | diff | show | branch | checkout | add | commit | tag | merge | cherry-pick | notes | blame | rev-parse | stash | fetch | untangle | mcs | review"
+                 git status | log | diff | show | branch | checkout | switch | add | commit | tag | merge | rebase | cherry-pick | notes | blame | rev-parse | stash | fetch | untangle | mcs | review"
                     .to_owned(),
             );
         }
@@ -1563,6 +1873,7 @@ impl ScopeRepo {
             "commit",
             "tag",
             "merge",
+            "rebase",
             "cherry-pick",
             "notes",
             "blame",

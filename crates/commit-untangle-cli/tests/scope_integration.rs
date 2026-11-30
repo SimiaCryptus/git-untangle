@@ -736,3 +736,103 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         handle.abort();
     });
 }
+
+#[test]
+fn scope_rpc_supports_branch_switch_rebase_untangle_and_mcs() {
+    let (_tmp, root) = init_test_repo();
+
+    // Create a feature branch with a multi-file commit
+    git(&root, &["checkout", "-b", "feature"]);
+    std::fs::write(root.join("alpha.txt"), "alpha 1\n").unwrap();
+    std::fs::write(root.join("beta.txt"), "beta 1\n").unwrap();
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-m", "Add alpha and beta"]);
+
+    // Advance main with an independent commit
+    git(&root, &["checkout", "main"]);
+    std::fs::write(root.join("main_only.txt"), "main update\n").unwrap();
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-m", "Advance main"]);
+
+    let repo = ScopeRepo::new(root.clone(), 500);
+
+    // 1. Switch current branch via `checkout` RPC
+    let switched = repo
+        .dispatch("checkout", &[json!("feature")])
+        .expect("checkout RPC");
+    assert_eq!(switched["branch"], "feature");
+
+    // 2. Rebase feature onto main via `rebase` RPC
+    let rebased = repo
+        .dispatch(
+            "rebase",
+            &[json!({ "onto": "main", "branch": "feature", "autostash": true })],
+        )
+        .expect("rebase RPC");
+    assert_eq!(rebased["snapshot"]["branch"], "feature");
+    assert!(
+        rebased["output"].is_string(),
+        "rebase should return command output"
+    );
+    // Verify feature now has main_only.txt from rebased parent
+    assert!(root.join("main_only.txt").is_file());
+
+    // 3. Untangle HEAD deterministically via `untangle` RPC
+    let untangled = repo
+        .dispatch(
+            "untangle",
+            &[json!({
+                "target": "HEAD",
+                "branch": "untangled/feature-test",
+                "emitBranch": true,
+                "replace": false,
+                "noLlm": true
+            })],
+        )
+        .expect("untangle RPC");
+    let branches = untangled["snapshot"]["branches"].as_array().unwrap();
+    assert!(
+        branches
+            .iter()
+            .any(|b| b["name"] == "untangled/feature-test"),
+        "expected untangled/feature-test branch to be created, got: {branches:?}"
+    );
+
+    // 4. Invoke `mcs` RPC (`verify` succeeds cleanly; `derive --no-llm` reaches git-mcs)
+    let mcs_verify = repo
+        .dispatch(
+            "mcs",
+            &[json!({
+                "action": "verify",
+                "all": true
+            })],
+        )
+        .expect("mcs verify RPC");
+    assert!(
+        mcs_verify["output"].is_string(),
+        "mcs verify should return command output"
+    );
+    assert!(mcs_verify["snapshot"]["commits"].is_array());
+
+    let mcs_derive = repo.dispatch(
+        "mcs",
+        &[json!({
+            "action": "derive",
+            "target": "HEAD",
+            "noLlm": true,
+            "force": true
+        })],
+    );
+    match mcs_derive {
+        Ok(val) => {
+            assert!(val["output"].is_string());
+            assert!(val["snapshot"]["commits"].is_array());
+        }
+        Err(msg) => {
+            assert!(
+                msg.contains("[git-mcs]"),
+                "expected git-mcs diagnostic output, got: {msg}"
+            );
+        }
+    }
+}
