@@ -343,6 +343,92 @@ pub struct BlameLineDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GitHookInfoDto {
+    pub name: String,
+    pub exists: bool,
+    pub enabled: bool,
+    pub has_sample: bool,
+    pub content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_content: Option<String>,
+    pub path: String,
+    pub size: usize,
+    pub is_custom: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitHooksSnapshotDto {
+    pub hooks_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub configured_hooks_path: Option<String>,
+    pub is_custom_path: bool,
+    pub hooks: Vec<GitHookInfoDto>,
+}
+
+fn validate_hook_name(raw: &str) -> Result<String, String> {
+    let name = raw.trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err("Hook name must be between 1 and 80 characters.".to_owned());
+    }
+    let bytes = name.as_bytes();
+    if !bytes[0].is_ascii_alphanumeric()
+        || !bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        || name.contains("..")
+    {
+        return Err(
+            "Hook name must start with a letter or digit and contain only letters, digits, '.', '_', or '-'."
+                .to_owned(),
+        );
+    }
+    if name.ends_with(".sample") || name.ends_with(".disabled") {
+        return Err("Hook name cannot end with .sample or .disabled.".to_owned());
+    }
+    Ok(name.to_owned())
+}
+
+fn is_file_executable(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path)
+            .map(|m| (m.permissions().mode() & 0o111) != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        path.exists()
+    }
+}
+
+fn set_file_executable(path: &Path, enabled: bool) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(path)
+            .map_err(|e| format!("Failed to read permissions: {e}"))?
+            .permissions();
+        let mode = perms.mode();
+        let next_mode = if enabled {
+            mode | 0o755
+        } else {
+            mode & !0o111
+        };
+        perms.set_mode(next_mode);
+        std::fs::set_permissions(path, perms)
+            .map_err(|e| format!("Failed to update permissions: {e}"))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (path, enabled);
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReviewCommentDto {
     pub id: String,
     pub session: String,
@@ -632,6 +718,29 @@ impl ScopeRepo {
                     .ok_or_else(|| "Missing recollectReview payload.".to_owned())?;
                 Ok(self.recollect_review(input)?)
             }
+            "listHooks" => Ok(serde_json::to_value(self.list_hooks()?).unwrap()),
+            "saveHook" => {
+                let name = arg_str(args, 0, "name")?;
+                let content = arg_str(args, 1, "content")?;
+                let enabled = args.get(2).and_then(|v| v.as_bool()).unwrap_or(true);
+                Ok(serde_json::to_value(self.save_hook(name, content, enabled)?).unwrap())
+            }
+            "toggleHook" => {
+                let name = arg_str(args, 0, "name")?;
+                let enabled = args
+                    .get(1)
+                    .and_then(|v| v.as_bool())
+                    .ok_or_else(|| "Missing `enabled` boolean argument.".to_owned())?;
+                Ok(serde_json::to_value(self.toggle_hook(name, enabled)?).unwrap())
+            }
+            "deleteHook" => {
+                let name = arg_str(args, 0, "name")?;
+                Ok(serde_json::to_value(self.delete_hook(name)?).unwrap())
+            }
+            "setHooksPath" => {
+                let path = args.first().and_then(|v| v.as_str());
+                Ok(serde_json::to_value(self.set_hooks_path(path)?).unwrap())
+            }
             other => Err(format!(
                 "Operation `{other}` is not supported in local server mode."
             )),
@@ -648,6 +757,214 @@ impl ScopeRepo {
             remote: self.remote_info(),
             repo_path: Some(self.toplevel.display().to_string()),
         }]
+    }
+
+    fn resolve_hooks_dir(&self) -> Result<(PathBuf, String, Option<String>, bool), String> {
+        let configured = self
+            .git_string(&["config", "--get", "core.hooksPath"])
+            .ok()
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+        if let Some(cfg) = configured {
+            let p = PathBuf::from(&cfg);
+            let abs = if p.is_absolute() {
+                p
+            } else {
+                self.toplevel.join(&p)
+            };
+            return Ok((abs, cfg.clone(), Some(cfg), true));
+        }
+        let default_rel = self
+            .git_string(&["rev-parse", "--git-path", "hooks"])
+            .map(|s| s.trim().to_owned())
+            .unwrap_or_else(|_| ".git/hooks".to_owned());
+        let p = PathBuf::from(&default_rel);
+        let abs = if p.is_absolute() {
+            p
+        } else {
+            self.toplevel.join(&p)
+        };
+        Ok((abs, default_rel, None, false))
+    }
+
+    pub fn list_hooks(&self) -> Result<GitHooksSnapshotDto, String> {
+        const STANDARD_HOOK_NAMES: &[&str] = &[
+            "pre-commit",
+            "prepare-commit-msg",
+            "commit-msg",
+            "post-commit",
+            "pre-merge-commit",
+            "post-merge",
+            "pre-push",
+            "pre-rebase",
+            "post-checkout",
+            "post-rewrite",
+            "applypatch-msg",
+            "pre-applypatch",
+            "post-applypatch",
+            "pre-receive",
+            "update",
+            "post-receive",
+            "post-update",
+            "reference-transaction",
+            "pre-auto-gc",
+        ];
+
+        let (abs_dir, display_path, configured_hooks_path, is_custom_path) =
+            self.resolve_hooks_dir()?;
+        let mut entry_names = BTreeSet::new();
+        if let Ok(rd) = std::fs::read_dir(&abs_dir) {
+            for entry in rd.flatten() {
+                if let Some(name) = entry.file_name().to_str() {
+                    if entry.file_type().map(|t| t.is_file() || t.is_symlink()).unwrap_or(false) {
+                        entry_names.insert(name.to_owned());
+                    }
+                }
+            }
+        }
+
+        let standard_set: HashSet<&str> = STANDARD_HOOK_NAMES.iter().copied().collect();
+        let mut custom_names = BTreeSet::new();
+        for entry in &entry_names {
+            if entry.starts_with('.') {
+                continue;
+            }
+            let base = entry
+                .strip_suffix(".sample")
+                .or_else(|| entry.strip_suffix(".disabled"))
+                .unwrap_or(entry);
+            if !base.is_empty()
+                && !standard_set.contains(base)
+                && validate_hook_name(base).is_ok()
+            {
+                custom_names.insert(base.to_owned());
+            }
+        }
+
+        let mut ordered: Vec<(String, bool)> = STANDARD_HOOK_NAMES
+            .iter()
+            .map(|s| ((*s).to_owned(), false))
+            .collect();
+        for c in custom_names {
+            ordered.push((c, true));
+        }
+
+        let mut hooks = Vec::with_capacity(ordered.len());
+        for (name, is_custom) in ordered {
+            let active_path = abs_dir.join(&name);
+            let disabled_name = format!("{name}.disabled");
+            let disabled_path = abs_dir.join(&disabled_name);
+            let sample_name = format!("{name}.sample");
+            let sample_path = abs_dir.join(&sample_name);
+
+            let has_active = entry_names.contains(&name);
+            let has_disabled = !has_active && entry_names.contains(&disabled_name);
+            let has_sample = entry_names.contains(&sample_name);
+
+            let (exists, enabled, content, rel_name) = if has_active {
+                let text = std::fs::read_to_string(&active_path).unwrap_or_default();
+                let exec = is_file_executable(&active_path);
+                (true, exec, text, name.clone())
+            } else if has_disabled {
+                let text = std::fs::read_to_string(&disabled_path).unwrap_or_default();
+                (true, false, text, disabled_name)
+            } else {
+                (false, false, String::new(), name.clone())
+            };
+
+            let sample_content = if has_sample {
+                std::fs::read_to_string(&sample_path).ok()
+            } else {
+                None
+            };
+            let size = if exists { content.len() } else { 0 };
+            hooks.push(GitHookInfoDto {
+                name,
+                exists,
+                enabled,
+                has_sample,
+                content,
+                sample_content,
+                path: format!("{}/{}", display_path.trim_end_matches('/'), rel_name),
+                size,
+                is_custom,
+            });
+        }
+
+        Ok(GitHooksSnapshotDto {
+            hooks_path: display_path,
+            configured_hooks_path,
+            is_custom_path,
+            hooks,
+        })
+    }
+
+    pub fn save_hook(
+        &self,
+        raw_name: &str,
+        content: &str,
+        enabled: bool,
+    ) -> Result<GitHooksSnapshotDto, String> {
+        let name = validate_hook_name(raw_name)?;
+        let (abs_dir, _, _, _) = self.resolve_hooks_dir()?;
+        std::fs::create_dir_all(&abs_dir)
+            .map_err(|e| format!("Failed to create hooks directory: {e}"))?;
+        let active_path = abs_dir.join(&name);
+        let disabled_path = abs_dir.join(format!("{name}.disabled"));
+        let normalized = if content.ends_with('\n') {
+            content.to_owned()
+        } else {
+            format!("{content}\n")
+        };
+        std::fs::write(&active_path, normalized.as_bytes())
+            .map_err(|e| format!("Failed to write hook `{name}`: {e}"))?;
+        set_file_executable(&active_path, enabled)?;
+        if disabled_path.exists() {
+            let _ = std::fs::remove_file(&disabled_path);
+        }
+        self.list_hooks()
+    }
+
+    pub fn toggle_hook(&self, raw_name: &str, enabled: bool) -> Result<GitHooksSnapshotDto, String> {
+        let name = validate_hook_name(raw_name)?;
+        let (abs_dir, _, _, _) = self.resolve_hooks_dir()?;
+        let active_path = abs_dir.join(&name);
+        let disabled_path = abs_dir.join(format!("{name}.disabled"));
+        if active_path.exists() {
+            set_file_executable(&active_path, enabled)?;
+            return self.list_hooks();
+        }
+        if disabled_path.exists() {
+            let content = std::fs::read_to_string(&disabled_path)
+                .map_err(|e| format!("Failed to read hook `{name}`: {e}"))?;
+            return self.save_hook(&name, &content, enabled);
+        }
+        Err(format!("Hook `{name}` does not exist yet."))
+    }
+
+    pub fn delete_hook(&self, raw_name: &str) -> Result<GitHooksSnapshotDto, String> {
+        let name = validate_hook_name(raw_name)?;
+        let (abs_dir, _, _, _) = self.resolve_hooks_dir()?;
+        let active_path = abs_dir.join(&name);
+        let disabled_path = abs_dir.join(format!("{name}.disabled"));
+        if active_path.exists() {
+            std::fs::remove_file(&active_path)
+                .map_err(|e| format!("Failed to delete hook `{name}`: {e}"))?;
+        }
+        if disabled_path.exists() {
+            let _ = std::fs::remove_file(&disabled_path);
+        }
+        self.list_hooks()
+    }
+
+    pub fn set_hooks_path(&self, raw_path: Option<&str>) -> Result<GitHooksSnapshotDto, String> {
+        let trimmed = raw_path.unwrap_or("").trim();
+        if trimmed.is_empty() {
+            let _ = self.git(&["config", "--local", "--unset", "core.hooksPath"]);
+        } else {
+            self.git(&["config", "--local", "core.hooksPath", trimmed])?;
+        }
+        self.list_hooks()
     }
 
     pub fn snapshot(&self, limit_override: Option<usize>) -> Result<SnapshotDto, String> {
