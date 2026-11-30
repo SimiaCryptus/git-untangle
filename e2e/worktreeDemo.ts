@@ -233,6 +233,7 @@ export function prepareDemoWorktree(): DemoWorktree {
  */
 export async function startMockMcsLlmServer(): Promise<MockLlmServer> {
   let requests = 0;
+  let mcsRequests = 0;
 
   const server = http.createServer((req, res) => {
     if (req.method !== "POST" || !req.url?.endsWith("/v1/chat/completions")) {
@@ -245,8 +246,130 @@ export async function startMockMcsLlmServer(): Promise<MockLlmServer> {
     req.on("data", (chunk) => chunks.push(chunk));
     req.on("end", () => {
       requests += 1;
+      let body: any = {};
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        body = {};
+      }
+
+      const hasTools = Array.isArray(body?.tools) && body.tools.length > 0;
+      if (hasTools) {
+        const messages: any[] = Array.isArray(body?.messages)
+          ? body.messages
+          : [];
+        const toolResults = messages.filter((m) => m?.role === "tool");
+        const hasAddedComments = toolResults.some((m) => {
+          const content = String(m?.content ?? "");
+          return (
+            content.includes("AI Review:") ||
+            content.includes("docs/scope-walkthrough.md")
+          );
+        });
+
+        let choice: any;
+        if (toolResults.length === 0) {
+          choice = {
+            index: 0,
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: `call_show_${requests}`,
+                  type: "function",
+                  function: {
+                    name: "git_show_commit",
+                    arguments: JSON.stringify({ rev: "HEAD", stat_only: true }),
+                  },
+                },
+                {
+                  id: `call_start_${requests}`,
+                  type: "function",
+                  function: {
+                    name: "review_start_session",
+                    arguments: JSON.stringify({
+                      session: "ai-code-review",
+                      rev: "HEAD",
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: "tool_calls",
+          };
+        } else if (!hasAddedComments) {
+          choice = {
+            index: 0,
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: `call_comment1_${requests}`,
+                  type: "function",
+                  function: {
+                    name: "review_add_comment",
+                    arguments: JSON.stringify({
+                      session: "ai-code-review",
+                      rev: "HEAD",
+                      path: "README.md",
+                      start_line: 1,
+                      end_line: 3,
+                      body: "AI Review: Documentation suite branding is consistent; consider linking the Reviews tab in the overview.",
+                    }),
+                  },
+                },
+                {
+                  id: `call_comment2_${requests}`,
+                  type: "function",
+                  function: {
+                    name: "review_add_comment",
+                    arguments: JSON.stringify({
+                      session: "ai-code-review",
+                      rev: "HEAD",
+                      path: "docs/scope-walkthrough.md",
+                      start_line: 1,
+                      end_line: 4,
+                      body: "AI Review: Walkthrough clearly demonstrates untangle and MCS workflows; keep CLI flags synced with docs.",
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: "tool_calls",
+          };
+        } else {
+          choice = {
+            index: 0,
+            message: {
+              role: "assistant",
+              content:
+                "Completed code review of `HEAD` and saved 2 inline comments in review session `ai-code-review`:\n\n" +
+                "1. **`README.md` (L1–L3)**: Confirmed suite branding consistency and suggested linking the Reviews tab.\n" +
+                "2. **`docs/scope-walkthrough.md` (L1–L4)**: Verified walkthrough clarity and noted keeping CLI flags synced.\n\n" +
+                "Open the **Reviews** tab to browse, filter, edit, or recollect these findings.",
+            },
+            finish_reason: "stop",
+          };
+        }
+
+        const payload = {
+          id: `chatcmpl-review-${requests}`,
+          object: "chat.completion",
+          created: Math.floor(Date.now() / 1000),
+          model: body?.model || "demo-mcs",
+          choices: [choice],
+        };
+
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(payload));
+        return;
+      }
+
+      mcsRequests += 1;
       const proposal =
-        requests === 1
+        mcsRequests === 1
           ? {
               mode: "replace",
               script: MCS_SED_SCRIPT,

@@ -341,5 +341,88 @@ test("git scope end-to-end demo: untangle, mcs, mcs split, and review on an isol
     "History UI with the active `scope-demo` review session showing the review comment created from the terminal via `git review`.",
   );
 
+  // 6. Demo `git chat review` in the Chat tab to perform an AI code review via MCP tools
+  await openNavAndClick(page, "Chat");
+  await expect(
+    page.getByRole("heading", { name: "New Git Chat Session" }),
+  ).toBeVisible();
+
+  await page.locator(".chat-mode-card", { hasText: "Code Review" }).click();
+  await page.getByLabel(/Review Session/).fill("ai-code-review");
+  await page.getByLabel(/Target Commit \/ Revision/).fill("HEAD");
+  await page.getByLabel(/Model/).fill(mcsModel);
+  await page
+    .getByLabel(/Optional Initial Prompt/)
+    .fill(
+      "Review HEAD and attach inline comments to the ai-code-review session.",
+    );
+
+  await page.getByRole("button", { name: "Start Chat Session" }).click();
+
+  await expect(
+    page.locator(".chat-msg.assistant").last(),
+  ).toContainText("ai-code-review", { timeout: 60000 });
+  await expect(page.locator(".chat-tool-card").first()).toBeVisible({
+    timeout: 30000,
+  });
+
+  demo.log(
+    "Launched `git chat review` in the Chat tab, ran MCP review tools (`review_start_session` and `review_add_comment`), and generated the `ai-code-review` session on `HEAD`.",
+  );
+
+  await demo.capture(
+    page,
+    "chat-code-review",
+    "GitScope Chat in `git chat review` mode performing an MCP-backed code review and persisting inline comments into `refs/notes/review/ai-code-review.json`.",
+  );
+
+  // 7. Browse the newly created review in the dedicated Reviews tab
+  await openNavAndClick(page, "Reviews");
+  await expect(
+    page.locator(".review-tab-sidebar").getByRole("heading", { name: "Reviews" }),
+  ).toBeVisible();
+
+  const aiReviewItem = page.locator(".review-tab-session-item", {
+    hasText: "ai-code-review",
+  });
+  await expect(aiReviewItem).toBeVisible({ timeout: 15000 });
+  await aiReviewItem.click();
+
+  await expect(
+    page.locator(".review-tab-header").getByRole("heading", {
+      name: "ai-code-review",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Chat about this review" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Recollect into commit" }),
+  ).toBeVisible();
+
+  const reviewCards = page.locator(".review-tab-comment-card");
+  await expect(reviewCards).toHaveCount(2);
+  await expect(reviewCards.nth(0)).toContainText("README.md");
+  await expect(reviewCards.nth(1)).toContainText("docs/scope-walkthrough.md");
+
+  // Click the second comment to browse its code preview in Monaco
+  await reviewCards.nth(1).click();
+  await expect(page.locator(".review-tab-preview-head")).toContainText(
+    "docs/scope-walkthrough.md",
+  );
+  await expect(
+    page.locator(".review-tab-preview-body .monaco-editor"),
+  ).toBeVisible();
+
+  demo.log(
+    "Opened the dedicated Reviews tab, selected `ai-code-review`, browsed both AI-authored inline comments with live Monaco code previews, and verified the Recollect and embedded Chat quick link controls.",
+  );
+
+  await demo.capture(
+    page,
+    "reviews-tab-browse",
+    "Dedicated Reviews tab browsing the `ai-code-review` session created via Chat, showing inline comment cards, Monaco file preview, Recollect control, and the quick link to chat about the review.",
+  );
+
   expect(errors).toEqual([]);
 });
