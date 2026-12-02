@@ -11,13 +11,28 @@ use commit_untangle_git::GitCliBackend;
 use serde_json::{json, Value};
 
 use crate::chat::truncate_utf8_bytes;
-use crate::mcp_log::{execute_git_tool, mcp_tool_schemas, McpToolCallResult};
+use crate::mcp_diff::{execute_diff_tool, mcp_diff_tool_schemas, DiffScope};
+use crate::mcp_log::{
+    execute_git_tool, mcp_tool_schemas, tool_git_show_file, McpToolCallResult,
+};
 use crate::review::{
     discover_session_refs, load_all_review_data, load_session_payloads, locate_comment,
     recollect_review_session,
 };
 
 pub const MCP_REVIEW_SERVER_NAME: &str = "git-chat-review-mcp";
+pub const MCP_AUTO_REVIEW_SERVER_NAME: &str = "git-chat-auto-review-mcp";
+const EMPTY_TREE_OID: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/// Scoped configuration for an automated `git chat review` MCP session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutoReviewScope {
+    pub session: String,
+    pub target_oid: String,
+    pub base_rev: String,
+    pub diff: DiffScope,
+    pub default_author: Option<String>,
+}
 
 /// Optional initial focus for a `git chat review` session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -286,6 +301,165 @@ pub fn build_review_system_prompt(scope: &ReviewChatScope) -> String {
     )
 }
 
+/// Initializes a new review session note on `target_oid`.
+///
+/// If `requested_session` is `None`, picks a fresh unused name `review-<short_oid>` (with `-2`, `-3`, ...
+/// suffix if already present). Returns `(session_name, notes_ref)`.
+pub fn init_new_review_session(
+    repo_dir: &Path,
+    requested_session: Option<&str>,
+    target_oid: &str,
+) -> Result<(String, String), String> {
+    let backend = open_backend(repo_dir)?;
+    let existing: BTreeSet<String> = discover_session_refs(&backend)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+
+    let session = match requested_session.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => normalize_review_session_name(raw)?,
+        None => {
+            let short = &target_oid[..target_oid.len().min(7)];
+            let base_name = format!("review-{short}");
+            if !existing.contains(&base_name) {
+                base_name
+            } else {
+                let mut idx = 2usize;
+                loop {
+                    let cand = format!("{base_name}-{idx}");
+                    if !existing.contains(&cand) {
+                        break cand;
+                    }
+                    idx += 1;
+                }
+            }
+        }
+    };
+
+    let ref_name = review_session_ref(&session)?;
+    if backend
+        .read_note(&ref_name, target_oid)
+        .map_err(|e| e.to_string())?
+        .is_none()
+    {
+        let payload = ReviewSessionNotePayload::empty(&session, target_oid);
+        let rendered = serialize_review_note_payload(&payload)?;
+        backend
+            .write_note(&ref_name, target_oid, rendered.as_bytes(), true)
+            .map_err(|e| e.to_string())?;
+    }
+
+    Ok((session, ref_name))
+}
+
+/// Counts total comments currently stored in a review session.
+pub fn count_review_session_comments(repo_dir: &Path, session: &str) -> usize {
+    let Ok(backend) = open_backend(repo_dir) else {
+        return 0;
+    };
+    let Ok(ref_name) = review_session_ref(session) else {
+        return 0;
+    };
+    load_session_payloads(&backend, session, &ref_name)
+        .unwrap_or_default()
+        .iter()
+        .map(|(_, p)| p.comments.len())
+        .sum()
+}
+
+/// Returns the MCP tool schemas exposed by the automated `git chat review` server.
+pub fn mcp_auto_review_tool_schemas() -> Vec<Value> {
+    let mut tools: Vec<Value> = mcp_diff_tool_schemas()
+        .into_iter()
+        .filter(|t| t.get("name").and_then(Value::as_str) != Some("git_diff_commits"))
+        .collect();
+
+    tools.push(json!({
+        "name": "git_show_file",
+        "description": "Read any repository file at a given revision (defaults to the reviewed target commit; pass the base revision to read the old file), optionally sliced by line range.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": { "type": "string", "description": "Repository-relative file path." },
+                "rev": { "type": "string", "description": "Optional revision override (defaults to the reviewed target commit)." },
+                "start_line": { "type": "integer", "description": "1-based start line number (optional)." },
+                "end_line": { "type": "integer", "description": "1-based end line number (optional)." },
+                "max_bytes": { "type": "integer", "description": "Maximum output bytes (default 16384, max 65536)." }
+            },
+            "required": ["path"]
+        }
+    }));
+
+    const REVIEW_COMMENT_TOOLS: &[&str] = &[
+        "review_add_comment",
+        "review_list_comments",
+        "review_update_comment",
+        "review_delete_comment",
+    ];
+    for schema in mcp_review_tool_schemas() {
+        if let Some(name) = schema.get("name").and_then(Value::as_str) {
+            if REVIEW_COMMENT_TOOLS.contains(&name) {
+                tools.push(schema);
+            }
+        }
+    }
+
+    tools
+}
+
+/// Executes a tool call for `McpToolset::AutoReview`.
+pub fn execute_auto_review_tool(
+    repo_dir: &Path,
+    scope: &AutoReviewScope,
+    name: &str,
+    args: &Value,
+) -> McpToolCallResult {
+    let review_scope = ReviewChatScope {
+        session: Some(scope.session.clone()),
+        rev: Some(scope.target_oid.clone()),
+    };
+
+    let res = match name {
+        "review_add_comment" => tool_add_comment_with_base(
+            repo_dir,
+            &review_scope,
+            args,
+            Some(&scope.base_rev),
+            scope.default_author.as_deref(),
+        ),
+        "review_list_comments" => tool_list_comments(repo_dir, &review_scope, args),
+        "review_update_comment" => tool_update_comment(repo_dir, &review_scope, args),
+        "review_delete_comment" => tool_delete_comment(repo_dir, &review_scope, args),
+        "git_show_file" => {
+            let mut merged = args.clone();
+            if merged
+                .get("rev")
+                .and_then(Value::as_str)
+                .map(|s| s.trim().is_empty())
+                .unwrap_or(true)
+            {
+                if let Some(obj) = merged.as_object_mut() {
+                    obj.insert("rev".to_owned(), Value::String(scope.target_oid.clone()));
+                }
+            }
+            tool_git_show_file(repo_dir, &merged)
+        }
+        other => return execute_diff_tool(repo_dir, &scope.diff, other, args),
+    };
+
+    match res {
+        Ok(text) => McpToolCallResult {
+            text,
+            is_error: false,
+        },
+        Err(msg) => McpToolCallResult {
+            text: format!("error: {msg}"),
+            is_error: true,
+        },
+    }
+}
+
 /// Executes a tool call for `McpToolset::Review`.
 pub fn execute_review_tool(
     repo_dir: &Path,
@@ -491,6 +665,16 @@ fn tool_add_comment(
     scope: &ReviewChatScope,
     args: &Value,
 ) -> Result<String, String> {
+    tool_add_comment_with_base(repo_dir, scope, args, None, None)
+}
+
+fn tool_add_comment_with_base(
+    repo_dir: &Path,
+    scope: &ReviewChatScope,
+    args: &Value,
+    base_rev_override: Option<&str>,
+    default_author: Option<&str>,
+) -> Result<String, String> {
     let backend = open_backend(repo_dir)?;
     let raw_session = args
         .get("session")
@@ -555,9 +739,13 @@ fn tool_add_comment(
 
     let blob_commit = match side {
         ReviewCommentSide::Modified => Some(commit_oid.clone()),
-        ReviewCommentSide::Original => backend
-            .parent_commit_oid(&commit_oid)
-            .map_err(|e| e.to_string())?,
+        ReviewCommentSide::Original => match base_rev_override {
+            Some(base) if base == EMPTY_TREE_OID => None,
+            Some(base) => Some(backend.resolve_commit_oid(base).map_err(|e| e.to_string())?),
+            None => backend
+                .parent_commit_oid(&commit_oid)
+                .map_err(|e| e.to_string())?,
+        },
     };
     let file_content = match blob_commit {
         Some(ref oid) => backend
@@ -585,6 +773,7 @@ fn tool_add_comment(
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
+        .or(default_author)
     {
         Some(a) => a.to_owned(),
         None => backend

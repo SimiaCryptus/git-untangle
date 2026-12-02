@@ -17,7 +17,9 @@ use crate::mcp_mergetool::{
     execute_mergetool_tool, mcp_mergetool_schemas, MCP_MERGETOOL_SERVER_NAME,
 };
 use crate::mcp_review::{
-    execute_review_tool, mcp_review_tool_schemas, ReviewChatScope, MCP_REVIEW_SERVER_NAME,
+    execute_auto_review_tool, execute_review_tool, mcp_auto_review_tool_schemas,
+    mcp_review_tool_schemas, AutoReviewScope, ReviewChatScope, MCP_AUTO_REVIEW_SERVER_NAME,
+    MCP_REVIEW_SERVER_NAME,
 };
 
 pub const MCP_PROTOCOL_VERSION: &str = "2024-11-05";
@@ -41,6 +43,8 @@ pub enum McpToolset {
     Review(ReviewChatScope),
     /// Scoped commit inspection and finalization (`git chat commit`).
     Commit(CommitScope),
+    /// Automated scalable code review (`git chat review`).
+    AutoReview(AutoReviewScope),
 }
 
 impl McpToolset {
@@ -52,6 +56,7 @@ impl McpToolset {
             Self::Mergetool => MCP_MERGETOOL_SERVER_NAME,
             Self::Review(_) => MCP_REVIEW_SERVER_NAME,
             Self::Commit(_) => MCP_COMMIT_SERVER_NAME,
+            Self::AutoReview(_) => MCP_AUTO_REVIEW_SERVER_NAME,
         }
     }
 
@@ -63,6 +68,7 @@ impl McpToolset {
             Self::Mergetool => mcp_mergetool_schemas(),
             Self::Review(_) => mcp_review_tool_schemas(),
             Self::Commit(_) => mcp_commit_tool_schemas(),
+            Self::AutoReview(_) => mcp_auto_review_tool_schemas(),
         }
     }
 
@@ -74,6 +80,7 @@ impl McpToolset {
             Self::Mergetool => execute_mergetool_tool(repo_dir, name, args),
             Self::Review(scope) => execute_review_tool(repo_dir, scope, name, args),
             Self::Commit(scope) => execute_commit_tool(repo_dir, scope, name, args),
+            Self::AutoReview(scope) => execute_auto_review_tool(repo_dir, scope, name, args),
         }
     }
 }

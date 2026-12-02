@@ -15,12 +15,13 @@ use crate::mcp_diff::{mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{McpLogClient, McpToolset};
 use crate::mcp_mergetool::{build_conflict_summary, list_unmerged_files};
 use crate::mcp_review::{
-    build_review_initial_context, build_review_system_prompt, ReviewChatScope,
+    count_review_session_comments, init_new_review_session, AutoReviewScope,
 };
 use crate::{write_stdout, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 const MAX_MCP_TOOL_ROUNDS: usize = 12;
 const MAX_COMMIT_MCP_TOOL_ROUNDS: usize = 32;
+const MAX_REVIEW_MCP_TOOL_ROUNDS: usize = 32;
 const MAX_COMMIT_NUDGES: usize = 2;
 const EMPTY_TREE_OID: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
@@ -1473,44 +1474,310 @@ After resolving conflicts, check `git_merge_status` and tell the user how to fin
     ))
 }
 
-fn parse_chat_review_scope(args: &[OsString]) -> Result<ReviewChatScope, String> {
-    let mut scope = ReviewChatScope::default();
+#[derive(Debug, Default)]
+struct ChatReviewArgs {
+    session: Option<String>,
+    base: Option<String>,
+    rev: Option<String>,
+    symmetric_merge_base: bool,
+    author: Option<String>,
+    pathspecs: Vec<String>,
+    help: bool,
+}
+
+fn parse_chat_review_args(args: &[OsString]) -> Result<ChatReviewArgs, String> {
+    let mut parsed = ChatReviewArgs::default();
+    let mut positionals: Vec<String> = Vec::new();
+    let mut after_double_dash = false;
     let mut i = 0usize;
+
     while i < args.len() {
         let cur = args[i].to_string_lossy();
+        if after_double_dash {
+            parsed.pathspecs.push(cur.into_owned());
+            i += 1;
+            continue;
+        }
         match cur.as_ref() {
+            "--" => {
+                after_double_dash = true;
+            }
+            "-h" | "--help" => {
+                parsed.help = true;
+            }
             "-s" | "--session" => {
                 i += 1;
                 let val = args
                     .get(i)
                     .ok_or_else(|| "missing value for --session".to_owned())?;
-                scope.session = Some(val.to_string_lossy().into_owned());
+                parsed.session = Some(val.to_string_lossy().into_owned());
             }
-            "-r" | "--rev" => {
+            "-r" | "--rev" | "--head" => {
                 i += 1;
                 let val = args
                     .get(i)
-                    .ok_or_else(|| "missing value for --rev".to_owned())?;
-                scope.rev = Some(val.to_string_lossy().into_owned());
+                    .ok_or_else(|| format!("missing value for {cur}"))?;
+                parsed.rev = Some(val.to_string_lossy().into_owned());
+            }
+            "-b" | "--base" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| "missing value for --base".to_owned())?;
+                parsed.base = Some(val.to_string_lossy().into_owned());
+            }
+            "--author" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| "missing value for --author".to_owned())?;
+                parsed.author = Some(val.to_string_lossy().into_owned());
             }
             other if other.starts_with("--session=") => {
-                scope.session = Some(other.trim_start_matches("--session=").to_owned());
+                parsed.session = Some(other.trim_start_matches("--session=").to_owned());
             }
             other if other.starts_with("--rev=") => {
-                scope.rev = Some(other.trim_start_matches("--rev=").to_owned());
+                parsed.rev = Some(other.trim_start_matches("--rev=").to_owned());
             }
-            other if !other.starts_with('-') => {
-                if scope.session.is_none() {
-                    scope.session = Some(other.to_owned());
-                } else if scope.rev.is_none() {
-                    scope.rev = Some(other.to_owned());
-                }
+            other if other.starts_with("--head=") => {
+                parsed.rev = Some(other.trim_start_matches("--head=").to_owned());
             }
-            _ => {}
+            other if other.starts_with("--base=") => {
+                parsed.base = Some(other.trim_start_matches("--base=").to_owned());
+            }
+            other if other.starts_with("--author=") => {
+                parsed.author = Some(other.trim_start_matches("--author=").to_owned());
+            }
+            other if other.starts_with('-') => {
+                return Err(format!("unknown option `{other}` for `git chat review`"));
+            }
+            other => {
+                positionals.push(other.to_owned());
+            }
         }
         i += 1;
     }
-    Ok(scope)
+
+    if positionals.len() == 1 {
+        let arg = &positionals[0];
+        if let Some((left, right)) = arg.split_once("...") {
+            parsed.base = Some(if left.is_empty() {
+                "HEAD".to_owned()
+            } else {
+                left.to_owned()
+            });
+            parsed.rev = Some(if right.is_empty() {
+                "HEAD".to_owned()
+            } else {
+                right.to_owned()
+            });
+            parsed.symmetric_merge_base = true;
+        } else if let Some((left, right)) = arg.split_once("..") {
+            parsed.base = Some(if left.is_empty() {
+                "HEAD".to_owned()
+            } else {
+                left.to_owned()
+            });
+            parsed.rev = Some(if right.is_empty() {
+                "HEAD".to_owned()
+            } else {
+                right.to_owned()
+            });
+        } else if parsed.rev.is_none() {
+            parsed.rev = Some(arg.clone());
+        } else if parsed.base.is_none() {
+            parsed.base = Some(arg.clone());
+        } else {
+            return Err(format!("unexpected positional argument `{arg}`"));
+        }
+    } else if positionals.len() == 2 {
+        if parsed.base.is_none() && parsed.rev.is_none() {
+            parsed.base = Some(positionals[0].clone());
+            parsed.rev = Some(positionals[1].clone());
+        } else {
+            return Err("too many positional revision arguments for `git chat review`".to_owned());
+        }
+    } else if positionals.len() > 2 {
+        return Err("too many positional revision arguments for `git chat review` (use `--` before pathspecs)".to_owned());
+    }
+
+    Ok(parsed)
+}
+
+fn build_auto_review_mcp_system_prompt(
+    session: &str,
+    target_oid: &str,
+    base_label: &str,
+    tools: &[ToolDefinition],
+) -> String {
+    let tool_names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
+    let short_target = &target_oid[..target_oid.len().min(12)];
+    format!(
+        "You are git-chat review, an automated code review assistant connected to a scoped MCP review & Git inspection server.\n\
+         You are creating review session `{session}` for commit `{short_target}` compared against `{base_label}`.\n\
+         You are initially given ONLY the commit metadata and the list of changed files (`--name-status` and `--stat`), NOT the file patches.\n\
+         Available MCP tools: {}.\n\
+         Workflow:\n\
+         1. Use the MCP tools to inspect changed files as needed:\n\
+            - `git_diff_patch` (with `path`) to inspect the unified diff patch of any changed file.\n\
+            - `git_diff_show_file` (with `path` and `side: \"before\"` or `\"after\"`, plus optional `start_line`/`end_line`) to read the old or new version of any file.\n\
+            - `git_show_file` (with `path` and optional `rev`) to read any repository file (including unchanged baseline/target files) for surrounding context.\n\
+            - `git_diff_search`, `git_blame`, `git_file_history`, and `git_show_commit` for deeper context.\n\
+         2. For each concrete bug, correctness issue, edge case, security concern, or substantive improvement you find, call `review_add_comment` with:\n\
+            - `path`: repository-relative POSIX path\n\
+            - `start_line` (and optional `end_line`): exact 1-based line numbers from the inspected file\n\
+            - `side`: `\"modified\"` (new file, default) or `\"original\"` (old/base file)\n\
+            - `body`: concise, actionable, well-grounded review comment\n\
+            (The `session` and `rev` parameters default automatically to `{session}` and `{short_target}`.)\n\
+         3. Avoid noisy or purely stylistic nitpicks. Only attach comments grounded in actual file contents and line numbers you inspected via MCP tools.\n\
+         4. When you have finished inspecting the changes and adding all review comments, reply with a concise overall review summary (plain text with no tool calls).",
+        tool_names.join(", ")
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_auto_review_initial_user_message(
+    session: &str,
+    target_label: &str,
+    target_oid: &str,
+    base_label: &str,
+    commit_metadata: &str,
+    user_hint: Option<&str>,
+    name_status: &str,
+    diff_stat: &str,
+    max_bytes: usize,
+) -> String {
+    let short_target = &target_oid[..target_oid.len().min(12)];
+    let mut user = format!(
+        "## Review Target\n- Session: `{session}`\n- Target commit: `{target_label}` ({short_target})\n- Base comparison: `{base_label}`\n\n"
+    );
+
+    if !commit_metadata.trim().is_empty() {
+        user.push_str("## Commit Metadata & Message\n```\n");
+        user.push_str(commit_metadata.trim());
+        user.push_str("\n```\n\n");
+    }
+
+    if let Some(hint) = user_hint {
+        if !hint.trim().is_empty() {
+            user.push_str("## Review Guidance\n");
+            user.push_str(hint.trim());
+            user.push_str("\n\n");
+        }
+    }
+
+    let mut file_list = String::new();
+    if !name_status.trim().is_empty() {
+        file_list.push_str("=== Changed files (--name-status) ===\n");
+        file_list.push_str(name_status.trim());
+        file_list.push('\n');
+    }
+    if !diff_stat.trim().is_empty() {
+        if !file_list.is_empty() {
+            file_list.push('\n');
+        }
+        file_list.push_str("=== Diffstat (--stat) ===\n");
+        file_list.push_str(diff_stat.trim());
+        file_list.push('\n');
+    }
+
+    if file_list.is_empty() {
+        user.push_str("## File Change List\n(no file changes between base and target)\n\n");
+    } else {
+        let total_list_bytes = file_list.len();
+        let (list_prefix, list_truncated) = truncate_utf8_bytes(&file_list, max_bytes);
+        user.push_str(&format!(
+            "## File Change List ({} bytes{})\n```\n{}\n```\n\n",
+            total_list_bytes,
+            if list_truncated {
+                format!(", truncated to {max_bytes} bytes — use `git_diff_stat` to inspect more")
+            } else {
+                String::new()
+            },
+            list_prefix.trim_end()
+        ));
+    }
+
+    user.push_str(
+        "Examine the changed files (patches, old/new file versions, and any needed surrounding code) using the MCP tools, attach inline review comments via `review_add_comment`, and provide a concise final summary when done.",
+    );
+    user
+}
+
+async fn run_auto_review_mcp_loop(
+    model: &dyn ChatModel,
+    repo_dir: PathBuf,
+    review_scope: AutoReviewScope,
+    base_label: String,
+    initial_user_message: String,
+    max_bytes: usize,
+) -> Result<String, CommitLoopError> {
+    let session = review_scope.session.clone();
+    let target_oid = review_scope.target_oid.clone();
+    let mut mcp = McpLogClient::connect_toolset(repo_dir, McpToolset::AutoReview(review_scope))
+        .await
+        .map_err(|e| CommitLoopError::Other(format!("failed to start review MCP server: {e}")))?;
+    let tools = mcp
+        .list_tools()
+        .await
+        .map_err(|e| CommitLoopError::Other(format!("failed to list MCP tools: {e}")))?;
+
+    let system_prompt =
+        build_auto_review_mcp_system_prompt(&session, &target_oid, &base_label, &tools);
+    let mut messages = vec![
+        ToolChatMessage::System {
+            content: system_prompt,
+        },
+        ToolChatMessage::User {
+            content: initial_user_message,
+        },
+    ];
+
+    let history_budget = max_bytes.saturating_mul(4).max(65_536);
+
+    for _round in 0..MAX_REVIEW_MCP_TOOL_ROUNDS {
+        let resp = model
+            .chat_with_tools(ToolChatRequest {
+                messages: messages.clone(),
+                tools: tools.clone(),
+                temperature: 0.2,
+            })
+            .await
+            .map_err(CommitLoopError::Llm)?;
+
+        if resp.tool_calls.is_empty() {
+            return Ok(resp.content);
+        }
+
+        let calls = resp.tool_calls.clone();
+        messages.push(ToolChatMessage::Assistant {
+            content: resp.content,
+            tool_calls: calls.clone(),
+        });
+
+        for call in calls {
+            eprintln!("[mcp] calling {}({})", call.name, call.arguments);
+            let res = match mcp.call_tool(&call.name, call.arguments).await {
+                Ok(r) => r,
+                Err(err) => crate::mcp_log::McpToolCallResult {
+                    text: format!("MCP tool invocation error: {err}"),
+                    is_error: true,
+                },
+            };
+            messages.push(ToolChatMessage::ToolResult {
+                tool_call_id: call.id,
+                tool_name: call.name,
+                content: res.text,
+                is_error: res.is_error,
+            });
+        }
+
+        trim_tool_chat_history(&mut messages, history_budget);
+    }
+
+    Err(CommitLoopError::Other(format!(
+        "exceeded maximum MCP tool rounds ({MAX_REVIEW_MCP_TOOL_ROUNDS}) during review"
+    )))
 }
 
 fn run_chat_review(
@@ -1519,25 +1786,182 @@ fn run_chat_review(
     default_model: Option<&str>,
     max_bytes: usize,
 ) -> i32 {
-    let scope = match parse_chat_review_scope(&inv.git_args[1..]) {
-        Ok(s) => s,
+    let parsed = match parse_chat_review_args(&inv.git_args[1..]) {
+        Ok(p) => p,
         Err(msg) => {
             eprintln!("error: {msg}");
             return EXIT_USAGE_OR_CONFIG;
         }
     };
 
-    let (initial_context, summary, _total, _truncated) =
-        match build_review_initial_context(cwd, &scope, max_bytes) {
-            Ok(v) => v,
+    if parsed.help {
+        let _ = write_stdout(
+            "git-chat review — create a new code review using an MCP-interactive LLM session\n\n\
+             Usage:\n  \
+               git chat [CHAT_OPTIONS] review [REVIEW_OPTIONS] [[BASE] TARGET | BASE..TARGET | BASE...TARGET] [-- <PATHSPECS>...]\n\n\
+             Review Options:\n  \
+               -s, --session <NAME>   Name for the new review session (default: auto-generated `review-<short-oid>`)\n  \
+               -r, --rev, --head <R>  Target commit to review and annotate (default: HEAD)\n  \
+               -b, --base <R>         Base commit to compare against (default: <TARGET>^1)\n      \
+               --author <NAME>    Author name for review comments (default: git user.name)\n\n\
+             Defaults to reviewing HEAD against HEAD^1. Warns if the working tree is not clean\n\
+             since review annotations are attached to the committed revision.\n",
+        );
+        return EXIT_OK;
+    }
+
+    let target_label = parsed.rev.clone().unwrap_or_else(|| "HEAD".to_owned());
+    let target_oid = match run_git_capture_owned(
+        cwd,
+        &[
+            "rev-parse".to_owned(),
+            "--verify".to_owned(),
+            format!("{target_label}^{{commit}}"),
+        ],
+    ) {
+        Ok(s) => s.trim().to_owned(),
+        Err(msg) => {
+            eprintln!("error: failed to resolve target commit `{target_label}`: {msg}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    let (base_oid, base_label) = if parsed.symmetric_merge_base {
+        let left = parsed.base.as_deref().unwrap_or("HEAD");
+        match run_git_capture_owned(
+            cwd,
+            &[
+                "merge-base".to_owned(),
+                left.to_owned(),
+                target_oid.clone(),
+            ],
+        ) {
+            Ok(mb) => {
+                let mb = mb.trim().to_owned();
+                let short_mb = &mb[..mb.len().min(10)];
+                (mb.clone(), format!("merge-base({left}, {target_label}) [{short_mb}]"))
+            }
             Err(msg) => {
-                eprintln!("error: {msg}");
+                eprintln!("error: failed to compute merge-base for `{left}...{target_label}`: {msg}");
                 return EXIT_PRECONDITION;
             }
-        };
+        }
+    } else if let Some(ref base_expr) = parsed.base {
+        if base_expr == EMPTY_TREE_OID {
+            (EMPTY_TREE_OID.to_owned(), "empty tree".to_owned())
+        } else {
+            match run_git_capture_owned(
+                cwd,
+                &[
+                    "rev-parse".to_owned(),
+                    "--verify".to_owned(),
+                    format!("{base_expr}^{{commit}}"),
+                ],
+            ) {
+                Ok(oid) => (oid.trim().to_owned(), base_expr.clone()),
+                Err(msg) => {
+                    eprintln!("error: failed to resolve base revision `{base_expr}`: {msg}");
+                    return EXIT_PRECONDITION;
+                }
+            }
+        }
+    } else {
+        let default_parent = format!("{target_label}^1");
+        match run_git_capture_owned(
+            cwd,
+            &[
+                "rev-parse".to_owned(),
+                "--verify".to_owned(),
+                format!("{target_oid}^1^{{commit}}"),
+            ],
+        ) {
+            Ok(oid) => (oid.trim().to_owned(), default_parent),
+            Err(_) => (
+                EMPTY_TREE_OID.to_owned(),
+                "empty tree (root commit)".to_owned(),
+            ),
+        }
+    };
+
+    // Warn if the working tree is not clean, since review annotations attach to the committed revision.
+    if let Some(porcelain) = run_git_capture_text(cwd, &["status", "--porcelain"]) {
+        if !porcelain.trim().is_empty() {
+            let short_target = &target_oid[..target_oid.len().min(12)];
+            eprintln!(
+                "warning: working tree is not clean; uncommitted changes will not be included in this review \
+                 because review annotations are attached to commit {short_target}."
+            );
+        }
+    }
+
+    let diff_scope = DiffScope {
+        command_display: format!("git diff {base_label} {target_label}"),
+        cached: false,
+        merge_base: false,
+        revs: vec![base_oid.clone(), target_oid.clone()],
+        diff_flags: Vec::new(),
+        pathspecs: parsed.pathspecs.clone(),
+        user_requested_summary_only: false,
+    };
+
+    let mut name_status_args = diff_scope.diff_base_args();
+    name_status_args.insert(1, "--name-status".to_owned());
+    if let Err(msg) = diff_scope.append_scoped_path(&mut name_status_args, None) {
+        eprintln!("error: {msg}");
+        return EXIT_PRECONDITION;
+    }
+
+    let mut stat_args = diff_scope.diff_base_args();
+    stat_args.insert(1, "--stat".to_owned());
+    if let Err(msg) = diff_scope.append_scoped_path(&mut stat_args, None) {
+        eprintln!("error: {msg}");
+        return EXIT_PRECONDITION;
+    }
+
+    let name_status = match run_git_capture_owned(cwd, &name_status_args) {
+        Ok(s) => s,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_PRECONDITION;
+        }
+    };
+    let diff_stat = match run_git_capture_owned(cwd, &stat_args) {
+        Ok(s) => s,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    let commit_metadata = run_git_capture_text(
+        cwd,
+        &[
+            "show",
+            "-s",
+            "--date=iso-strict",
+            "--format=commit: %H%nauthor: %an <%ae>%ndate: %ad%n%n%B",
+            &target_oid,
+        ],
+    )
+    .unwrap_or_default();
 
     if inv.no_chat {
-        let _ = write_stdout(&format!("{initial_context}\n"));
+        let preview_session = parsed
+            .session
+            .as_deref()
+            .unwrap_or("(new auto-generated session)");
+        let preview = build_auto_review_initial_user_message(
+            preview_session,
+            &target_label,
+            &target_oid,
+            &base_label,
+            &commit_metadata,
+            inv.prompt.as_deref(),
+            &name_status,
+            &diff_stat,
+            max_bytes,
+        );
+        let _ = write_stdout(&format!("{preview}\n"));
         return EXIT_OK;
     }
 
@@ -1555,7 +1979,39 @@ fn run_chat_review(
         return EXIT_USAGE_OR_CONFIG;
     };
 
-    let system_prompt = build_review_system_prompt(&scope);
+    let (session, ref_name) =
+        match init_new_review_session(cwd, parsed.session.as_deref(), &target_oid) {
+            Ok(v) => v,
+            Err(msg) => {
+                eprintln!("error: failed to initialize review session: {msg}");
+                return EXIT_PRECONDITION;
+            }
+        };
+
+    let short_target = &target_oid[..target_oid.len().min(12)];
+    eprintln!(
+        "[git-chat review] Starting review session `{session}` on {short_target} (vs {base_label})..."
+    );
+
+    let initial_user_message = build_auto_review_initial_user_message(
+        &session,
+        &target_label,
+        &target_oid,
+        &base_label,
+        &commit_metadata,
+        inv.prompt.as_deref(),
+        &name_status,
+        &diff_stat,
+        max_bytes,
+    );
+
+    let auto_scope = AutoReviewScope {
+        session: session.clone(),
+        target_oid: target_oid.clone(),
+        base_rev: base_oid,
+        diff: diff_scope,
+        default_author: parsed.author,
+    };
 
     let rt = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -1568,17 +2024,42 @@ fn run_chat_review(
         }
     };
 
-    rt.block_on(run_mcp_chat_loop(
+    let summary = match rt.block_on(run_auto_review_mcp_loop(
         model.as_ref(),
         cwd.to_path_buf(),
-        McpToolset::Review(scope),
-        "git-chat review",
-        system_prompt,
-        initial_context,
-        summary,
+        auto_scope,
+        base_label,
+        initial_user_message,
         max_bytes,
-        inv,
-    ))
+    )) {
+        Ok(s) => s,
+        Err(CommitLoopError::Llm(err)) => {
+            eprintln!("error: review session failed: {err}");
+            if let Some(hint) = err.diagnostic_hint() {
+                eprintln!("hint: {hint}");
+            }
+            return if err.is_fatal_config_or_auth() {
+                EXIT_USAGE_OR_CONFIG
+            } else {
+                EXIT_PRECONDITION
+            };
+        }
+        Err(CommitLoopError::Other(msg)) => {
+            eprintln!("error: {msg}");
+            return EXIT_PRECONDITION;
+        }
+    };
+
+    if !summary.trim().is_empty() {
+        let _ = write_stdout(&format!("{}\n", summary.trim()));
+    }
+
+    let comment_count = count_review_session_comments(cwd, &session);
+    eprintln!(
+        "[git-chat review] Completed review session `{session}` on {short_target} ({comment_count} comment(s) stored in {ref_name})."
+    );
+
+    EXIT_OK
 }
 
 async fn run_mcp_log_chat_loop(

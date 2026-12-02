@@ -13,12 +13,12 @@ git chat [CHAT_OPTIONS] log [GIT_LOG_ARGS...]
 git chat [CHAT_OPTIONS] diff [GIT_DIFF_ARGS...]
 git chat [CHAT_OPTIONS] mergetool [PATHS...]
 git chat [CHAT_OPTIONS] commit [GIT_COMMIT_ARGS...]
+git chat [CHAT_OPTIONS] review [REVIEW_OPTIONS] [[BASE] TARGET | BASE..TARGET] [-- <PATHS>...]
 git chat [CHAT_OPTIONS] <git-command> [GIT_ARGS...]
 
 # Dispatched suite commands
 git chat untangle [OPTIONS] [REVISION_OR_RANGE] [-- <PATHSPECS>...]
 git chat mcs [SUBCOMMAND] [OPTIONS]
-git chat review [SUBCOMMAND] [OPTIONS]
 
 # Standalone MCP stdio servers (JSON-RPC 2.0)
 git chat --mcp-git-server [--repo <DIR>]
@@ -43,8 +43,9 @@ git chat --help | help-chat | --version
    - `diff`: Pre-feeds a volume-limited diff overview and connects to a scoped MCP diff server (`git_diff_stat`, `git_diff_patch`, `git_diff_search`, `git_diff_show_file`, `git_diff_commits`, `git_show_commit`, `git_file_history`, `git_blame`).
    - `mergetool`: Connects to an MCP merge-conflict server (`git_list_conflicts`, `git_inspect_conflict`, `git_show_conflict_stage`, `git_conflict_diff`, `git_resolve_file`, `git_choose_side`, `git_mark_resolved`, `git_merge_status`).
 3. **Auto-Commit (`git chat commit`)**: Starts an automated MCP-interactive session seeded with only the file change list (`--name-status` and `--stat`, not full patches) so the LLM can examine each changed file's patch and baseline code via MCP tools (`git_diff_patch`, `git_diff_show_file`, `git_show_file`, etc.) and call the `commit` MCP tool when ready. Supports `-a`/`--all`, `--amend`, `--dry-run`, and `--allow-empty`.
-4. **Captured Arbitrary Git Command (`git chat <git-command>`)**: Executes `git <git-command> ...`, echoes stdout/stderr directly, and opens an interactive chat session seeded with up to `--max-bytes` bytes of captured output. Pass `--no-chat` (or `--no-llm`) to run `<git-command>` without starting chat.
-5. **Suite Dispatch (`untangle`, `mcs`, `review`)**: Forwards directly to `git-untangle`, `git-mcs`, or `git-review`.
+4. **Auto-Review (`git chat review`)**: Creates a new review session for `HEAD` vs `HEAD^1` (both overridable via `--rev`/`--head`, `--base`, or positional range args) using an automated MCP-interactive session seeded with only the commit metadata and file change list. Warns if the working tree is not clean, lets the LLM fetch old/new/patch contents of any file via MCP, and attaches inline commit comments via `review_add_comment`.
+5. **Captured Arbitrary Git Command (`git chat <git-command>`)**: Executes `git <git-command> ...`, echoes stdout/stderr directly, and opens an interactive chat session seeded with up to `--max-bytes` bytes of captured output. Pass `--no-chat` (or `--no-llm`) to run `<git-command>` without starting chat.
+6. **Suite Dispatch (`untangle`, `mcs`)**: Forwards directly to `git-untangle` or `git-mcs`.
 
 Inside interactive sessions, type `/tools` to list available MCP tools, `/tool <name> [json]` to invoke a tool manually, or `/quit` / `/exit` to leave.
 
@@ -58,10 +59,10 @@ Inside interactive sessions, type `/tools` to list available MCP tools, `/tool <
 | `log` | `—` | Interactive chat over revision history, blame, refs, and Git notes via MCP. |
 | `diff` | `—` | Interactive chat over a scoped diff with volume-limited overview via MCP. |
 | `mergetool` | `—` | Interactive 3-way merge conflict inspection and resolution via MCP. |
-| `commit` | `—` | Autogenerate a commit message from staged changes and commit. |
+| `commit` | `—` | Autogenerate a commit message from staged changes via MCP and commit. |
+| `review` | `—` | Create a new code review of `HEAD` vs `HEAD^1` (overridable) via MCP. |
 | `untangle` | `—` | Forward to [`git-untangle`](git-untangle.md). |
 | `mcs` | `—` | Forward to [`git-mcs`](git-mcs.md). |
-| `review` | `—` | Forward to [`git-review`](git-review.md). |
 | `<git-command>` | `—` | Run any Git command, capture output up to `--max-bytes`, and start chat. |
 
 ### `commit`
@@ -71,6 +72,14 @@ git chat [CHAT_OPTIONS] commit [-a|--all] [--amend] [--dry-run] [--allow-empty] 
 ```
 
 Seeds an automated MCP-interactive LLM session with the file change list (`--name-status` and `--stat`, without full patches) for staged changes (or working tree with `-a`/`--all`, or `HEAD~1` with `--amend`), optionally guided by `-p`/`--prompt`. The LLM uses MCP tools to inspect individual file patches and baseline code, then calls the `commit` MCP tool with its description. Invokes `git commit` with any remaining `GIT_COMMIT_ARGS` (or prints the generated message without committing when `--dry-run` is passed).
+
+### `review`
+
+```bash
+git chat [CHAT_OPTIONS] review [-s|--session <NAME>] [-r|--rev|--head <REV>] [-b|--base <REV>] [--author <NAME>] [[BASE] TARGET | BASE..TARGET | BASE...TARGET] [-- <PATHSPECS>...]
+```
+
+Creates a new review session (auto-named `review-<short-oid>` unless `-s`/`--session` is provided) comparing `HEAD` against `HEAD^1` by default (both overridable via flags or positional arguments). Warns if the working tree is not clean since review annotations are attached to the committed revision. Seeds an automated MCP-interactive LLM session with only the commit metadata and file change list (`--name-status` and `--stat`), giving the LLM MCP tools to fetch old/new/patch contents of any file (`git_diff_patch`, `git_diff_show_file`, `git_show_file`, etc.) and attach inline commit comments (`review_add_comment`, `review_list_comments`, `review_update_comment`, `review_delete_comment`).
 
 ---
 

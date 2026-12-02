@@ -2457,3 +2457,328 @@ fn test_git_chat_diff_interactive_mcp_tool_loop_and_volume_limit() {
     assert!(stdout.contains("src/big.rs"));
     assert!(stdout.contains("The MCS note indicates `src/big.rs` was generated via codegen tool."));
 }
+
+#[test]
+fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    let repo = init_repo();
+    let r = repo.path();
+
+    // Commit 1 (baseline)
+    fs::write(
+        r.join("math.rs"),
+        "pub fn div(a: i32, b: i32) -> i32 {\n    if b == 0 { return 0; }\n    a / b\n}\n",
+    )
+    .unwrap();
+    fs::write(r.join("helper.rs"), "pub const MAX_VAL: i32 = 100;\n").unwrap();
+    git(r, &["add", "math.rs", "helper.rs"]);
+    git(r, &["commit", "-m", "feat: add initial math and helper"]);
+    let c1 = git(r, &["rev-parse", "HEAD"]);
+
+    // Commit 2 (introduces a bug in math.rs: removes zero check)
+    fs::write(
+        r.join("math.rs"),
+        "pub fn div(a: i32, b: i32) -> i32 {\n    a / b\n}\n",
+    )
+    .unwrap();
+    git(r, &["add", "math.rs"]);
+    git(r, &["commit", "-m", "refactor: simplify div"]);
+    let c2 = git(r, &["rev-parse", "HEAD"]);
+
+    // Commit 3 (HEAD: touches math.rs again)
+    fs::write(
+        r.join("math.rs"),
+        "pub fn div(a: i32, b: i32) -> i32 {\n    // fast path\n    a / b\n}\n",
+    )
+    .unwrap();
+    git(r, &["add", "math.rs"]);
+    git(r, &["commit", "-m", "docs: add comment to div"]);
+    let c3 = git(r, &["rev-parse", "HEAD"]);
+
+    // Make working tree dirty before test 1
+    fs::write(r.join("uncommitted.txt"), "dirty worktree\n").unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        // Test 1 (HEAD vs HEAD^1, dirty tree): 3 rounds
+        //   round 0: inspect patch + old file + new file
+        //   round 1: add inline comment via review_add_comment
+        //   round 2: final summary
+        // Test 2 (--base c1 --rev c2 --session custom-audit, clean tree): 3 rounds
+        //   round 0: inspect patch + old file + unchanged helper.rs
+        //   round 1: add comment on side="original" (checks base_rev override!)
+        //   round 2: final summary
+        for _ in 0..6 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+                .ok();
+            let mut req_bytes = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        req_bytes.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&req_bytes);
+                        if let Some(hdr_end) = text.find("\r\n\r\n") {
+                            let cl = text[..hdr_end]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if req_bytes.len() >= hdr_end + 4 + cl {
+                                break;
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            let req_str = String::from_utf8_lossy(&req_bytes);
+            assert!(
+                req_str.contains("\"name\":\"git_diff_patch\"")
+                    && req_str.contains("\"name\":\"git_diff_show_file\"")
+                    && req_str.contains("\"name\":\"git_show_file\"")
+                    && req_str.contains("\"name\":\"review_add_comment\""),
+                "review MCP tool definitions must be sent to LLM:\n{req_str}"
+            );
+
+            let has_tool_result = req_str.contains("\"type\":\"tool_result\"");
+            let envelope = if req_str.contains("custom-audit") {
+                if !has_tool_result {
+                    assert!(
+                        req_str.contains("math.rs"),
+                        "initial prompt must contain changed file list"
+                    );
+                    assert!(
+                        !req_str.contains("if b == 0"),
+                        "initial prompt must NOT include file patches"
+                    );
+                    serde_json::json!({
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "tu_rev2_patch",
+                                "name": "git_diff_patch",
+                                "input": { "path": "math.rs" }
+                            },
+                            {
+                                "type": "tool_use",
+                                "id": "tu_rev2_before",
+                                "name": "git_diff_show_file",
+                                "input": { "path": "math.rs", "side": "before" }
+                            },
+                            {
+                                "type": "tool_use",
+                                "id": "tu_rev2_helper",
+                                "name": "git_show_file",
+                                "input": { "path": "helper.rs" }
+                            }
+                        ],
+                        "stop_reason": "tool_use"
+                    })
+                } else if !req_str.contains("Division by zero guard was removed") {
+                    assert!(
+                        req_str.contains("if b == 0") && req_str.contains("MAX_VAL"),
+                        "tool results must contain old file patch and helper.rs"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_rev2_comment",
+                            "name": "review_add_comment",
+                            "input": {
+                                "path": "math.rs",
+                                "start_line": 2,
+                                "end_line": 2,
+                                "side": "original",
+                                "body": "Division by zero guard was removed here."
+                            }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                } else {
+                    serde_json::json!({
+                        "content": [{
+                            "type": "text",
+                            "text": "Review complete for custom-audit: 1 critical issue found."
+                        }],
+                        "stop_reason": "end_turn"
+                    })
+                }
+            } else if !has_tool_result {
+                // Test 1: HEAD vs HEAD^1
+                assert!(
+                    req_str.contains("math.rs"),
+                    "initial prompt must contain file change list"
+                );
+                assert!(
+                    !req_str.contains("// fast path"),
+                    "initial prompt must NOT contain file patches:\n{req_str}"
+                );
+                serde_json::json!({
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "tu_rev1_patch",
+                            "name": "git_diff_patch",
+                            "input": { "path": "math.rs" }
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "tu_rev1_before",
+                            "name": "git_diff_show_file",
+                            "input": { "path": "math.rs", "side": "before" }
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "tu_rev1_after",
+                            "name": "git_diff_show_file",
+                            "input": { "path": "math.rs", "side": "after" }
+                        }
+                    ],
+                    "stop_reason": "tool_use"
+                })
+            } else if !req_str.contains("Comment does not guard against b == 0") {
+                assert!(
+                    req_str.contains("// fast path"),
+                    "tool results must contain the new file / patch"
+                );
+                serde_json::json!({
+                    "content": [{
+                        "type": "tool_use",
+                        "id": "tu_rev1_comment",
+                        "name": "review_add_comment",
+                        "input": {
+                            "path": "math.rs",
+                            "start_line": 2,
+                            "end_line": 3,
+                            "side": "modified",
+                            "body": "Comment does not guard against b == 0."
+                        }
+                    }],
+                    "stop_reason": "tool_use"
+                })
+            } else {
+                serde_json::json!({
+                    "content": [{
+                        "type": "text",
+                        "text": "Review complete: added 1 comment on math.rs."
+                    }],
+                    "stop_reason": "end_turn"
+                })
+            }
+            .to_string();
+
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                envelope.len(),
+                envelope
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    // 1. Default `git chat review` (HEAD vs HEAD^1) on dirty working tree
+    let out1 = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args(["--model", "anthropic::claude-sonnet-4-5", "review"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        out1.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out1.stderr)
+    );
+    let stderr1 = String::from_utf8_lossy(&out1.stderr);
+    let stdout1 = String::from_utf8_lossy(&out1.stdout);
+    assert!(
+        stderr1.contains("warning: working tree is not clean"),
+        "expected dirty working tree warning, got:\n{stderr1}"
+    );
+    assert!(stdout1.contains("Review complete: added 1 comment on math.rs."));
+
+    let expected_session = format!("review-{}", &c3[..7]);
+    let note1 = git(
+        r,
+        &[
+            "notes",
+            &format!("--ref=refs/notes/review/{expected_session}.json"),
+            "show",
+            &c3,
+        ],
+    );
+    assert!(
+        note1.contains("Comment does not guard against b == 0."),
+        "review note on HEAD must contain the comment:\n{note1}"
+    );
+    assert!(
+        note1.contains("// fast path"),
+        "selectedText should be extracted from HEAD:\n{note1}"
+    );
+
+    // 2. Clean tree + override base and target via --base and --rev (and --session)
+    fs::remove_file(r.join("uncommitted.txt")).unwrap();
+    let out2 = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args([
+            "--model",
+            "anthropic::claude-sonnet-4-5",
+            "review",
+            "--session",
+            "custom-audit",
+            "--base",
+            &c1,
+            "--rev",
+            &c2,
+        ])
+        .output()
+        .unwrap();
+    let _ = server.join();
+    assert_eq!(
+        out2.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out2.stderr)
+    );
+    let stderr2 = String::from_utf8_lossy(&out2.stderr);
+    let stdout2 = String::from_utf8_lossy(&out2.stdout);
+    assert!(
+        !stderr2.contains("warning: working tree is not clean"),
+        "clean working tree should not warn:\n{stderr2}"
+    );
+    assert!(stdout2.contains("Review complete for custom-audit: 1 critical issue found."));
+
+    let note2 = git(
+        r,
+        &[
+            "notes",
+            "--ref=refs/notes/review/custom-audit.json",
+            "show",
+            &c2,
+        ],
+    );
+    assert!(
+        note2.contains("Division by zero guard was removed here."),
+        "review note on c2 must contain the comment:\n{note2}"
+    );
+    assert!(
+        note2.contains("if b == 0 { return 0; }"),
+        "original-side selectedText should be extracted from overridden base c1:\n{note2}"
+    );
+}
