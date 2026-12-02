@@ -1,0 +1,22 @@
+WEBVTT
+
+1
+00:00:02.917 --> 00:00:12.997
+Beyond code review, git chat gives you purpose-built MCP assistants for history archaeology, scoped diff review, commit drafting, and merge conflict resolution.
+
+2
+00:00:13.496 --> 00:00:23.976
+First, we launch History Log mode in GitScope Chat to ask when telemetry was added. The assistant queries the MCP log server and summarizes the exact commits.
+
+3
+00:00:24.542 --> 00:00:33.182
+Next, we run git chat diff from the terminal to get a concise, volume-limited explanation of a branch diff without flooding the model context.
+
+4
+00:00:33.732 --> 00:00:41.572
+For staged changes, git chat commit inspects the pending files and drafts a clean conventional commit message in dry-run mode.
+
+5
+00:00:42.120 --> 00:00:52.360
+Finally, when a merge conflict hits, git chat mergetool inspects both sides via MCP, combines the conflicting settings cleanly, and stages the resolved file.
+

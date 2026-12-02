@@ -4,7 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:e2e": "playwright test --config ./playwright.config.ts"
+    "test:e2e": "playwright test --config ./playwright.config.ts scope.spec.ts",
+    "test:e2e:fast": "DEMO_VIDEO=0 playwright test --config ./playwright.config.ts scope.spec.ts",
+    "demo:video": "DEMO_VIDEO=1 playwright test --config ./playwright.config.ts scope.spec.ts",
+    "demo:series": "DEMO_VIDEO=1 playwright test --config ./playwright.config.ts demos/ && node --experimental-strip-types buildSeriesIndex.ts",
+    "demo:series:fast": "DEMO_VIDEO=0 playwright test --config ./playwright.config.ts demos/ && node --experimental-strip-types buildSeriesIndex.ts",
+    "demo:ep": "DEMO_VIDEO=1 playwright test --config ./playwright.config.ts",
+    "demo:index": "node --experimental-strip-types buildSeriesIndex.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.0",

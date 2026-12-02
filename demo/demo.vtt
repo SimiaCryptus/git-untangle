@@ -1,0 +1,50 @@
+WEBVTT
+
+1
+00:00:03.360 --> 00:00:14.000
+Welcome to git scope. We are inspecting an isolated worktree with two messy commits: a tangled multi-concern commit and a bulk rename across eight documentation files.
+
+2
+00:00:14.670 --> 00:00:22.670
+First, let us open the integrated terminal and run git untangle to decompose the tangled commit into independent atomic commits.
+
+3
+00:00:23.236 --> 00:00:32.596
+Back in the History view, the single tangled commit is now replaced by separate atomic commits in the graph, and we can inspect each diff cleanly in Monaco.
+
+4
+00:00:33.219 --> 00:00:44.419
+Next, we run git mcs on the bulk rename commit to derive a Minimum Change Script, inspect its compression statistics, and verify that replaying it reproduces the exact tree.
+
+5
+00:00:48.493 --> 00:00:59.213
+Returning to History, the commit now carries an MCS compression badge, and the Notes tab displays the syntax-highlighted shell script alongside the tiny hand-edited residual.
+
+6
+00:00:59.868 --> 00:01:10.428
+Now we run git mcs split to separate the mechanical sed rename into an mcs body commit and isolate the hand-written edit into an mcs residual commit.
+
+7
+00:01:10.968 --> 00:01:19.848
+In History, reviewers can skip the mechanical rename and jump straight to the residual commit, which contains only the single hand-edited note in README.
+
+8
+00:01:21.058 --> 00:01:28.978
+Next, we start a git-native code review session from the terminal and attach a span-anchored review comment stored directly in git notes.
+
+9
+00:01:37.385 --> 00:01:45.065
+Activating the scope-demo review session loads the persisted review note and surfaces our comment right inside the History commit inspector.
+
+10
+00:01:48.599 --> 00:01:58.439
+Now let us switch to the Chat tab and launch an AI code review session. The assistant uses MCP review tools to inspect HEAD and persist inline comments.
+
+11
+00:02:02.522 --> 00:02:14.362
+Finally, we open the dedicated Reviews tab to browse the AI-authored inline comments with live Monaco code previews, plus one-click options to chat about the review or recollect it into a commit.
+
+12
+00:02:15.015 --> 00:02:24.375
+That completes the git scope end-to-end walkthrough: untangle, minimum change scripts, git-native reviews, and AI code review in one workspace.
+

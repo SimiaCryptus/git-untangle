@@ -1874,7 +1874,7 @@ impl ScopeRepo {
         if args.is_empty() || args[0] == "help" {
             return Ok(
                 "Supported Git commands (executed natively in this repository):\n\
-                 git status | log | diff | show | branch | checkout | switch | add | commit | tag | merge | rebase | cherry-pick | notes | blame | rev-parse | stash | fetch | untangle | mcs | review"
+                 git status | log | diff | show | branch | checkout | switch | add | commit | tag | merge | rebase | cherry-pick | notes | blame | rev-parse | stash | fetch | config | untangle | mcs | review | chat | mcp"
                     .to_owned(),
             );
         }
@@ -1902,9 +1902,12 @@ impl ScopeRepo {
             "stash",
             "fetch",
             "ls-files",
+            "config",
             "untangle",
             "mcs",
             "review",
+            "chat",
+            "mcp",
         ];
         if !allowed_subcommands.contains(&args[0].as_str()) {
             return Err(format!(

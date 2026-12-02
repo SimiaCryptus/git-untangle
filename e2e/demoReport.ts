@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 
@@ -17,28 +17,89 @@ export interface ReportSection {
   entries: ReportEntry[];
 }
 
+export interface VideoMetadata {
+  videoRelPath: string;
+  srtRelPath: string;
+  vttRelPath: string;
+  ttsProvider: string;
+  durationSec: number;
+  cueCount: number;
+}
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const DEFAULT_DEMO_ROOT = path.join(REPO_ROOT, "demo");
+const GITSCOPE_TOKENS_CSS = path.join(REPO_ROOT, "gitscope", "src", "tokens.css");
+
+export function syncDemoThemesCss(demoRoot = DEFAULT_DEMO_ROOT): void {
+  if (!existsSync(GITSCOPE_TOKENS_CSS)) return;
+  mkdirSync(demoRoot, { recursive: true });
+  copyFileSync(GITSCOPE_TOKENS_CSS, path.join(demoRoot, "themes.css"));
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function formatInlineCode(text: string): string {
+  return escapeHtml(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+
+function toPosixRelPath(fromDir: string, targetFile: string): string {
+  return path.relative(fromDir, targetFile).split(path.sep).join("/");
+}
+
 export class DemoReport {
   readonly demoDir: string;
   readonly screenshotsDir: string;
   readonly reportPath: string;
+  readonly themesCssHref: string;
+  readonly cssHref: string;
+  readonly themeJsHref: string;
   readonly title: string;
   private sections: ReportSection[] = [];
   private activeSection: ReportSection | null = null;
   private screenshotIndex = 0;
+  private video: VideoMetadata | null = null;
+  private theme: string | undefined = undefined;
 
   constructor(
-    baseDir = path.resolve(import.meta.dirname, "..", "demo"),
+    baseDir = DEFAULT_DEMO_ROOT,
     title = "git-scope Playwright E2E Demo Report",
+    cssPath = path.join(DEFAULT_DEMO_ROOT, "demo.css"),
   ) {
-    this.demoDir = baseDir;
+    this.demoDir = path.resolve(baseDir);
     this.screenshotsDir = path.join(this.demoDir, "screenshots");
-    this.reportPath = path.join(this.demoDir, "report.md");
+    this.reportPath = path.join(this.demoDir, "index.html");
+    const resolvedCss = path.resolve(cssPath);
+    const assetDir = path.dirname(resolvedCss);
+    this.themesCssHref = toPosixRelPath(
+      this.demoDir,
+      path.join(assetDir, "themes.css"),
+    );
+    this.cssHref = toPosixRelPath(this.demoDir, resolvedCss);
+    this.themeJsHref = toPosixRelPath(
+      this.demoDir,
+      path.join(assetDir, "theme.js"),
+    );
     this.title = title;
   }
 
   init(): void {
     rmSync(this.screenshotsDir, { recursive: true, force: true });
     mkdirSync(this.screenshotsDir, { recursive: true });
+    this.video = null;
+  }
+
+  setTheme(theme?: string): void {
+    this.theme = theme && theme !== "system" ? theme : undefined;
+  }
+
+  setVideo(video: VideoMetadata): void {
+    this.video = video;
   }
 
   startSection(title: string): ReportSection {
@@ -95,10 +156,27 @@ export class DemoReport {
     const absPath = path.join(this.screenshotsDir, filename);
     const relPath = `screenshots/${filename}`;
 
-    await page.screenshot({
-      path: absPath,
-      fullPage: options?.fullPage ?? true,
-    });
+    // Hide the demo cursor overlay during static screenshots so captures stay clean
+    await page
+      .evaluate(() => {
+        const el = document.getElementById("demo-cursor-layer");
+        if (el) el.style.display = "none";
+      })
+      .catch(() => {});
+
+    try {
+      await page.screenshot({
+        path: absPath,
+        fullPage: options?.fullPage ?? true,
+      });
+    } finally {
+      await page
+        .evaluate(() => {
+          const el = document.getElementById("demo-cursor-layer");
+          if (el) el.style.display = "";
+        })
+        .catch(() => {});
+    }
 
     this.activeSection!.entries.push({
       kind: "screenshot",
@@ -112,22 +190,59 @@ export class DemoReport {
 
   write(): string {
     mkdirSync(this.demoDir, { recursive: true });
-    const lines: string[] = [];
+    syncDemoThemesCss();
     const now = new Date().toISOString();
     const total = this.sections.length;
     const passed = this.sections.filter((s) => s.status === "passed").length;
     const failed = this.sections.filter((s) => s.status === "failed").length;
 
-    lines.push(`# ${this.title}`);
-    lines.push("");
-    lines.push(`- **Generated:** ${now}`);
-    lines.push(
-      `- **Tests:** ${passed}/${total} passed${failed > 0 ? `, ${failed} failed` : ""}`,
+    const isSeriesEpisode = this.demoDir.startsWith(
+      path.join(DEFAULT_DEMO_ROOT, "series") + path.sep,
     );
-    lines.push(`- **Screenshots:** ${this.screenshotIndex}`);
-    lines.push("");
+    const navHtml = isSeriesEpisode
+      ? `<nav class="breadcrumbs"><a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a></nav>`
+      : `<nav class="breadcrumbs"><a href="series/index.html">Demo Video Series</a></nav>`;
 
-    for (const [idx, section] of this.sections.entries()) {
+    const metaTags: string[] = [];
+    if (this.video) {
+      metaTags.push(
+        `  <meta name="demo-duration" content="${this.video.durationSec.toFixed(1)}s" />`,
+      );
+      metaTags.push(
+        `  <meta name="demo-tts-provider" content="${escapeHtml(this.video.ttsProvider)}" />`,
+      );
+      metaTags.push(
+        `  <meta name="demo-cue-count" content="${this.video.cueCount}" />`,
+      );
+    }
+
+    const metaItems: string[] = [
+      `<li><strong>Generated:</strong> ${escapeHtml(now)}</li>`,
+      `<li><strong>Tests:</strong> ${passed}/${total} passed${failed > 0 ? `, ${failed} failed` : ""}</li>`,
+      `<li><strong>Screenshots:</strong> ${this.screenshotIndex}</li>`,
+    ];
+    if (this.video) {
+      metaItems.push(
+        `<li><strong>Video:</strong> <a href="${escapeHtml(this.video.videoRelPath)}">${escapeHtml(this.video.videoRelPath)}</a> (${this.video.durationSec.toFixed(1)}s, ${this.video.cueCount} cues via <code>${escapeHtml(this.video.ttsProvider)}</code>)</li>`,
+      );
+      metaItems.push(
+        `<li><strong>Subtitles:</strong> <a href="${escapeHtml(this.video.srtRelPath)}">SRT</a> / <a href="${escapeHtml(this.video.vttRelPath)}">VTT</a></li>`,
+      );
+    }
+
+    const videoSection = this.video
+      ? [
+          `    <section class="video-section">`,
+          `      <h2>Narrated Video</h2>`,
+          `      <video class="video-player" controls preload="metadata" src="${escapeHtml(this.video.videoRelPath)}">`,
+          `        <track default kind="subtitles" srclang="en" label="English" src="${escapeHtml(this.video.vttRelPath)}" />`,
+          `      </video>`,
+          `      <p class="video-links">Download: <a href="${escapeHtml(this.video.videoRelPath)}">${escapeHtml(this.video.videoRelPath)}</a> · Subtitles: <a href="${escapeHtml(this.video.srtRelPath)}">${escapeHtml(this.video.srtRelPath)}</a> / <a href="${escapeHtml(this.video.vttRelPath)}">${escapeHtml(this.video.vttRelPath)}</a></p>`,
+          `    </section>`,
+        ].join("\n")
+      : "";
+
+    const sectionBlocks = this.sections.map((section, idx) => {
       const badge =
         section.status === "passed"
           ? "PASS"
@@ -138,40 +253,87 @@ export class DemoReport {
         section.durationMs !== undefined
           ? ` (${(section.durationMs / 1000).toFixed(1)}s)`
           : "";
-      lines.push(`## ${idx + 1}. ${section.title}`);
-      lines.push("");
-      lines.push(`**Status:** ${badge}${duration}`);
-      lines.push("");
 
-      for (const entry of section.entries) {
+      const entryHtml = section.entries.map((entry) => {
         if (entry.kind === "note") {
-          lines.push(`- ${entry.text}`);
-        } else if (entry.kind === "command") {
-          lines.push(`- Executed in GitScope terminal: \`${entry.text}\``);
-          if (entry.output) {
-            const snippet = entry.output.split("\n").slice(0, 12).join("\n");
-            lines.push("");
-            lines.push("  ```text");
-            for (const outLine of snippet.split("\n")) {
-              lines.push(`  ${outLine}`);
-            }
-            lines.push("  ```");
-          }
-        } else if (entry.kind === "screenshot" && entry.imageRelPath) {
-          lines.push("");
-          lines.push(`### ${entry.text}`);
-          lines.push("");
-          lines.push(`![${entry.alt ?? entry.text}](${entry.imageRelPath})`);
-          lines.push("");
+          return `        <p class="report-note">${formatInlineCode(entry.text)}</p>`;
         }
-      }
+        if (entry.kind === "command") {
+          const snippet = entry.output
+            ? entry.output.split("\n").slice(0, 16).join("\n")
+            : "";
+          return [
+            `        <div class="command-block">`,
+            `          <div class="command-label">Executed in GitScope terminal: <code>${escapeHtml(entry.text)}</code></div>`,
+            snippet
+              ? `          <pre><code>${escapeHtml(snippet)}</code></pre>`
+              : "",
+            `        </div>`,
+          ]
+            .filter(Boolean)
+            .join("\n");
+        }
+        if (entry.kind === "screenshot" && entry.imageRelPath) {
+          return [
+            `        <figure class="screenshot-card">`,
+            `          <figcaption>${formatInlineCode(entry.text)}</figcaption>`,
+            `          <img src="${escapeHtml(entry.imageRelPath)}" alt="${escapeHtml(entry.alt ?? entry.text)}" loading="lazy" />`,
+            `        </figure>`,
+          ].join("\n");
+        }
+        return "";
+      });
 
-      lines.push("");
-    }
+      return [
+        `    <section class="report-section">`,
+        `      <h2>${idx + 1}. ${escapeHtml(section.title)} <span class="status-badge ${section.status}">${badge}${escapeHtml(duration)}</span></h2>`,
+        entryHtml.filter(Boolean).join("\n"),
+        `    </section>`,
+      ].join("\n");
+    });
 
-    const content =
-      lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
-    writeFileSync(this.reportPath, content, "utf8");
+    const themeAttr = this.theme
+      ? ` data-theme="${escapeHtml(this.theme)}" data-default-theme="${escapeHtml(this.theme)}"`
+      : ` data-default-theme="system"`;
+
+    const html = [
+      `<!DOCTYPE html>`,
+      `<html lang="en"${themeAttr}>`,
+      `<head>`,
+      `  <meta charset="utf-8" />`,
+      `  <meta name="viewport" content="width=device-width, initial-scale=1" />`,
+      `  <title>${escapeHtml(this.title)}</title>`,
+      ...metaTags,
+      `  <link rel="stylesheet" href="${escapeHtml(this.themesCssHref)}" />`,
+      `  <link rel="stylesheet" href="${escapeHtml(this.cssHref)}" />`,
+      `  <script src="${escapeHtml(this.themeJsHref)}"></script>`,
+      `</head>`,
+      `<body>`,
+      `  <header class="site-header">`,
+      `    <div class="site-header-inner">`,
+      `      <div class="site-header-top">`,
+      `        ${navHtml}`,
+      `        <label class="theme-picker">Theme <select id="demo-theme-select" aria-label="Color theme"></select></label>`,
+      `      </div>`,
+      `      <h1>${escapeHtml(this.title)}</h1>`,
+      `      <ul class="meta-list">`,
+      ...metaItems.map((item) => `        ${item}`),
+      `      </ul>`,
+      `    </div>`,
+      `  </header>`,
+      `  <main>`,
+      videoSection,
+      ...sectionBlocks,
+      `  </main>`,
+      `  <footer class="site-footer">Generated by <code>git-untangle</code> Playwright demo suite.</footer>`,
+      `</body>`,
+      `</html>`,
+      ``,
+    ]
+      .filter((line) => line !== "")
+      .join("\n");
+
+    writeFileSync(this.reportPath, html + "\n", "utf8");
     return this.reportPath;
   }
 }

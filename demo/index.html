@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="warm" data-default-theme="warm">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>git-scope Playwright E2E Demo Report</title>
+  <meta name="demo-duration" content="149.6s" />
+  <meta name="demo-tts-provider" content="elevenlabs" />
+  <meta name="demo-cue-count" content="12" />
+  <link rel="stylesheet" href="themes.css" />
+  <link rel="stylesheet" href="demo.css" />
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="site-header-top">
+        <nav class="breadcrumbs"><a href="series/index.html">Demo Video Series</a></nav>
+        <label class="theme-picker">Theme <select id="demo-theme-select" aria-label="Color theme"></select></label>
+      </div>
+      <h1>git-scope Playwright E2E Demo Report</h1>
+      <ul class="meta-list">
+        <li><strong>Generated:</strong> 2026-12-02T19:12:55.290Z</li>
+        <li><strong>Tests:</strong> 1/1 passed</li>
+        <li><strong>Screenshots:</strong> 11</li>
+        <li><strong>Video:</strong> <a href="demo.mp4">demo.mp4</a> (149.6s, 12 cues via <code>elevenlabs</code>)</li>
+        <li><strong>Subtitles:</strong> <a href="demo.srt">SRT</a> / <a href="demo.vtt">VTT</a></li>
+      </ul>
+    </div>
+  </header>
+  <main>
+    <section class="video-section">
+      <h2>Narrated Video</h2>
+      <video class="video-player" controls preload="metadata" src="demo.mp4">
+        <track default kind="subtitles" srclang="en" label="English" src="demo.vtt" />
+      </video>
+      <p class="video-links">Download: <a href="demo.mp4">demo.mp4</a> · Subtitles: <a href="demo.srt">demo.srt</a> / <a href="demo.vtt">demo.vtt</a></p>
+    </section>
+    <section class="report-section">
+      <h2>1. git scope end-to-end demo: untangle, mcs, mcs split, and review on an isolated worktree <span class="status-badge passed">PASS (149.2s)</span></h2>
+        <p class="report-note">Prepared isolated linked git worktree on branch <code>demo/scope-case-study</code> based on <code>c40d80d</code>.</p>
+        <p class="report-note">Added case-study commits: tangled multi-concern commit <code>6d5034a</code> and sed-compressible bulk rename <code>d41b208</code>.</p>
+        <figure class="screenshot-card">
+          <figcaption>Initial git-scope History UI on the prepared worktree showing the tangled commit and sed-generated bulk-rename commit.</figcaption>
+          <img src="screenshots/01-initial-history.png" alt="Initial git-scope History UI on the prepared worktree showing the tangled commit and sed-generated bulk-rename commit." loading="lazy" />
+        </figure>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git untangle HEAD~1 --no-llm --emit branch,replace</code></div>
+          <pre><code>[git-untangle] Analyzing 6d5034a0bb (c40d80d207..6d5034a0bb)
+[git-untangle] Stage 1: parsed 3 file(s) into 3 change item(s)
+[git-untangle] Stage 2-3: built DAG with 3 operation(s) and 0 dependency edge(s)
+[git-untangle] Created branch `untangle/6d5034a0bb` (3 item commit(s), 1 merge commit(s))
+[git-untangle] Installed replace ref `refs/replace/6d5034a0bb76c17f884aafe5bf3246bf546d5372` -&gt; 406bfc285e</code></pre>
+        </div>
+        <figure class="screenshot-card">
+          <figcaption>GitScope Terminal after running <code>git untangle HEAD~1 --no-llm --emit branch,replace</code> to decompose the tangled commit.</figcaption>
+          <img src="screenshots/02-terminal-git-untangle.png" alt="GitScope Terminal after running `git untangle HEAD~1 --no-llm --emit branch,replace` to decompose the tangled commit." loading="lazy" />
+        </figure>
+        <p class="report-note">History UI refreshed after <code>git untangle</code>: visible commits grew from 108 to 112 via <code>refs/replace/</code> and the emitted untangle branch.</p>
+        <p class="report-note">Selected untangled atomic commit <code>Add demo_telemetry.rs</code> in History UI and verified its isolated diff in Monaco.</p>
+        <figure class="screenshot-card">
+          <figcaption>History UI after <code>git untangle</code>, displaying the exploded atomic commits in the DAG and inspecting an atomic diff.</figcaption>
+          <img src="screenshots/03-history-after-untangle.png" alt="History UI after `git untangle`, displaying the exploded atomic commits in the DAG and inspecting an atomic diff." loading="lazy" />
+        </figure>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git mcs HEAD --model openai::demo-mcs</code></div>
+          <pre><code>[git-mcs] d41b20818a (6d5034a0bb..d41b20818a): baseline=16407 -&gt; body=162 + residual=133 = total=295 (1.8%) [verified]</code></pre>
+        </div>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git mcs show HEAD --stats</code></div>
+          <pre><code>commit:   d41b20818a39eb6d6ee4be7e065a8bc10fc17f98
+base:     6d5034a0bb76c17f884aafe5bf3246bf546d5372
+metric:   bytes
+baseline: 16407
+body:     162
+residual: 133
+total:    295
+ratio:    0.0180
+tools:    sed,mv
+model:    openai::demo-mcs</code></pre>
+        </div>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git mcs verify HEAD</code></div>
+          <pre><code>OK: MCS note for d41b20818a verified exact tree dfb3f30ee2</code></pre>
+        </div>
+        <figure class="screenshot-card">
+          <figcaption>GitScope Terminal after deriving, inspecting stats for, and verifying the Minimum Change Script (<code>git mcs</code>) on the sed-generated commit.</figcaption>
+          <img src="screenshots/04-terminal-git-mcs.png" alt="GitScope Terminal after deriving, inspecting stats for, and verifying the Minimum Change Script (`git mcs`) on the sed-generated commit." loading="lazy" />
+        </figure>
+        <p class="report-note">Verified History UI displays <code>MCS 98.2%</code> compression badge on the commit row, Commit Inspector pill, and syntax-highlighted shell script in the Notes tab.</p>
+        <figure class="screenshot-card">
+          <figcaption>History UI showing the <code>MCS 98.2%</code> badge and syntax-highlighted MCS script (sed body + residual) in the Commit Inspector Notes tab.</figcaption>
+          <img src="screenshots/05-history-mcs-badge-and-note.png" alt="History UI showing the `MCS 98.2%` badge and syntax-highlighted MCS script (sed body + residual) in the Commit Inspector Notes tab." loading="lazy" />
+        </figure>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git mcs split HEAD</code></div>
+          <pre><code>d41b20818a  SPLIT    body=71d496a17d -&gt; residual=2667eb7536  Bulk rename git-untangle to git-untangle-suite across docs</code></pre>
+        </div>
+        <figure class="screenshot-card">
+          <figcaption>GitScope Terminal after running <code>git mcs split HEAD</code> to separate the mechanical <code>sed</code> body from the hand-edited residual.</figcaption>
+          <img src="screenshots/06-terminal-git-mcs-split.png" alt="GitScope Terminal after running `git mcs split HEAD` to separate the mechanical `sed` body from the hand-edited residual." loading="lazy" />
+        </figure>
+        <p class="report-note">Verified <code>git mcs split</code> produced <code>mcs:body</code> (mechanical sed rename) and <code>mcs:residual</code> (hand-edited README note) in the History UI.</p>
+        <figure class="screenshot-card">
+          <figcaption>History UI after <code>git mcs split</code>, showing <code>mcs:residual</code> and <code>mcs:body</code> commits with the isolated hand-edited residual diff.</figcaption>
+          <img src="screenshots/07-history-after-mcs-split.png" alt="History UI after `git mcs split`, showing `mcs:residual` and `mcs:body` commits with the isolated hand-edited residual diff." loading="lazy" />
+        </figure>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git review start scope-demo</code></div>
+          <pre><code>Started review session 'scope-demo' (refs/notes/review/scope-demo.json) at d41b20818a39
+Active review session: scope-demo</code></pre>
+        </div>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git review add -p README.md --span 1:1-3:1 -m &quot;Verified suite branding migration and clean MCS residual.&quot;</code></div>
+          <pre><code>Added comment 74ce63cd-0ee9-43aa-80ee-5897b202349b in session 'scope-demo' on d41b20818a39 README.md:L1:1–L3:1 (modified)</code></pre>
+        </div>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git review show HEAD</code></div>
+          <pre><code>commit d41b20818a39  Bulk rename git-untangle to git-untangle-suite across docs
+
+[74ce63cd-0ee9-43aa-80ee-5897b202349b] session=scope-demo  README.md:L1:1–L3:1 (modified)  by GitScope Demo
+  | # `git-untangle-suite`
+  | 
+  &gt; Verified suite branding migration and clean MCS residual.</code></pre>
+        </div>
+        <figure class="screenshot-card">
+          <figcaption>GitScope Terminal after starting review session <code>scope-demo</code> and attaching a span-anchored comment via <code>git review</code>.</figcaption>
+          <img src="screenshots/08-terminal-git-review.png" alt="GitScope Terminal after starting review session `scope-demo` and attaching a span-anchored comment via `git review`." loading="lazy" />
+        </figure>
+        <p class="report-note">Activated <code>scope-demo</code> review session in History UI and verified the span-anchored review comment persisted at <code>refs/notes/review/scope-demo.json</code>.</p>
+        <figure class="screenshot-card">
+          <figcaption>History UI with the active <code>scope-demo</code> review session showing the review comment created from the terminal via <code>git review</code>.</figcaption>
+          <img src="screenshots/09-history-review-session.png" alt="History UI with the active `scope-demo` review session showing the review comment created from the terminal via `git review`." loading="lazy" />
+        </figure>
+        <p class="report-note">Launched <code>git chat review</code> in the Chat tab, ran MCP review tools (<code>review_start_session</code> and <code>review_add_comment</code>), and generated the <code>ai-code-review</code> session on <code>HEAD</code>.</p>
+        <figure class="screenshot-card">
+          <figcaption>GitScope Chat in <code>git chat review</code> mode performing an MCP-backed code review and persisting inline comments into <code>refs/notes/review/ai-code-review.json</code>.</figcaption>
+          <img src="screenshots/10-chat-code-review.png" alt="GitScope Chat in `git chat review` mode performing an MCP-backed code review and persisting inline comments into `refs/notes/review/ai-code-review.json`." loading="lazy" />
+        </figure>
+        <p class="report-note">Opened the dedicated Reviews tab, selected <code>ai-code-review</code>, browsed both AI-authored inline comments with live Monaco code previews, and verified the Recollect and embedded Chat quick link controls.</p>
+        <figure class="screenshot-card">
+          <figcaption>Dedicated Reviews tab browsing the <code>ai-code-review</code> session created via Chat, showing inline comment cards, Monaco file preview, Recollect control, and the quick link to chat about the review.</figcaption>
+          <img src="screenshots/11-reviews-tab-browse.png" alt="Dedicated Reviews tab browsing the `ai-code-review` session created via Chat, showing inline comment cards, Monaco file preview, Recollect control, and the quick link to chat about the review." loading="lazy" />
+        </figure>
+    </section>
+  </main>
+  <footer class="site-footer">Generated by <code>git-untangle</code> Playwright demo suite.</footer>
+</body>
+</html>

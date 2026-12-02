@@ -140,10 +140,30 @@ git review end
 git scope
 git scope --port 7878 --no-open
 
-# Run the Playwright E2E demo of `git scope` (exercises `git untangle`, `git mcs`, `git mcs split`, and `git review` on an isolated worktree and records `demo/report.md` with screenshots)
+# Run the Playwright E2E demo of `git scope` (exercises `git untangle`, `git mcs`, `git mcs split`, `git review`, and `git chat review` on an isolated worktree and records `demo/demo.mp4` with TTS narration + subtitles alongside `demo/index.html` and screenshots, styled by the persistent `demo/demo.css`)
 (cd gitscope && npm ci && npm run build:server)
 cargo build --bins
-npm --prefix e2e run test:e2e
+npm --prefix e2e run demo:video
+
+# Record the full 8-episode narrated demo video series into `demo/series/index.html` (see docs/demo-video-series-plan.md)
+npm --prefix e2e run demo:series
+
+# Record a single episode, or run all episodes fast without video/narration pacing
+npm --prefix e2e run demo:ep -- demos/03-git-mcs.spec.ts
+npm --prefix e2e run demo:series:fast
+
+# Fast E2E run of the overview without video/narration pacing (still captures screenshots + demo/index.html)
+npm --prefix e2e run test:e2e:fast
+
+# Optional narration overrides:
+#   ELEVENLABS_API_KEY + ELEVENLABS_VOICE_ID (+ optional ELEVENLABS_MODEL_ID, default eleven_multilingual_v2)
+#     -> automatically prerenders all narrative lines via ElevenLabs and caches them in e2e/.tts-cache/
+#   DEMO_TTS_PROVIDER=auto|elevenlabs|edge-tts|piper|openai|say|espeak-ng|espeak|ffmpeg-flite
+#   DEMO_TTS_VOICE=<voice-name-or-id>
+#   DEMO_TTS_MODEL=<model-id>
+#   DEMO_TTS_CACHE=1|0  (override dir with DEMO_TTS_CACHE_DIR)
+#   DEMO_THEME=<gitscope-theme-id>  (optional theme override; defaults to git config gitscope.theme)
+#   DEMO_BURN_SUBTITLES=0|1  (default 0: soft subtitles embedded in MP4 + .srt/.vtt sidecars)
 ```
 
 ## Supported LLM Providers

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="warm" data-default-theme="warm">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Episode 7 — Connecting Any AI Agent to Your Repo with git mcp</title>
+  <meta name="demo-duration" content="55.4s" />
+  <meta name="demo-tts-provider" content="elevenlabs" />
+  <meta name="demo-cue-count" content="4" />
+  <link rel="stylesheet" href="../../themes.css" />
+  <link rel="stylesheet" href="../../demo.css" />
+  <script src="../../theme.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="site-header-top">
+        <nav class="breadcrumbs"><a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a></nav>
+        <label class="theme-picker">Theme <select id="demo-theme-select" aria-label="Color theme"></select></label>
+      </div>
+      <h1>Episode 7 — Connecting Any AI Agent to Your Repo with git mcp</h1>
+      <ul class="meta-list">
+        <li><strong>Generated:</strong> 2026-12-02T19:20:48.740Z</li>
+        <li><strong>Tests:</strong> 1/1 passed</li>
+        <li><strong>Screenshots:</strong> 3</li>
+        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (55.4s, 4 cues via <code>elevenlabs</code>)</li>
+        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
+      </ul>
+    </div>
+  </header>
+  <main>
+    <section class="video-section">
+      <h2>Narrated Video</h2>
+      <video class="video-player" controls preload="metadata" src="video.mp4">
+        <track default kind="subtitles" srclang="en" label="English" src="video.vtt" />
+      </video>
+      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
+    </section>
+    <section class="report-section">
+      <h2>1. Episode 7: git mcp toolsets, read-only filtering, and client config generation <span class="status-badge passed">PASS (55.0s)</span></h2>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git mcp tools</code></div>
+          <pre><code>git_log	Navigate and paginate Git commit history with optional revision range, author, date, path, and message filters.
+git_show_commit	Inspect a specific commit's full metadata, commit message, attached Git notes (all refs/notes/* by default), file stats, and optionally its unified diff.
+git_search_commits	Search Git revision history by commit message (--grep), added/removed literal code string (-S pickaxe), or added/removed code regex (-G pickaxe).
+git_diff_revisions	Compare two Git revisions (or a revision against HEAD) with full patch, --stat, or --name-status.
+git_file_history	Follow the revision history of a specific file across renames (`git log --follow`).
+git_blame	Show line-by-line commit attribution (`git blame`) for a file at a given revision and optional line range.
+git_list_refs	List branches, tags, and current HEAD to orient revision history navigation.
+git_show_file	Read the contents of a file at a specific revision (`git show &lt;rev&gt;:&lt;path&gt;`), optionally sliced by line range.
+git_commit_ancestry	Inspect commit parents, branches/tags containing a commit, and optional merge-base / ahead-behind counts against another revision.
+git_list_notes	List Git notes namespaces (refs/notes/*, such as refs/notes/commits or refs/notes/mcs) and the commits annotated in them.
+git_show_notes	Read Git notes attached to a revision/object (e.g. refs/notes/commits, refs/notes/mcs, or custom workflow metadata notes). Omit `notes_ref` to inspect all refs/notes/* namespaces.
+git_diff_stat	Show the file-by-file --stat and --name-status summary for the scoped diff, optionally narrowed to a path within scope.
+git_diff_patch	Inspect the unified diff patch for the scoped diff, optionally filtered to a specific file/directory within scope and configurable context lines.
+git_diff_search	Search within the scoped diff for added/removed literal strings (-S pickaxe) or regex patterns (-G pickaxe).
+git_diff_show_file	Read a file from the 'after' (target/new) or 'before' (base/old) side of the scoped diff (supports commits, staged index, and working tree), optionally sliced by line range.
+git_diff_commits	List commits covered by the diff's revision range (scoped to the diff's pathspecs), with pagination and optional Git notes.</code></pre>
+        </div>
+        <figure class="screenshot-card">
+          <figcaption>Full MCP tool listing across all bundled toolsets.</figcaption>
+          <img src="screenshots/01-mcp-tools-all.png" alt="Full MCP tool listing across all bundled toolsets." loading="lazy" />
+        </figure>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git mcp tools --toolset log,diff,review --read-only</code></div>
+          <pre><code>git_log	Navigate and paginate Git commit history with optional revision range, author, date, path, and message filters.
+git_show_commit	Inspect a specific commit's full metadata, commit message, attached Git notes (all refs/notes/* by default), file stats, and optionally its unified diff.
+git_search_commits	Search Git revision history by commit message (--grep), added/removed literal code string (-S pickaxe), or added/removed code regex (-G pickaxe).
+git_diff_revisions	Compare two Git revisions (or a revision against HEAD) with full patch, --stat, or --name-status.
+git_file_history	Follow the revision history of a specific file across renames (`git log --follow`).
+git_blame	Show line-by-line commit attribution (`git blame`) for a file at a given revision and optional line range.
+git_list_refs	List branches, tags, and current HEAD to orient revision history navigation.
+git_show_file	Read the contents of a file at a specific revision (`git show &lt;rev&gt;:&lt;path&gt;`), optionally sliced by line range.
+git_commit_ancestry	Inspect commit parents, branches/tags containing a commit, and optional merge-base / ahead-behind counts against another revision.
+git_list_notes	List Git notes namespaces (refs/notes/*, such as refs/notes/commits or refs/notes/mcs) and the commits annotated in them.
+git_show_notes	Read Git notes attached to a revision/object (e.g. refs/notes/commits, refs/notes/mcs, or custom workflow metadata notes). Omit `notes_ref` to inspect all refs/notes/* namespaces.
+git_diff_stat	Show the file-by-file --stat and --name-status summary for the scoped diff, optionally narrowed to a path within scope.
+git_diff_patch	Inspect the unified diff patch for the scoped diff, optionally filtered to a specific file/directory within scope and configurable context lines.
+git_diff_search	Search within the scoped diff for added/removed literal strings (-S pickaxe) or regex patterns (-G pickaxe).
+git_diff_show_file	Read a file from the 'after' (target/new) or 'before' (base/old) side of the scoped diff (supports commits, staged index, and working tree), optionally sliced by line range.
+git_diff_commits	List commits covered by the diff's revision range (scoped to the diff's pathspecs), with pagination and optional Git notes.</code></pre>
+        </div>
+        <figure class="screenshot-card">
+          <figcaption>Scoped read-only MCP toolset hiding mutating operations.</figcaption>
+          <img src="screenshots/02-mcp-tools-readonly.png" alt="Scoped read-only MCP toolset hiding mutating operations." loading="lazy" />
+        </figure>
+        <div class="command-block">
+          <div class="command-label">Executed in GitScope terminal: <code>git mcp config --toolset log,diff,review --read-only</code></div>
+          <pre><code>{
+  &quot;mcpServers&quot;: {
+    &quot;git-mcp&quot;: {
+      &quot;args&quot;: [
+        &quot;mcp&quot;,
+        &quot;serve&quot;,
+        &quot;--toolset&quot;,
+        &quot;log,diff,review&quot;,
+        &quot;--read-only&quot;
+      ],
+      &quot;command&quot;: &quot;git&quot;
+    }
+  }
+}</code></pre>
+        </div>
+        <figure class="screenshot-card">
+          <figcaption>Ready-to-paste mcpServers JSON config generated by git mcp config.</figcaption>
+          <img src="screenshots/03-mcp-config-json.png" alt="Ready-to-paste mcpServers JSON config generated by git mcp config." loading="lazy" />
+        </figure>
+    </section>
+  </main>
+  <footer class="site-footer">Generated by <code>git-untangle</code> Playwright demo suite.</footer>
+</body>
+</html>
