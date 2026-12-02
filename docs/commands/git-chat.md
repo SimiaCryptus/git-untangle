@@ -76,10 +76,10 @@ Seeds an automated MCP-interactive LLM session with the file change list (`--nam
 ### `review`
 
 ```bash
-git chat [CHAT_OPTIONS] review [-s|--session <NAME>] [-r|--rev|--head <REV>] [-b|--base <REV>] [--author <NAME>] [[BASE] TARGET | BASE..TARGET | BASE...TARGET] [-- <PATHSPECS>...]
+git chat [CHAT_OPTIONS] review [-s|--session <NAME>] [-r|--rev|--head <REV>] [-b|--base <REV>] [--full|--tree] [--rubric <TEXT>] [-p|--prompt <TEXT>] [--author <NAME>] [[BASE] TARGET | BASE..TARGET | BASE...TARGET] [-- <PATHSPECS>...]
 ```
 
-Creates a new review session (auto-named `review-<short-oid>` unless `-s`/`--session` is provided) comparing `HEAD` against `HEAD^1` by default (both overridable via flags or positional arguments). Warns if the working tree is not clean since review annotations are attached to the committed revision. Seeds an automated MCP-interactive LLM session with only the commit metadata and file change list (`--name-status` and `--stat`), giving the LLM MCP tools to fetch old/new/patch contents of any file (`git_diff_patch`, `git_diff_show_file`, `git_show_file`, etc.) and attach inline commit comments (`review_add_comment`, `review_list_comments`, `review_update_comment`, `review_delete_comment`).
+Creates a new review session (auto-named `review-<short-oid>` unless `-s`/`--session` is provided) comparing `HEAD` against `HEAD^1` by default (both overridable via flags or positional arguments), or pass `--full` (aliases: `--tree`, `--all-files`, `--snapshot`) to review the **total code** in `<TARGET>` without focusing on a diff. Warns if the working tree is not clean since review annotations are attached to the committed revision. Seeds an automated MCP-interactive LLM session with only the commit metadata and file list (`--name-status`/`--stat` for diff mode, or `git ls-tree` file listing for `--full` mode), giving the LLM MCP tools to inspect files (`git_diff_patch`, `git_diff_show_file`, `git_show_file`, or `git_list_files` and `git_grep_files` in `--full` mode) and attach inline commit comments (`review_add_comment`, `review_list_comments`, `review_update_comment`, `review_delete_comment`).
 
 ---
 

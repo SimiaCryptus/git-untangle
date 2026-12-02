@@ -2998,3 +2998,196 @@ fn test_git_chat_commit_prompt_and_review_rubric_config_and_cli_overrides() {
     assert_eq!(out3.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out3.stderr));
     assert!(String::from_utf8_lossy(&out3.stdout).contains("Security-only rubric review complete."));
 }
+
+#[test]
+fn test_git_chat_review_full_tree_mode() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    let repo = init_repo();
+    let r = repo.path();
+
+    // Commit 1 adds legacy.rs with an unwrap()
+    fs::write(
+        r.join("legacy.rs"),
+        "pub fn parse_id(s: &str) -> u32 {\n    s.parse::<u32>().unwrap()\n}\n",
+    )
+    .unwrap();
+    git(r, &["add", "legacy.rs"]);
+    git(r, &["commit", "-m", "feat: add legacy parser"]);
+
+    // Commit 2 (HEAD) only touches recent.rs (legacy.rs is unchanged in HEAD vs HEAD^1)
+    fs::write(r.join("recent.rs"), "pub fn ok() -> bool { true }\n").unwrap();
+    git(r, &["add", "recent.rs"]);
+    git(r, &["commit", "-m", "feat: add recent helper"]);
+    let head_oid = git(r, &["rev-parse", "HEAD"]);
+
+    // 1. `--full` cannot be combined with `--base`
+    let bad = Command::new(bin_git_chat())
+        .current_dir(r)
+        .args(["review", "--full", "--base", "HEAD~1"])
+        .output()
+        .unwrap();
+    assert_eq!(bad.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("cannot be combined with `--base`"));
+
+    // 2. Full-codebase review inspects unchanged legacy.rs via git_grep_files + git_list_files + git_show_file
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        for round in 0..3 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+                .ok();
+            let mut req_bytes = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        req_bytes.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&req_bytes);
+                        if let Some(hdr_end) = text.find("\r\n\r\n") {
+                            let cl = text[..hdr_end]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if req_bytes.len() >= hdr_end + 4 + cl {
+                                break;
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            let req_str = String::from_utf8_lossy(&req_bytes);
+            assert!(
+                req_str.contains("\"name\":\"git_list_files\"")
+                    && req_str.contains("\"name\":\"git_grep_files\"")
+                    && req_str.contains("\"name\":\"git_show_file\"")
+                    && req_str.contains("\"name\":\"review_add_comment\""),
+                "full-tree review must expose tree inspection and comment tools:\n{req_str}"
+            );
+            assert!(
+                !req_str.contains("\"name\":\"git_diff_patch\""),
+                "full-tree review should not expose diff-only tools"
+            );
+
+            let envelope = match round {
+                0 => {
+                    assert!(
+                        req_str.contains("legacy.rs") && req_str.contains("recent.rs"),
+                        "initial prompt must list all files in commit tree"
+                    );
+                    assert!(
+                        !req_str.contains("s.parse::<u32>().unwrap()"),
+                        "initial prompt must NOT include file contents"
+                    );
+                    serde_json::json!({
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "tu_grep",
+                                "name": "git_grep_files",
+                                "input": { "query": "unwrap()" }
+                            },
+                            {
+                                "type": "tool_use",
+                                "id": "tu_list",
+                                "name": "git_list_files",
+                                "input": { "pattern": "legacy" }
+                            },
+                            {
+                                "type": "tool_use",
+                                "id": "tu_show",
+                                "name": "git_show_file",
+                                "input": { "path": "legacy.rs" }
+                            }
+                        ],
+                        "stop_reason": "tool_use"
+                    })
+                }
+                1 => {
+                    assert!(
+                        req_str.contains("legacy.rs:2:") && req_str.contains("s.parse::<u32>().unwrap()"),
+                        "tool results must contain grep match and legacy.rs contents:\n{req_str}"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_comment",
+                            "name": "review_add_comment",
+                            "input": {
+                                "path": "legacy.rs",
+                                "start_line": 2,
+                                "end_line": 2,
+                                "side": "modified",
+                                "body": "Avoid unwrap() on untrusted input; return Result."
+                            }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                }
+                _ => serde_json::json!({
+                    "content": [{
+                        "type": "text",
+                        "text": "Full-codebase review complete: flagged 1 unwrap() panic risk in legacy.rs."
+                    }],
+                    "stop_reason": "end_turn"
+                }),
+            }
+            .to_string();
+
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                envelope.len(),
+                envelope
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    let out = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args([
+            "--model",
+            "anthropic::claude-sonnet-4-5",
+            "review",
+            "--full",
+            "--session",
+            "full-audit",
+        ])
+        .output()
+        .unwrap();
+    let _ = server.join();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout)
+        .contains("flagged 1 unwrap() panic risk in legacy.rs"));
+
+    let note = git(
+        r,
+        &[
+            "notes",
+            "--ref=refs/notes/review/full-audit.json",
+            "show",
+            &head_oid,
+        ],
+    );
+    assert!(note.contains("Avoid unwrap() on untrusted input; return Result."));
+    assert!(note.contains("s.parse::<u32>().unwrap()"));
+}

@@ -204,9 +204,9 @@ where
                  can inspect each change and baseline code via MCP tools, then call the `commit` tool.\n      \
                  Pass --dry-run to print the generated message without committing, or -e to edit it.\n\n  \
                  git chat [CHAT_OPTIONS] review [REVIEW_OPTIONS] [[BASE] TARGET | BASE..TARGET] [-- <PATHS>...]\n      \
-                 Creates a new review of HEAD vs HEAD^1 (both overridable via --rev/--head, --base, or positional args)\n      \
-                 using an MCP-interactive LLM session seeded with the file change list to inspect old/new/patch files\n      \
-                 and attach inline commit review comments (warns if working tree is not clean).\n\n  \
+                 Creates a new review of HEAD vs HEAD^1 (both overridable via --rev/--head, --base, or positional args),\n      \
+                 or pass --full (--tree) to review the total code at a commit rather than a diff. Uses an MCP-interactive\n      \
+                 LLM session to inspect files and attach inline commit review comments (warns if working tree is dirty).\n\n  \
                  git chat [CHAT_OPTIONS] <git-command> [GIT_ARGS...]\n      \
                  Runs <git-command>, displays its direct output, and opens an interactive chat session\n      \
                  informed by that output (self-limited to 20480 bytes by default; configurable via --max-bytes\n      \

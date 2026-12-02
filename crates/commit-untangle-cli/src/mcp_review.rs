@@ -15,7 +15,8 @@ use crate::chat::truncate_utf8_bytes;
 use crate::config::resolve_chat_defaults;
 use crate::mcp_diff::{execute_diff_tool, mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{
-    execute_git_tool, mcp_tool_schemas, tool_git_show_file, McpToolCallResult,
+    cap_output, clamp_max_bytes, execute_git_tool, mcp_tool_schemas, run_git_readonly,
+    tool_git_show_file, validate_non_flag, McpToolCallResult,
 };
 use crate::review::{
     discover_session_refs, load_all_review_data, load_session_payloads, locate_comment,
@@ -34,6 +35,8 @@ pub struct AutoReviewScope {
     pub base_rev: String,
     pub diff: DiffScope,
     pub default_author: Option<String>,
+    /// When true, reviews the total code tree at `target_oid` rather than a diff against `base_rev`.
+    pub full_tree: bool,
 }
 
 /// Optional initial focus for a `git chat review` session.
@@ -413,11 +416,45 @@ pub fn count_review_session_comments(repo_dir: &Path, session: &str) -> usize {
 }
 
 /// Returns the MCP tool schemas exposed by the automated `git chat review` server.
-pub fn mcp_auto_review_tool_schemas() -> Vec<Value> {
-    let mut tools: Vec<Value> = mcp_diff_tool_schemas()
-        .into_iter()
-        .filter(|t| t.get("name").and_then(Value::as_str) != Some("git_diff_commits"))
-        .collect();
+pub fn mcp_auto_review_tool_schemas(full_tree: bool) -> Vec<Value> {
+    let mut tools: Vec<Value> = if full_tree {
+        vec![
+            json!({
+                "name": "git_list_files",
+                "description": "List files (with byte sizes) present in the reviewed commit tree, with optional directory prefix, substring pattern, and pagination.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": { "type": "string", "description": "Optional repository-relative directory or file path prefix." },
+                        "pattern": { "type": "string", "description": "Optional case-insensitive substring filter on file paths." },
+                        "limit": { "type": "integer", "description": "Maximum files to return (default 200, max 1000)." },
+                        "skip": { "type": "integer", "description": "Number of matching files to skip for pagination (default 0)." },
+                        "max_bytes": { "type": "integer", "description": "Maximum output bytes (default 16384, max 65536)." }
+                    }
+                }
+            }),
+            json!({
+                "name": "git_grep_files",
+                "description": "Search code across the reviewed commit tree (`git grep -n`) by literal string or extended regex, optionally restricted to a path.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "query": { "type": "string", "description": "Search string or regex pattern." },
+                        "regex": { "type": "boolean", "description": "Treat `query` as an extended regex (-E) instead of a fixed literal string (-F) (default false)." },
+                        "ignore_case": { "type": "boolean", "description": "Perform case-insensitive matching (default false)." },
+                        "path": { "type": "string", "description": "Optional file or directory path filter." },
+                        "max_bytes": { "type": "integer", "description": "Maximum output bytes (default 16384, max 65536)." }
+                    },
+                    "required": ["query"]
+                }
+            }),
+        ]
+    } else {
+        mcp_diff_tool_schemas()
+            .into_iter()
+            .filter(|t| t.get("name").and_then(Value::as_str) != Some("git_diff_commits"))
+            .collect()
+    };
 
     tools.push(json!({
         "name": "git_show_file",
@@ -434,6 +471,17 @@ pub fn mcp_auto_review_tool_schemas() -> Vec<Value> {
             "required": ["path"]
         }
     }));
+
+    if full_tree {
+        const FULL_TREE_GIT_TOOLS: &[&str] = &["git_show_commit", "git_file_history", "git_blame"];
+        for schema in mcp_tool_schemas() {
+            if let Some(name) = schema.get("name").and_then(Value::as_str) {
+                if FULL_TREE_GIT_TOOLS.contains(&name) {
+                    tools.push(schema);
+                }
+            }
+        }
+    }
 
     const REVIEW_COMMENT_TOOLS: &[&str] = &[
         "review_add_comment",
@@ -453,6 +501,167 @@ pub fn mcp_auto_review_tool_schemas() -> Vec<Value> {
     tools
 }
 
+fn tool_git_list_files(
+    repo_dir: &Path,
+    scope: &AutoReviewScope,
+    args: &Value,
+) -> Result<String, String> {
+    let limit = args
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(200)
+        .clamp(1, 1000) as usize;
+    let skip = args.get("skip").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let max_bytes = clamp_max_bytes(args);
+    let pattern = args
+        .get("pattern")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty());
+
+    let mut cmd = vec![
+        "ls-tree".to_owned(),
+        "-r".to_owned(),
+        "--long".to_owned(),
+        scope.target_oid.clone(),
+    ];
+    let req_path = args
+        .get("path")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(p) = req_path {
+        let validated = validate_non_flag("path", p)?;
+        if !scope.diff.path_within_scope(&validated) {
+            return Err(format!(
+                "path `{validated}` is outside the review pathspecs ({})",
+                scope.diff.pathspecs.join(", ")
+            ));
+        }
+        cmd.push("--".to_owned());
+        cmd.push(validated);
+    } else if !scope.diff.pathspecs.is_empty() {
+        cmd.push("--".to_owned());
+        cmd.extend(scope.diff.pathspecs.iter().cloned());
+    }
+
+    let raw = run_git_readonly(repo_dir, &cmd)?;
+    let mut rows: Vec<String> = Vec::new();
+    for line in raw.lines() {
+        let Some((meta, path)) = line.split_once('\t') else {
+            continue;
+        };
+        if let Some(ref pat) = pattern {
+            if !path.to_ascii_lowercase().contains(pat) {
+                continue;
+            }
+        }
+        let size = meta.split_whitespace().nth(3).unwrap_or("-");
+        rows.push(format!("{size:>8}  {path}"));
+    }
+
+    let total = rows.len();
+    if total == 0 {
+        return Ok("(no matching files)".to_owned());
+    }
+    let slice: Vec<&str> = rows
+        .iter()
+        .skip(skip)
+        .take(limit)
+        .map(String::as_str)
+        .collect();
+    let mut out = format!(
+        "Files in {} (showing {}..{} of {}):\n",
+        &scope.target_oid[..scope.target_oid.len().min(10)],
+        skip + 1,
+        skip + slice.len(),
+        total
+    );
+    for row in slice {
+        out.push_str(row);
+        out.push('\n');
+    }
+    Ok(cap_output(&out, max_bytes))
+}
+
+fn tool_git_grep_files(
+    repo_dir: &Path,
+    scope: &AutoReviewScope,
+    args: &Value,
+) -> Result<String, String> {
+    let query = args
+        .get("query")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "missing required parameter `query`".to_owned())?;
+    let use_regex = args.get("regex").and_then(Value::as_bool).unwrap_or(false);
+    let ignore_case = args
+        .get("ignore_case")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let max_bytes = clamp_max_bytes(args);
+
+    let mut cmd = vec![
+        "grep".to_owned(),
+        "-n".to_owned(),
+        "--no-color".to_owned(),
+        if use_regex { "-E".to_owned() } else { "-F".to_owned() },
+    ];
+    if ignore_case {
+        cmd.push("-i".to_owned());
+    }
+    cmd.push("-e".to_owned());
+    cmd.push(query.to_owned());
+    cmd.push(scope.target_oid.clone());
+
+    let req_path = args
+        .get("path")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(p) = req_path {
+        let validated = validate_non_flag("path", p)?;
+        if !scope.diff.path_within_scope(&validated) {
+            return Err(format!(
+                "path `{validated}` is outside the review pathspecs ({})",
+                scope.diff.pathspecs.join(", ")
+            ));
+        }
+        cmd.push("--".to_owned());
+        cmd.push(validated);
+    } else if !scope.diff.pathspecs.is_empty() {
+        cmd.push("--".to_owned());
+        cmd.extend(scope.diff.pathspecs.iter().cloned());
+    }
+
+    let output = Command::new("git")
+        .current_dir(repo_dir)
+        .args(&cmd)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_PAGER", "cat")
+        .output()
+        .map_err(|e| format!("failed to execute git grep: {e}"))?;
+
+    if output.status.code() == Some(1) && output.stdout.is_empty() {
+        return Ok(format!("(no matches for `{query}`)"));
+    }
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("git grep failed: {}", stderr.trim()));
+    }
+
+    let prefix = format!("{}:", scope.target_oid);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut cleaned = String::new();
+    for line in stdout.lines() {
+        let stripped = line.strip_prefix(&prefix).unwrap_or(line);
+        cleaned.push_str(stripped);
+        cleaned.push('\n');
+    }
+    Ok(cap_output(&cleaned, max_bytes))
+}
+
 /// Executes a tool call for `McpToolset::AutoReview`.
 pub fn execute_auto_review_tool(
     repo_dir: &Path,
@@ -470,13 +679,19 @@ pub fn execute_auto_review_tool(
             repo_dir,
             &review_scope,
             args,
-            Some(&scope.base_rev),
+            if scope.full_tree {
+                None
+            } else {
+                Some(&scope.base_rev)
+            },
             scope.default_author.as_deref(),
         ),
         "review_list_comments" => tool_list_comments(repo_dir, &review_scope, args),
         "review_update_comment" => tool_update_comment(repo_dir, &review_scope, args),
         "review_delete_comment" => tool_delete_comment(repo_dir, &review_scope, args),
         "review_get_rubric" => tool_get_rubric(repo_dir),
+        "git_list_files" => tool_git_list_files(repo_dir, scope, args),
+        "git_grep_files" => tool_git_grep_files(repo_dir, scope, args),
         "git_show_file" => {
             let mut merged = args.clone();
             if merged
@@ -490,6 +705,24 @@ pub fn execute_auto_review_tool(
                 }
             }
             tool_git_show_file(repo_dir, &merged)
+        }
+        other if scope.full_tree => {
+            if matches!(other, "git_show_commit" | "git_file_history" | "git_blame") {
+                let mut merged = args.clone();
+                if matches!(other, "git_file_history" | "git_blame")
+                    && merged
+                        .get("rev")
+                        .and_then(Value::as_str)
+                        .map(|s| s.trim().is_empty())
+                        .unwrap_or(true)
+                {
+                    if let Some(obj) = merged.as_object_mut() {
+                        obj.insert("rev".to_owned(), Value::String(scope.target_oid.clone()));
+                    }
+                }
+                return execute_git_tool(repo_dir, other, &merged);
+            }
+            Err(format!("unknown full-tree review MCP tool `{other}`"))
         }
         other => return execute_diff_tool(repo_dir, &scope.diff, other, args),
     };

@@ -68,7 +68,7 @@ impl McpToolset {
             Self::Mergetool => mcp_mergetool_schemas(),
             Self::Review(_) => mcp_review_tool_schemas(),
             Self::Commit(_) => mcp_commit_tool_schemas(),
-            Self::AutoReview(_) => mcp_auto_review_tool_schemas(),
+            Self::AutoReview(scope) => mcp_auto_review_tool_schemas(scope.full_tree),
         }
     }
 
