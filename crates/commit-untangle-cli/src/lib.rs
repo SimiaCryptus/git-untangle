@@ -6,6 +6,7 @@ pub mod mcp_git;
 pub mod mcp_log;
 pub mod mcp_mergetool;
 pub mod mcp_review;
+pub mod mcp_serve;
 pub mod mcs;
 pub mod packaging;
 pub mod report;
@@ -87,6 +88,9 @@ where
         }
         if stem == "git-scope" {
             return entrypoint_scope(collected);
+        }
+        if stem == "git-mcp" {
+            return entrypoint_mcp(collected);
         }
     }
 
@@ -171,6 +175,14 @@ where
     T: Into<OsString> + Clone,
 {
     scope::entrypoint_scope(args)
+}
+
+pub fn entrypoint_mcp<I, T>(args: I) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    mcp_serve::entrypoint_mcp(args)
 }
 
 /// - any other command -> forwards transparently to `git`
@@ -376,6 +388,12 @@ where
             forwarded.push(OsString::from("git-scope"));
             forwarded.extend(collected.into_iter().skip(2));
             entrypoint_scope(forwarded)
+        }
+        "mcp" => {
+            let mut forwarded = Vec::with_capacity(collected.len());
+            forwarded.push(OsString::from("git-mcp"));
+            forwarded.extend(collected.into_iter().skip(2));
+            entrypoint_mcp(forwarded)
         }
         _ => match chat::parse_chat_invocation(&collected) {
             Ok(inv) => chat::run_chat_command(inv),

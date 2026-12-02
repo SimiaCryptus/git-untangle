@@ -3191,3 +3191,211 @@ fn test_git_chat_review_full_tree_mode() {
     assert!(note.contains("Avoid unwrap() on untrusted input; return Result."));
     assert!(note.contains("s.parse::<u32>().unwrap()"));
 }
+
+#[test]
+fn test_git_mcp_serve_bundle_readonly_tools_and_config() {
+    use std::collections::HashSet;
+    use std::io::{BufRead, BufReader, Write};
+    use std::path::Path;
+    use std::process::Stdio;
+
+    let repo = init_repo();
+    let r = repo.path();
+
+    fs::write(r.join("hello.rs"), "pub fn hi() -> &'static str { \"hi\" }\n").unwrap();
+    git(r, &["add", "hello.rs"]);
+    git(r, &["commit", "-m", "feat: add hello"]);
+    git(r, &["config", "--local", "review.rubric", "Check safety."]);
+    git(
+        r,
+        &["config", "--local", "untangle.commitPrompt", "Use concise subjects."],
+    );
+
+    let bin_git_mcp = env!("CARGO_BIN_EXE_git-mcp");
+    let bin_dir = Path::new(bin_git_mcp).parent().unwrap();
+    let orig_path = std::env::var_os("PATH").unwrap_or_default();
+    let test_path = std::env::join_paths(
+        std::iter::once(bin_dir.to_path_buf()).chain(std::env::split_paths(&orig_path)),
+    )
+    .expect("join PATH");
+
+    // 1. `git mcp tools --json`
+    let tools_out = Command::new("git")
+        .current_dir(r)
+        .env("PATH", &test_path)
+        .args(["mcp", "tools", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        tools_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&tools_out.stderr)
+    );
+    let tools_json: serde_json::Value = serde_json::from_slice(&tools_out.stdout).unwrap();
+    let tool_arr = tools_json.as_array().unwrap();
+    let mut seen = HashSet::new();
+    for item in tool_arr {
+        let name = item["name"].as_str().unwrap();
+        assert!(seen.insert(name.to_owned()), "duplicate tool name `{name}`");
+    }
+    for expected in [
+        "git_log",
+        "git_diff_patch",
+        "review_list_comments",
+        "review_get_rubric",
+        "commit_get_prompt",
+        "commit",
+        "git_list_conflicts",
+        "git_run",
+    ] {
+        assert!(seen.contains(expected), "missing expected tool `{expected}`");
+    }
+
+    // 2. `git mcp config --toolset review,log --read-only`
+    let cfg_out = Command::new("git")
+        .current_dir(r)
+        .env("PATH", &test_path)
+        .args(["mcp", "config", "--toolset", "review,log", "--read-only"])
+        .output()
+        .unwrap();
+    assert!(cfg_out.status.success());
+    let cfg_json: serde_json::Value = serde_json::from_slice(&cfg_out.stdout).unwrap();
+    assert_eq!(cfg_json["mcpServers"]["git-mcp"]["command"], "git");
+    let cfg_args: Vec<&str> = cfg_json["mcpServers"]["git-mcp"]["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        cfg_args,
+        vec!["mcp", "serve", "--toolset", "review,log", "--read-only"]
+    );
+
+    // 3. `git mcp serve` full bundle over stdio JSON-RPC
+    let mut child = Command::new("git")
+        .current_dir(r)
+        .env("PATH", &test_path)
+        .args(["mcp", "serve"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn `git mcp serve`");
+
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+
+    let mut send_recv = |req: serde_json::Value| -> serde_json::Value {
+        writeln!(stdin, "{req}").unwrap();
+        stdin.flush().unwrap();
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        serde_json::from_str(line.trim()).unwrap()
+    };
+
+    let init = send_recv(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {}
+    }));
+    assert_eq!(init["result"]["serverInfo"]["name"], "git-mcp");
+
+    let log_res = send_recv(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": { "name": "git_log", "arguments": { "limit": 5 } }
+    }));
+    assert_eq!(log_res["result"]["isError"], false);
+    assert!(log_res["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("feat: add hello"));
+
+    let rubric_res = send_recv(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": { "name": "review_get_rubric", "arguments": {} }
+    }));
+    assert_eq!(rubric_res["result"]["isError"], false);
+    assert!(rubric_res["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Check safety."));
+
+    let prompt_res = send_recv(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": { "name": "commit_get_prompt", "arguments": {} }
+    }));
+    assert_eq!(prompt_res["result"]["isError"], false);
+    assert!(prompt_res["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("Use concise subjects."));
+
+    drop(stdin);
+    let status = child.wait().unwrap();
+    assert!(status.success());
+
+    // 4. `git mcp serve --toolset review,diff --read-only` blocks mutating tools
+    let mut ro_child = Command::new("git")
+        .current_dir(r)
+        .env("PATH", &test_path)
+        .args(["mcp", "serve", "--toolset", "review,diff", "--read-only"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn read-only `git mcp serve`");
+
+    let mut ro_in = ro_child.stdin.take().unwrap();
+    let mut ro_out = BufReader::new(ro_child.stdout.take().unwrap());
+
+    let mut ro_rpc = |req: serde_json::Value| -> serde_json::Value {
+        writeln!(ro_in, "{req}").unwrap();
+        ro_in.flush().unwrap();
+        let mut line = String::new();
+        ro_out.read_line(&mut line).unwrap();
+        serde_json::from_str(line.trim()).unwrap()
+    };
+
+    let ro_list = ro_rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {}
+    }));
+    let ro_names: Vec<&str> = ro_list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(ro_names.contains(&"review_list_comments"));
+    assert!(ro_names.contains(&"git_diff_patch"));
+    assert!(!ro_names.contains(&"review_add_comment"));
+    assert!(!ro_names.contains(&"git_run"));
+
+    let blocked = ro_rpc(serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+            "name": "review_add_comment",
+            "arguments": { "session": "s", "path": "hello.rs", "start_line": 1, "body": "nope" }
+        }
+    }));
+    assert_eq!(blocked["result"]["isError"], true);
+    assert!(blocked["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("--read-only"));
+
+    drop(ro_in);
+    assert!(ro_child.wait().unwrap().success());
+}

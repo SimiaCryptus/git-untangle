@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -28,6 +29,33 @@ const DEFAULT_TOOL_MAX_BYTES: usize = 16_384;
 const MAX_TOOL_MAX_BYTES: usize = 65_536;
 const MIN_TOOL_MAX_BYTES: usize = 512;
 
+pub const MCP_BUNDLE_SERVER_NAME: &str = "git-mcp";
+
+/// Returns true if an MCP tool mutates repository state, working tree, commits, notes, or config.
+pub fn is_mutating_mcp_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "git_run"
+            | "commit"
+            | "review_start_session"
+            | "review_add_comment"
+            | "review_update_comment"
+            | "review_delete_comment"
+            | "review_recollect"
+            | "review_set_rubric"
+            | "git_resolve_file"
+            | "git_choose_side"
+            | "git_mark_resolved"
+    )
+}
+
+/// Composite MCP toolset bundling multiple focused toolsets for `git mcp serve`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpBundle {
+    pub toolsets: Vec<McpToolset>,
+    pub read_only: bool,
+}
+
 /// Selects which focused MCP toolset a server instance exposes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpToolset {
@@ -45,6 +73,8 @@ pub enum McpToolset {
     Commit(CommitScope),
     /// Automated scalable code review (`git chat review`).
     AutoReview(AutoReviewScope),
+    /// Composite bundle of one or more toolsets (`git mcp serve`).
+    Bundle(McpBundle),
 }
 
 impl McpToolset {
@@ -57,6 +87,7 @@ impl McpToolset {
             Self::Review(_) => MCP_REVIEW_SERVER_NAME,
             Self::Commit(_) => MCP_COMMIT_SERVER_NAME,
             Self::AutoReview(_) => MCP_AUTO_REVIEW_SERVER_NAME,
+            Self::Bundle(_) => MCP_BUNDLE_SERVER_NAME,
         }
     }
 
@@ -69,6 +100,24 @@ impl McpToolset {
             Self::Review(_) => mcp_review_tool_schemas(),
             Self::Commit(_) => mcp_commit_tool_schemas(),
             Self::AutoReview(scope) => mcp_auto_review_tool_schemas(scope.full_tree),
+            Self::Bundle(bundle) => {
+                let mut seen: HashSet<String> = HashSet::new();
+                let mut out = Vec::new();
+                for ts in &bundle.toolsets {
+                    for schema in ts.tool_schemas() {
+                        let Some(name) = schema.get("name").and_then(Value::as_str) else {
+                            continue;
+                        };
+                        if bundle.read_only && is_mutating_mcp_tool(name) {
+                            continue;
+                        }
+                        if seen.insert(name.to_owned()) {
+                            out.push(schema);
+                        }
+                    }
+                }
+                out
+            }
         }
     }
 
@@ -81,6 +130,29 @@ impl McpToolset {
             Self::Review(scope) => execute_review_tool(repo_dir, scope, name, args),
             Self::Commit(scope) => execute_commit_tool(repo_dir, scope, name, args),
             Self::AutoReview(scope) => execute_auto_review_tool(repo_dir, scope, name, args),
+            Self::Bundle(bundle) => {
+                if bundle.read_only && is_mutating_mcp_tool(name) {
+                    return McpToolCallResult {
+                        text: format!(
+                            "error: MCP tool `{name}` is disabled because server is running in --read-only mode"
+                        ),
+                        is_error: true,
+                    };
+                }
+                for ts in &bundle.toolsets {
+                    let has_tool = ts
+                        .tool_schemas()
+                        .iter()
+                        .any(|s| s.get("name").and_then(Value::as_str) == Some(name));
+                    if has_tool {
+                        return ts.execute_tool(repo_dir, name, args);
+                    }
+                }
+                McpToolCallResult {
+                    text: format!("error: unknown MCP tool `{name}`"),
+                    is_error: true,
+                }
+            }
         }
     }
 }
