@@ -1,5 +1,6 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
+use std::process::Command;
 
 use commit_untangle_core::review::{
     extract_selected_text, format_span, generate_uuid_v4, normalize_repo_path,
@@ -11,6 +12,7 @@ use commit_untangle_git::GitCliBackend;
 use serde_json::{json, Value};
 
 use crate::chat::truncate_utf8_bytes;
+use crate::config::resolve_chat_defaults;
 use crate::mcp_diff::{execute_diff_tool, mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{
     execute_git_tool, mcp_tool_schemas, tool_git_show_file, McpToolCallResult,
@@ -66,15 +68,57 @@ pub fn mcp_review_tool_schemas() -> Vec<Value> {
         }),
         json!({
             "name": "review_list_comments",
-            "description": "List code review comments across sessions or filtered by session, commit revision, file path, or text query.",
+            "description": "List code review comments across sessions or filtered by session, commit revision, file path, side, author, or text query. Quotes the related code lines by default (with optional surrounding context lines) and supports json, text, or markdown output.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "session": { "type": "string", "description": "Optional review session name to filter by." },
                     "rev": { "type": "string", "description": "Optional commit revision (OID, branch, tag) to filter by." },
                     "path": { "type": "string", "description": "Optional repository-relative file path filter." },
+                    "side": {
+                        "type": "string",
+                        "enum": ["modified", "original"],
+                        "description": "Optional diff pane side filter."
+                    },
+                    "author": { "type": "string", "description": "Optional case-insensitive substring filter on comment author." },
                     "search": { "type": "string", "description": "Optional case-insensitive substring filter over comment body, path, or selectedText." },
+                    "include_code": { "type": "boolean", "description": "Include line-numbered quoted code for each comment (default true)." },
+                    "context_lines": { "type": "integer", "description": "Number of surrounding context lines before and after the commented span when quoting code (default 0, max 20)." },
+                    "sort": {
+                        "type": "string",
+                        "enum": ["location", "created", "updated", "session", "commit"],
+                        "description": "Sort order (default 'location')."
+                    },
+                    "format": {
+                        "type": "string",
+                        "enum": ["json", "text", "markdown"],
+                        "description": "Output format: 'json' (default, includes codeQuote field), 'text', or 'markdown'."
+                    },
                     "limit": { "type": "integer", "description": "Maximum comments to return (default 100, max 500)." }
+                }
+            }
+        }),
+        json!({
+            "name": "review_get_rubric",
+            "description": "Read the effective code review focus rubric configured via Git config (`untangle.reviewRubric`, `review.rubric`, etc.), XDG config, or environment variables.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        }),
+        json!({
+            "name": "review_set_rubric",
+            "description": "Set or clear the persistent code review focus rubric in Git config (`untangle.reviewRubric`) for local repository or global scope.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "rubric": { "type": "string", "description": "Multi-line review focus rubric text to store." },
+                    "scope": {
+                        "type": "string",
+                        "enum": ["local", "global"],
+                        "description": "Git config scope: 'local' (default) or 'global'."
+                    },
+                    "clear": { "type": "boolean", "description": "If true, unset `untangle.reviewRubric` in the chosen scope (default false)." }
                 }
             }
         }),
@@ -396,6 +440,7 @@ pub fn mcp_auto_review_tool_schemas() -> Vec<Value> {
         "review_list_comments",
         "review_update_comment",
         "review_delete_comment",
+        "review_get_rubric",
     ];
     for schema in mcp_review_tool_schemas() {
         if let Some(name) = schema.get("name").and_then(Value::as_str) {
@@ -431,6 +476,7 @@ pub fn execute_auto_review_tool(
         "review_list_comments" => tool_list_comments(repo_dir, &review_scope, args),
         "review_update_comment" => tool_update_comment(repo_dir, &review_scope, args),
         "review_delete_comment" => tool_delete_comment(repo_dir, &review_scope, args),
+        "review_get_rubric" => tool_get_rubric(repo_dir),
         "git_show_file" => {
             let mut merged = args.clone();
             if merged
@@ -470,6 +516,8 @@ pub fn execute_review_tool(
     let res = match name {
         "review_list_sessions" => tool_list_sessions(repo_dir),
         "review_list_comments" => tool_list_comments(repo_dir, scope, args),
+        "review_get_rubric" => tool_get_rubric(repo_dir),
+        "review_set_rubric" => tool_set_rubric(repo_dir, args),
         "review_start_session" => tool_start_session(repo_dir, scope, args),
         "review_add_comment" => tool_add_comment(repo_dir, scope, args),
         "review_update_comment" => tool_update_comment(repo_dir, scope, args),
@@ -518,6 +566,159 @@ fn tool_list_sessions(repo_dir: &Path) -> Result<String, String> {
         .map_err(|e| format!("failed to serialize sessions: {e}"))
 }
 
+fn resolve_comment_code_quote(
+    backend: &GitCliBackend,
+    blob_cache: &mut HashMap<(String, String), Option<String>>,
+    parent_cache: &mut HashMap<String, Option<String>>,
+    c: &ReviewComment,
+    context_lines: u32,
+) -> Vec<(u32, String, bool)> {
+    let target_oid = match c.side {
+        ReviewCommentSide::Modified => Some(c.commit_oid.clone()),
+        ReviewCommentSide::Original => parent_cache
+            .entry(c.commit_oid.clone())
+            .or_insert_with(|| backend.parent_commit_oid(&c.commit_oid).ok().flatten())
+            .clone(),
+    };
+
+    if let Some(oid) = target_oid {
+        let key = (oid.clone(), c.path.clone());
+        let blob_opt = blob_cache
+            .entry(key)
+            .or_insert_with(|| backend.read_blob_at_commit(&oid, &c.path).ok().flatten());
+        if let Some(ref content) = blob_opt {
+            let lines: Vec<&str> = content.lines().collect();
+            if !lines.is_empty() && c.start_line >= 1 {
+                let start = c.start_line.saturating_sub(context_lines).max(1) as usize;
+                let end = (c.end_line.max(c.start_line).saturating_add(context_lines) as usize)
+                    .min(lines.len());
+                if start <= end && start <= lines.len() {
+                    let mut out = Vec::with_capacity(end - start + 1);
+                    for (idx, line) in lines[start - 1..end].iter().enumerate() {
+                        let line_no = (start + idx) as u32;
+                        let in_span =
+                            line_no >= c.start_line && line_no <= c.end_line.max(c.start_line);
+                        out.push((line_no, (*line).to_owned(), in_span));
+                    }
+                    return out;
+                }
+            }
+        }
+    }
+
+    if let Some(ref excerpt) = c.selected_text {
+        return excerpt
+            .lines()
+            .enumerate()
+            .map(|(idx, line)| {
+                (
+                    c.start_line.saturating_add(idx as u32),
+                    line.to_owned(),
+                    true,
+                )
+            })
+            .collect();
+    }
+
+    Vec::new()
+}
+
+fn format_code_quote_block(lines: &[(u32, String, bool)], context_lines: u32) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let max_no = lines.last().map(|(n, _, _)| *n).unwrap_or(1);
+    let width = max_no.to_string().len();
+    let mut out = String::new();
+    for (idx, (line_no, text, in_span)) in lines.iter().enumerate() {
+        if idx > 0 {
+            out.push('\n');
+        }
+        if context_lines > 0 {
+            let marker = if *in_span { '>' } else { ' ' };
+            out.push_str(&format!("{marker} {line_no:>width$} | {text}"));
+        } else {
+            out.push_str(&format!("{line_no:>width$} | {text}"));
+        }
+    }
+    out
+}
+
+fn tool_get_rubric(repo_dir: &Path) -> Result<String, String> {
+    let defaults = resolve_chat_defaults(repo_dir)?;
+    serde_json::to_string_pretty(&json!({
+        "rubric": defaults.review_rubric,
+        "configured": defaults.review_rubric.is_some(),
+        "configKeys": ["untangle.reviewRubric", "untangle.reviewPrompt", "review.rubric", "review.prompt"],
+    }))
+    .map_err(|e| format!("failed to serialize rubric: {e}"))
+}
+
+fn tool_set_rubric(repo_dir: &Path, args: &Value) -> Result<String, String> {
+    let scope = args.get("scope").and_then(Value::as_str).unwrap_or("local");
+    let scope_flag = match scope {
+        "local" => "--local",
+        "global" => "--global",
+        other => return Err(format!("invalid scope `{other}` (expected 'local' or 'global')")),
+    };
+    let clear = args.get("clear").and_then(Value::as_bool).unwrap_or(false);
+
+    if clear {
+        let out = Command::new("git")
+            .current_dir(repo_dir)
+            .args(["config", scope_flag, "--unset-all", "untangle.reviewRubric"])
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .output()
+            .map_err(|e| format!("failed to execute git config: {e}"))?;
+        if !out.status.success() && out.status.code() != Some(5) {
+            return Err(format!(
+                "git config unset failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+        return serde_json::to_string_pretty(&json!({
+            "cleared": true,
+            "scope": scope,
+            "key": "untangle.reviewRubric",
+        }))
+        .map_err(|e| format!("failed to serialize result: {e}"));
+    }
+
+    let rubric = args
+        .get("rubric")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "missing required `rubric` string (or pass `clear: true`)".to_owned())?;
+
+    let out = Command::new("git")
+        .current_dir(repo_dir)
+        .args([
+            "config",
+            scope_flag,
+            "--replace-all",
+            "untangle.reviewRubric",
+            rubric,
+        ])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .map_err(|e| format!("failed to execute git config: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git config set failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+
+    serde_json::to_string_pretty(&json!({
+        "saved": true,
+        "scope": scope,
+        "key": "untangle.reviewRubric",
+        "rubric": rubric,
+    }))
+    .map_err(|e| format!("failed to serialize result: {e}"))
+}
+
 fn tool_list_comments(
     repo_dir: &Path,
     scope: &ReviewChatScope,
@@ -551,11 +752,46 @@ fn tool_list_comments(
         .map(normalize_repo_path)
         .transpose()?;
 
+    let side_filter = match args.get("side").and_then(Value::as_str) {
+        Some("original") => Some(ReviewCommentSide::Original),
+        Some("modified") => Some(ReviewCommentSide::Modified),
+        Some(other) => {
+            return Err(format!(
+                "invalid `side` `{other}` (expected 'original' or 'modified')"
+            ))
+        }
+        None => None,
+    };
+
+    let author_q = args
+        .get("author")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty());
+
     let search_q = args
         .get("search")
         .and_then(Value::as_str)
         .map(|s| s.trim().to_ascii_lowercase())
         .filter(|s| !s.is_empty());
+
+    let include_code = args
+        .get("include_code")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let context_lines = args
+        .get("context_lines")
+        .and_then(Value::as_u64)
+        .map(|n| n.min(20) as u32)
+        .unwrap_or(0);
+    let sort_by = args
+        .get("sort")
+        .and_then(Value::as_str)
+        .unwrap_or("location");
+    let format = args
+        .get("format")
+        .and_then(Value::as_str)
+        .unwrap_or("json");
 
     let limit = args
         .get("limit")
@@ -579,6 +815,16 @@ fn tool_list_comments(
                     return false;
                 }
             }
+            if let Some(side) = side_filter {
+                if c.side != side {
+                    return false;
+                }
+            }
+            if let Some(ref aq) = author_q {
+                if !c.author.to_ascii_lowercase().contains(aq) {
+                    return false;
+                }
+            }
             if let Some(ref q) = search_q {
                 let hay = format!(
                     "{}\n{}\n{}",
@@ -597,19 +843,137 @@ fn tool_list_comments(
         })
         .collect();
 
+    match sort_by {
+        "created" => filtered.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.path.cmp(&b.path))
+                .then_with(|| a.start_line.cmp(&b.start_line))
+        }),
+        "updated" => filtered.sort_by(|a, b| {
+            b.updated_at
+                .unwrap_or(b.created_at)
+                .cmp(&a.updated_at.unwrap_or(a.created_at))
+                .then_with(|| a.path.cmp(&b.path))
+        }),
+        "session" => filtered.sort_by(|a, b| {
+            a.session
+                .cmp(&b.session)
+                .then_with(|| a.path.cmp(&b.path))
+                .then_with(|| a.start_line.cmp(&b.start_line))
+        }),
+        "commit" => filtered.sort_by(|a, b| {
+            a.commit_oid
+                .cmp(&b.commit_oid)
+                .then_with(|| a.path.cmp(&b.path))
+                .then_with(|| a.start_line.cmp(&b.start_line))
+        }),
+        _ => filtered.sort_by(|a, b| {
+            a.path
+                .cmp(&b.path)
+                .then_with(|| a.start_line.cmp(&b.start_line))
+                .then_with(|| a.start_column.cmp(&b.start_column))
+                .then_with(|| a.created_at.cmp(&b.created_at))
+        }),
+    }
+
     let total = filtered.len();
     let truncated = total > limit;
     filtered.truncate(limit);
 
-    let distinct_commits: BTreeSet<&str> = filtered.iter().map(|c| c.commit_oid.as_str()).collect();
-    serde_json::to_string_pretty(&json!({
-        "total": total,
-        "returned": filtered.len(),
-        "truncated": truncated,
-        "commits": distinct_commits,
-        "comments": filtered,
-    }))
-    .map_err(|e| format!("failed to serialize comments: {e}"))
+    let mut blob_cache: HashMap<(String, String), Option<String>> = HashMap::new();
+    let mut parent_cache: HashMap<String, Option<String>> = HashMap::new();
+
+    match format {
+        "text" | "markdown" => {
+            if filtered.is_empty() {
+                return Ok("No matching review comments.".to_owned());
+            }
+            let mut out = String::new();
+            for (idx, c) in filtered.iter().enumerate() {
+                if idx > 0 {
+                    out.push('\n');
+                }
+                let short_id = &c.id[..c.id.len().min(8)];
+                let short_oid = &c.commit_oid[..c.commit_oid.len().min(10)];
+                let span = format_span(c.start_line, c.start_column, c.end_line, c.end_column);
+                let quote = if include_code {
+                    let lines = resolve_comment_code_quote(
+                        &backend,
+                        &mut blob_cache,
+                        &mut parent_cache,
+                        c,
+                        context_lines,
+                    );
+                    format_code_quote_block(&lines, context_lines)
+                } else {
+                    String::new()
+                };
+
+                if format == "markdown" {
+                    out.push_str(&format!(
+                        "### `{}`:{} (`{}`, `{short_oid}`, `{}` [{short_id}]) — {}\n",
+                        c.path, span, c.side, c.session, c.author
+                    ));
+                    if !quote.is_empty() {
+                        out.push_str(&format!("\n```\n{quote}\n```\n"));
+                    }
+                    out.push_str(&format!("\n{}\n", c.body));
+                } else {
+                    out.push_str(&format!(
+                        "[{short_id}] ({}) {short_oid} {}:{} ({}) — {}\n",
+                        c.session, c.path, span, c.side, c.author
+                    ));
+                    if !quote.is_empty() {
+                        for l in quote.lines() {
+                            out.push_str(&format!("  {l}\n"));
+                        }
+                    }
+                    for l in c.body.lines() {
+                        out.push_str(&format!("  > {l}\n"));
+                    }
+                }
+            }
+            Ok(out)
+        }
+        "json" => {
+            let distinct_commits: BTreeSet<&str> =
+                filtered.iter().map(|c| c.commit_oid.as_str()).collect();
+            let enriched: Vec<Value> = filtered
+                .iter()
+                .map(|c| {
+                    let mut v = serde_json::to_value(c).unwrap_or_else(|_| json!({}));
+                    if include_code {
+                        let lines = resolve_comment_code_quote(
+                            &backend,
+                            &mut blob_cache,
+                            &mut parent_cache,
+                            c,
+                            context_lines,
+                        );
+                        let quote = format_code_quote_block(&lines, context_lines);
+                        if !quote.is_empty() {
+                            if let Some(obj) = v.as_object_mut() {
+                                obj.insert("codeQuote".to_owned(), Value::String(quote));
+                            }
+                        }
+                    }
+                    v
+                })
+                .collect();
+            serde_json::to_string_pretty(&json!({
+                "total": total,
+                "returned": filtered.len(),
+                "truncated": truncated,
+                "commits": distinct_commits,
+                "comments": enriched,
+            }))
+            .map_err(|e| format!("failed to serialize comments: {e}"))
+        }
+        other => Err(format!(
+            "invalid `format` `{other}` (expected 'json', 'text', or 'markdown')"
+        )),
+    }
 }
 
 fn tool_start_session(
@@ -1106,5 +1470,51 @@ mod tests {
         let after_val: Value = serde_json::from_str(&after_list.text).unwrap();
         assert_eq!(after_val["total"], 1);
         assert_eq!(after_val["comments"][0]["commitOid"], c2);
+        assert!(
+            after_val["comments"][0]["codeQuote"]
+                .as_str()
+                .unwrap_or("")
+                .contains("4 |     let keep_me = 1;"),
+            "review_list_comments must include line-numbered codeQuote by default: {}",
+            after_list.text
+        );
+
+        // Markdown format with context lines
+        let md_list = execute_review_tool(
+            dir,
+            &scope,
+            "review_list_comments",
+            &json!({
+                "session": "audit",
+                "format": "markdown",
+                "context_lines": 1
+            }),
+        );
+        assert!(!md_list.is_error, "{}", md_list.text);
+        assert!(md_list.text.contains("3 | fn main() {"));
+        assert!(md_list.text.contains("> 4 |     let keep_me = 1;"));
+
+        // review_set_rubric + review_get_rubric + clear
+        let set_r = execute_review_tool(
+            dir,
+            &scope,
+            "review_set_rubric",
+            &json!({ "rubric": "Check bounds.\nCheck panics.", "scope": "local" }),
+        );
+        assert!(!set_r.is_error, "{}", set_r.text);
+
+        let get_r = execute_review_tool(dir, &scope, "review_get_rubric", &json!({}));
+        assert!(!get_r.is_error, "{}", get_r.text);
+        let get_val: Value = serde_json::from_str(&get_r.text).unwrap();
+        assert_eq!(get_val["configured"], true);
+        assert_eq!(get_val["rubric"], "Check bounds.\nCheck panics.");
+
+        let clr_r = execute_review_tool(
+            dir,
+            &scope,
+            "review_set_rubric",
+            &json!({ "clear": true, "scope": "local" }),
+        );
+        assert!(!clr_r.is_error, "{}", clr_r.text);
     }
 }

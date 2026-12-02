@@ -4,6 +4,7 @@ use std::process::Command;
 use commit_untangle_git::tempdir::TempDir;
 use serde_json::{json, Value};
 
+use crate::config::resolve_chat_defaults;
 use crate::mcp_diff::{execute_diff_tool, mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{cap_output, clamp_max_bytes, tool_git_show_file, McpToolCallResult};
 
@@ -144,6 +145,15 @@ pub fn mcp_commit_tool_schemas() -> Vec<Value> {
     }));
 
     tools.push(json!({
+        "name": "commit_get_prompt",
+        "description": "Read the effective commit description prompt configured via Git config (`untangle.commitPrompt`, `chat.commitPrompt`), XDG config, or environment variables.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {}
+        }
+    }));
+
+    tools.push(json!({
         "name": "commit",
         "description": "Finalize and create the Git commit with the given commit description once you have finished examining the changes.",
         "inputSchema": {
@@ -178,6 +188,21 @@ pub fn execute_commit_tool(
 ) -> McpToolCallResult {
     match name {
         "commit" => execute_commit_action(repo_dir, scope, args),
+        "commit_get_prompt" => match resolve_chat_defaults(repo_dir) {
+            Ok(defaults) => McpToolCallResult {
+                text: serde_json::to_string_pretty(&json!({
+                    "commitPrompt": defaults.commit_prompt,
+                    "configured": defaults.commit_prompt.is_some(),
+                    "configKeys": ["untangle.commitPrompt", "chat.commitPrompt"],
+                }))
+                .unwrap_or_else(|_| "{}".to_owned()),
+                is_error: false,
+            },
+            Err(err) => McpToolCallResult {
+                text: format!("error: {err}"),
+                is_error: true,
+            },
+        },
         "git_show_file" => {
             let mut merged = args.clone();
             if merged

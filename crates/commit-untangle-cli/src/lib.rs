@@ -215,7 +215,7 @@ where
                  Decompose a commit or range into an ordered DAG of atomic operations\n\n  \
                  git chat mcs [derive|show|verify|apply|list|rm] [OPTIONS] [REV]\n      \
                  Derive, verify, and manage Minimum Change Scripts stored in Git notes\n\n  \
-                 git chat --mcp-git-server | --mcp-log-server | --mcp-diff-server | --mcp-mergetool-server [--repo <DIR>] [-- <DIFF_ARGS...>]\n      \
+                 git chat --mcp-git-server | --mcp-log-server | --mcp-diff-server | --mcp-mergetool-server | --mcp-commit-server | --mcp-review-server [--repo <DIR>] [-- <ARGS...>]\n      \
                  Run the corresponding MCP JSON-RPC 2.0 server over stdio\n\n\
                  Chat Options (place before <git-command>):\n  \
                  -m, --model <PROVIDER::ID>   LLM provider and model\n      \
@@ -241,20 +241,24 @@ where
         "--mcp-log-server"
         | "--mcp-diff-server"
         | "--mcp-git-server"
-        | "--mcp-mergetool-server" => {
+        | "--mcp-mergetool-server"
+        | "--mcp-commit-server"
+        | "--mcp-review-server" => {
             let mut repo_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            let mut diff_args: Vec<OsString> = Vec::new();
-            let mut in_diff_args = false;
+            let mut extra_args: Vec<OsString> = Vec::new();
+            let mut session_opt: Option<String> = None;
+            let mut rev_opt: Option<String> = None;
+            let mut in_extra_args = false;
             let mut i = 2usize;
             while i < collected.len() {
-                if in_diff_args {
-                    diff_args.push(collected[i].clone());
+                if in_extra_args {
+                    extra_args.push(collected[i].clone());
                     i += 1;
                     continue;
                 }
                 let arg = collected[i].to_string_lossy();
                 if arg == "--" {
-                    in_diff_args = true;
+                    in_extra_args = true;
                     i += 1;
                     continue;
                 }
@@ -268,8 +272,28 @@ where
                     return EXIT_USAGE_OR_CONFIG;
                 } else if let Some(val) = arg.strip_prefix("--repo=") {
                     repo_dir = PathBuf::from(val);
-                } else if sub == "--mcp-diff-server" {
-                    diff_args.push(collected[i].clone());
+                } else if sub == "--mcp-review-server" && (arg == "-s" || arg == "--session") {
+                    if let Some(val) = collected.get(i + 1) {
+                        session_opt = Some(val.to_string_lossy().into_owned());
+                        i += 2;
+                        continue;
+                    }
+                    eprintln!("error: missing value for {arg}");
+                    return EXIT_USAGE_OR_CONFIG;
+                } else if sub == "--mcp-review-server" && arg.starts_with("--session=") {
+                    session_opt = Some(arg.trim_start_matches("--session=").to_owned());
+                } else if sub == "--mcp-review-server" && (arg == "-r" || arg == "--rev") {
+                    if let Some(val) = collected.get(i + 1) {
+                        rev_opt = Some(val.to_string_lossy().into_owned());
+                        i += 2;
+                        continue;
+                    }
+                    eprintln!("error: missing value for {arg}");
+                    return EXIT_USAGE_OR_CONFIG;
+                } else if sub == "--mcp-review-server" && arg.starts_with("--rev=") {
+                    rev_opt = Some(arg.trim_start_matches("--rev=").to_owned());
+                } else if sub == "--mcp-diff-server" || sub == "--mcp-commit-server" {
+                    extra_args.push(collected[i].clone());
                 }
                 i += 1;
             }
@@ -277,8 +301,44 @@ where
                 "--mcp-git-server" => mcp_log::McpToolset::GitDispatch,
                 "--mcp-mergetool-server" => mcp_log::McpToolset::Mergetool,
                 "--mcp-diff-server" => mcp_log::McpToolset::Diff(
-                    mcp_diff::DiffScope::from_diff_args(&repo_dir, &diff_args),
+                    mcp_diff::DiffScope::from_diff_args(&repo_dir, &extra_args),
                 ),
+                "--mcp-commit-server" => {
+                    let commit_args_strings: Vec<String> = extra_args
+                        .iter()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .collect();
+                    let all_flag = commit_args_strings.iter().any(|a| a == "-a" || a == "--all");
+                    let dry_run = commit_args_strings.iter().any(|a| a == "--dry-run");
+                    let diff_scope = mcp_diff::DiffScope {
+                        command_display: if all_flag {
+                            "git commit -a".to_owned()
+                        } else {
+                            "git commit".to_owned()
+                        },
+                        cached: !all_flag,
+                        merge_base: false,
+                        revs: if all_flag {
+                            vec!["HEAD".to_owned()]
+                        } else {
+                            Vec::new()
+                        },
+                        diff_flags: Vec::new(),
+                        pathspecs: Vec::new(),
+                        user_requested_summary_only: false,
+                    };
+                    mcp_log::McpToolset::Commit(mcp_commit::CommitScope::new(
+                        diff_scope,
+                        "HEAD".to_owned(),
+                        commit_args_strings,
+                        dry_run,
+                        false,
+                    ))
+                }
+                "--mcp-review-server" => mcp_log::McpToolset::Review(mcp_review::ReviewChatScope {
+                    session: session_opt,
+                    rev: rev_opt,
+                }),
                 _ => mcp_log::McpToolset::Log,
             };
             let rt = match tokio::runtime::Builder::new_multi_thread()
