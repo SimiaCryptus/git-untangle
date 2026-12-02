@@ -4,15 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use commit_untangle_git::tempdir::TempDir;
-use commit_untangle_llm::prompts::{
-    build_auto_commit_message_request, AutoCommitContext, AutoCommitMessageDraft,
-};
 use commit_untangle_llm::{
-    generate_typed, ChatMessage, ChatModel, ChatRequest, ChatRole, ProviderModel, RecordingModel,
-    ReplayModel, SemanticModel, ToolChatMessage, ToolChatRequest, ToolDefinition,
+    ChatMessage, ChatModel, ChatRequest, ChatRole, LlmError, ProviderModel, RecordingModel,
+    ReplayModel, ToolChatMessage, ToolChatRequest, ToolDefinition,
 };
 
 use crate::config::{resolve_chat_defaults, MAX_CHAT_MAX_BYTES, MIN_CHAT_MAX_BYTES};
+use crate::mcp_commit::{format_commit_tool_message, CommitScope};
 use crate::mcp_diff::{mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{McpLogClient, McpToolset};
 use crate::mcp_mergetool::{build_conflict_summary, list_unmerged_files};
@@ -22,6 +20,8 @@ use crate::mcp_review::{
 use crate::{write_stdout, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 const MAX_MCP_TOOL_ROUNDS: usize = 12;
+const MAX_COMMIT_MCP_TOOL_ROUNDS: usize = 32;
+const MAX_COMMIT_NUDGES: usize = 2;
 const EMPTY_TREE_OID: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 #[derive(Debug, Clone)]
@@ -290,35 +290,6 @@ fn build_chat_model(
     }
 }
 
-fn build_semantic_model_for_chat(
-    inv: &ChatInvocation,
-    default_model: Option<&str>,
-) -> Result<Option<Box<dyn SemanticModel>>, String> {
-    if inv.no_chat {
-        return Ok(None);
-    }
-    if let Some(ref replay_path) = inv.replay_llm {
-        let replay = ReplayModel::from_jsonl_file(replay_path)
-            .map_err(|e| format!("failed to load cassette '{}': {e}", replay_path.display()))?;
-        return if let Some(ref rec_path) = inv.record_llm {
-            Ok(Some(Box::new(RecordingModel::new(replay, rec_path))))
-        } else {
-            Ok(Some(Box::new(replay)))
-        };
-    }
-
-    let chosen = inv.model.as_deref().or(default_model);
-    let Some(spec) = chosen else {
-        return Ok(None);
-    };
-    let live = ProviderModel::from_env(spec).map_err(|e| e.to_string())?;
-    if let Some(ref rec_path) = inv.record_llm {
-        Ok(Some(Box::new(RecordingModel::new(live, rec_path))))
-    } else {
-        Ok(Some(Box::new(live)))
-    }
-}
-
 fn run_git_passthrough(git_args: &[OsString]) -> i32 {
     match Command::new("git")
         .args(git_args)
@@ -527,6 +498,197 @@ fn run_git_capture_owned(repo_dir: &Path, args: &[String]) -> Result<String, Str
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+enum CommitLoopError {
+    Llm(LlmError),
+    Other(String),
+}
+
+fn build_commit_mcp_system_prompt(tools: &[ToolDefinition]) -> String {
+    let tool_names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
+    format!(
+        "You are git-chat commit, an automated Git commit assistant connected to a scoped MCP tool server.\n\
+         You are initially given ONLY the list of changed files (`--name-status` and `--stat`), NOT the file patches.\n\
+         Available MCP tools: {}.\n\
+         Workflow:\n\
+         1. Use the MCP tools to examine each changed file's patch (`git_diff_patch` with `path`) and, when helpful for understanding intent or context, inspect the baseline or new file contents (`git_diff_show_file` with `side: \"before\"` or `\"after\"`, or `git_show_file` for any baseline repository file).\n\
+         2. Draft a clear, accurate, concise commit description:\n\
+            - `subject`: imperative mood, <= 72 characters, no trailing period. Match the repository's existing commit style (e.g. Conventional Commits like `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:` if recent commits use it).\n\
+            - `body`: concise explanation of what changed and why (omit or leave empty if the change is trivial and self-explanatory from the subject alone). Wrap body lines around 72 characters.\n\
+         3. When you are ready, call the `commit` MCP tool with your commit `subject` and optional `body`. Do not just reply with plain text — you must call the `commit` tool to complete the commit.",
+        tool_names.join(", ")
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_commit_mcp_initial_user_message(
+    branch: &str,
+    recent_subjects: &[String],
+    amend_previous: Option<&str>,
+    user_hint: Option<&str>,
+    name_status: &str,
+    diff_stat: &str,
+    max_bytes: usize,
+) -> String {
+    let mut user = String::new();
+    if !branch.trim().is_empty() {
+        user.push_str(&format!("## Branch\n{}\n\n", branch.trim()));
+    }
+    if !recent_subjects.is_empty() {
+        user.push_str("## Recent Commit Subjects (for style reference)\n");
+        for s in recent_subjects.iter().take(10) {
+            user.push_str(&format!("- {s}\n"));
+        }
+        user.push('\n');
+    }
+    if let Some(prev) = amend_previous {
+        if !prev.trim().is_empty() {
+            user.push_str("## Previous Commit Message Being Amended\n");
+            user.push_str(prev.trim());
+            user.push_str("\n\n");
+        }
+    }
+    if let Some(hint) = user_hint {
+        if !hint.trim().is_empty() {
+            user.push_str("## User Guidance\n");
+            user.push_str(hint.trim());
+            user.push_str("\n\n");
+        }
+    }
+
+    let mut file_list = String::new();
+    if !name_status.trim().is_empty() {
+        file_list.push_str("=== Changed files (--name-status) ===\n");
+        file_list.push_str(name_status.trim());
+        file_list.push('\n');
+    }
+    if !diff_stat.trim().is_empty() {
+        if !file_list.is_empty() {
+            file_list.push('\n');
+        }
+        file_list.push_str("=== Diffstat (--stat) ===\n");
+        file_list.push_str(diff_stat.trim());
+        file_list.push('\n');
+    }
+
+    if file_list.is_empty() {
+        user.push_str("## File Change List\n(no file changes; empty commit)\n\n");
+    } else {
+        let total_list_bytes = file_list.len();
+        let (list_prefix, list_truncated) = truncate_utf8_bytes(&file_list, max_bytes);
+        user.push_str(&format!(
+            "## File Change List ({} bytes{})\n```\n{}\n```\n\n",
+            total_list_bytes,
+            if list_truncated {
+                format!(", truncated to {max_bytes} bytes — use `git_diff_stat` to inspect more")
+            } else {
+                String::new()
+            },
+            list_prefix.trim_end()
+        ));
+    }
+
+    user.push_str(
+        "Examine the changed files (and baseline code as needed) using the MCP tools, then call the `commit` MCP tool with your commit description when you are ready.",
+    );
+    user
+}
+
+async fn run_commit_mcp_loop(
+    model: &dyn ChatModel,
+    repo_dir: PathBuf,
+    commit_scope: CommitScope,
+    initial_user_message: String,
+    max_bytes: usize,
+) -> Result<String, CommitLoopError> {
+    let mut mcp = McpLogClient::connect_toolset(repo_dir, McpToolset::Commit(commit_scope))
+        .await
+        .map_err(|e| CommitLoopError::Other(format!("failed to start commit MCP server: {e}")))?;
+    let tools = mcp
+        .list_tools()
+        .await
+        .map_err(|e| CommitLoopError::Other(format!("failed to list MCP tools: {e}")))?;
+
+    let system_prompt = build_commit_mcp_system_prompt(&tools);
+    let mut messages = vec![
+        ToolChatMessage::System {
+            content: system_prompt,
+        },
+        ToolChatMessage::User {
+            content: initial_user_message,
+        },
+    ];
+
+    let history_budget = max_bytes.saturating_mul(4).max(65_536);
+    let mut nudges = 0usize;
+
+    for _round in 0..MAX_COMMIT_MCP_TOOL_ROUNDS {
+        let resp = model
+            .chat_with_tools(ToolChatRequest {
+                messages: messages.clone(),
+                tools: tools.clone(),
+                temperature: 0.2,
+            })
+            .await
+            .map_err(CommitLoopError::Llm)?;
+
+        if resp.tool_calls.is_empty() {
+            messages.push(ToolChatMessage::Assistant {
+                content: resp.content,
+                tool_calls: Vec::new(),
+            });
+            if nudges < MAX_COMMIT_NUDGES {
+                nudges += 1;
+                messages.push(ToolChatMessage::User {
+                    content: "You have not called the `commit` MCP tool yet. Please call the `commit` tool with your `subject` and optional `body` to finalize the commit.".to_owned(),
+                });
+                continue;
+            }
+            return Err(CommitLoopError::Other(
+                "LLM finished without calling the `commit` MCP tool".to_owned(),
+            ));
+        }
+
+        let calls = resp.tool_calls.clone();
+        messages.push(ToolChatMessage::Assistant {
+            content: resp.content,
+            tool_calls: calls.clone(),
+        });
+
+        let mut accepted_message: Option<String> = None;
+        for call in calls {
+            eprintln!("[mcp] calling {}({})", call.name, call.arguments);
+            let res = match mcp.call_tool(&call.name, call.arguments.clone()).await {
+                Ok(r) => r,
+                Err(err) => crate::mcp_log::McpToolCallResult {
+                    text: format!("MCP tool invocation error: {err}"),
+                    is_error: true,
+                },
+            };
+            if call.name == "commit" && !res.is_error {
+                if let Ok(formatted) = format_commit_tool_message(&call.arguments) {
+                    accepted_message = Some(formatted);
+                }
+            }
+            messages.push(ToolChatMessage::ToolResult {
+                tool_call_id: call.id,
+                tool_name: call.name,
+                content: res.text,
+                is_error: res.is_error,
+            });
+        }
+
+        if let Some(formatted) = accepted_message {
+            return Ok(formatted);
+        }
+
+        trim_tool_chat_history(&mut messages, history_budget);
+    }
+
+    Err(CommitLoopError::Other(format!(
+        "exceeded maximum MCP tool rounds ({MAX_COMMIT_MCP_TOOL_ROUNDS}) without calling `commit`"
+    )))
+}
+
 fn run_chat_commit(
     inv: &ChatInvocation,
     cwd: &Path,
@@ -540,7 +702,7 @@ fn run_chat_commit(
         return run_git_passthrough(&inv.git_args);
     }
 
-    let model_opt = match build_semantic_model_for_chat(inv, default_model) {
+    let model_opt = match build_chat_model(inv, default_model) {
         Ok(m) => m,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -558,35 +720,72 @@ fn run_chat_commit(
     let has_head = run_git_capture_text(cwd, &["rev-parse", "--verify", "HEAD"]).is_some();
     let has_head_parent = run_git_capture_text(cwd, &["rev-parse", "--verify", "HEAD~1"]).is_some();
 
-    let mut diff_base_args: Vec<String> = vec!["diff".to_owned()];
-    if flags.amend {
+    let (cached, revs, baseline_rev) = if flags.amend {
         if !has_head {
             eprintln!("error: cannot use --amend on a repository with no commits");
             return EXIT_PRECONDITION;
         }
-        if !flags.all {
-            diff_base_args.push("--cached".to_owned());
-        }
-        diff_base_args.push(if has_head_parent {
+        let base = if has_head_parent {
             "HEAD~1".to_owned()
         } else {
             EMPTY_TREE_OID.to_owned()
-        });
+        };
+        (!flags.all, vec![base.clone()], base)
     } else if flags.all && has_head {
-        diff_base_args.push("HEAD".to_owned());
+        (false, vec!["HEAD".to_owned()], "HEAD".to_owned())
+    } else if has_head {
+        (true, Vec::new(), "HEAD".to_owned())
     } else {
-        diff_base_args.push("--cached".to_owned());
+        (
+            true,
+            vec![EMPTY_TREE_OID.to_owned()],
+            EMPTY_TREE_OID.to_owned(),
+        )
+    };
+
+    let command_display = if flags.amend {
+        if flags.all {
+            "git commit --amend -a".to_owned()
+        } else {
+            "git commit --amend".to_owned()
+        }
+    } else if flags.all {
+        "git commit -a".to_owned()
+    } else {
+        "git commit".to_owned()
+    };
+
+    let diff_scope = DiffScope {
+        command_display,
+        cached,
+        merge_base: false,
+        revs,
+        diff_flags: Vec::new(),
+        pathspecs: flags.pathspecs.clone(),
+        user_requested_summary_only: false,
+    };
+
+    let mut name_status_args = diff_scope.diff_base_args();
+    name_status_args.insert(1, "--name-status".to_owned());
+    if let Err(msg) = diff_scope.append_scoped_path(&mut name_status_args, None) {
+        eprintln!("error: {msg}");
+        return EXIT_PRECONDITION;
     }
 
-    let mut stat_args = diff_base_args.clone();
-    stat_args.push("--stat".to_owned());
-    if !flags.pathspecs.is_empty() {
-        stat_args.push("--".to_owned());
-        stat_args.extend(flags.pathspecs.iter().cloned());
-        diff_base_args.push("--".to_owned());
-        diff_base_args.extend(flags.pathspecs.iter().cloned());
+    let mut stat_args = diff_scope.diff_base_args();
+    stat_args.insert(1, "--stat".to_owned());
+    if let Err(msg) = diff_scope.append_scoped_path(&mut stat_args, None) {
+        eprintln!("error: {msg}");
+        return EXIT_PRECONDITION;
     }
 
+    let name_status = match run_git_capture_owned(cwd, &name_status_args) {
+        Ok(s) => s,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_PRECONDITION;
+        }
+    };
     let diff_stat = match run_git_capture_owned(cwd, &stat_args) {
         Ok(s) => s,
         Err(msg) => {
@@ -594,15 +793,8 @@ fn run_chat_commit(
             return EXIT_PRECONDITION;
         }
     };
-    let full_diff = match run_git_capture_owned(cwd, &diff_base_args) {
-        Ok(s) => s,
-        Err(msg) => {
-            eprintln!("error: {msg}");
-            return EXIT_PRECONDITION;
-        }
-    };
 
-    if full_diff.trim().is_empty() && !flags.allow_empty && !flags.amend {
+    if name_status.trim().is_empty() && !flags.allow_empty && !flags.amend {
         eprintln!(
             "error: nothing staged to commit (stage files with `git add` or pass `git chat commit -a`)"
         );
@@ -627,19 +819,27 @@ fn run_chat_commit(
         None
     };
 
-    let total_diff_bytes = full_diff.len();
-    let (diff_prefix, diff_truncated) = truncate_utf8_bytes(&full_diff, max_bytes);
-    let ctx = AutoCommitContext {
-        branch: branch.trim(),
-        recent_subjects: &recent_subjects,
-        diff_stat: diff_stat.trim(),
-        diff_text: diff_prefix,
-        diff_truncated,
-        total_diff_bytes,
-        amend_previous_message: amend_previous.as_deref(),
-        user_hint: inv.prompt.as_deref(),
-    };
-    let req = build_auto_commit_message_request(&ctx);
+    let initial_user_message = build_commit_mcp_initial_user_message(
+        &branch,
+        &recent_subjects,
+        amend_previous.as_deref(),
+        inv.prompt.as_deref(),
+        &name_status,
+        &diff_stat,
+        max_bytes,
+    );
+
+    let commit_args_strings: Vec<String> = commit_args
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let commit_scope = CommitScope::new(
+        diff_scope,
+        baseline_rev,
+        commit_args_strings,
+        flags.dry_run,
+        true,
+    );
 
     let rt = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -652,12 +852,15 @@ fn run_chat_commit(
         }
     };
 
-    let draft = match rt.block_on(generate_typed::<AutoCommitMessageDraft>(
+    let formatted = match rt.block_on(run_commit_mcp_loop(
         model.as_ref(),
-        req,
+        cwd.to_path_buf(),
+        commit_scope,
+        initial_user_message,
+        max_bytes,
     )) {
-        Ok(d) => d,
-        Err(err) => {
+        Ok(msg) => msg,
+        Err(CommitLoopError::Llm(err)) => {
             eprintln!("error: failed to generate commit message: {err}");
             if let Some(hint) = err.diagnostic_hint() {
                 eprintln!("hint: {hint}");
@@ -668,9 +871,12 @@ fn run_chat_commit(
                 EXIT_PRECONDITION
             };
         }
+        Err(CommitLoopError::Other(msg)) => {
+            eprintln!("error: {msg}");
+            return EXIT_PRECONDITION;
+        }
     };
 
-    let formatted = draft.format_commit_message();
     if formatted.trim().is_empty() {
         eprintln!("error: LLM generated an empty commit message");
         return EXIT_PRECONDITION;

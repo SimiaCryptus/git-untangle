@@ -8,6 +8,9 @@ use tokio::io::{
 };
 
 use crate::chat::truncate_utf8_bytes;
+use crate::mcp_commit::{
+    execute_commit_tool, mcp_commit_tool_schemas, CommitScope, MCP_COMMIT_SERVER_NAME,
+};
 use crate::mcp_diff::{execute_diff_tool, mcp_diff_tool_schemas, DiffScope, MCP_DIFF_SERVER_NAME};
 use crate::mcp_git::{execute_git_dispatch_tool, mcp_git_tool_schemas, MCP_GIT_SERVER_NAME};
 use crate::mcp_mergetool::{
@@ -36,6 +39,8 @@ pub enum McpToolset {
     Mergetool,
     /// Code review inspection, authoring, updating, and recollection (`git chat review`).
     Review(ReviewChatScope),
+    /// Scoped commit inspection and finalization (`git chat commit`).
+    Commit(CommitScope),
 }
 
 impl McpToolset {
@@ -46,6 +51,7 @@ impl McpToolset {
             Self::GitDispatch => MCP_GIT_SERVER_NAME,
             Self::Mergetool => MCP_MERGETOOL_SERVER_NAME,
             Self::Review(_) => MCP_REVIEW_SERVER_NAME,
+            Self::Commit(_) => MCP_COMMIT_SERVER_NAME,
         }
     }
 
@@ -56,6 +62,7 @@ impl McpToolset {
             Self::GitDispatch => mcp_git_tool_schemas(),
             Self::Mergetool => mcp_mergetool_schemas(),
             Self::Review(_) => mcp_review_tool_schemas(),
+            Self::Commit(_) => mcp_commit_tool_schemas(),
         }
     }
 
@@ -66,6 +73,7 @@ impl McpToolset {
             Self::GitDispatch => execute_git_dispatch_tool(repo_dir, name, args),
             Self::Mergetool => execute_mergetool_tool(repo_dir, name, args),
             Self::Review(scope) => execute_review_tool(repo_dir, scope, name, args),
+            Self::Commit(scope) => execute_commit_tool(repo_dir, scope, name, args),
         }
     }
 }
@@ -735,7 +743,7 @@ fn tool_git_list_refs(repo_dir: &Path, args: &Value) -> Result<String, String> {
     Ok(cap_output(&out, DEFAULT_TOOL_MAX_BYTES))
 }
 
-fn tool_git_show_file(repo_dir: &Path, args: &Value) -> Result<String, String> {
+pub(crate) fn tool_git_show_file(repo_dir: &Path, args: &Value) -> Result<String, String> {
     let rev = args
         .get("rev")
         .and_then(Value::as_str)

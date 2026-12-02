@@ -1413,12 +1413,13 @@ fn test_git_chat_commit_autogenerates_message_and_handles_flags() {
     let repo = init_repo();
     let r = repo.path();
 
+    fs::write(r.join("constants.rs"), "pub const MATH_VERSION: u32 = 1;\n").unwrap();
     fs::write(
         r.join("lib.rs"),
         "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
     )
     .unwrap();
-    git(r, &["add", "lib.rs"]);
+    git(r, &["add", "constants.rs", "lib.rs"]);
     git(r, &["commit", "-m", "feat: add initial math library"]);
 
     // 1. Nothing staged should fail with EXIT_PRECONDITION (3)
@@ -1431,7 +1432,7 @@ fn test_git_chat_commit_autogenerates_message_and_handles_flags() {
     assert_eq!(empty_out.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&empty_out.stderr).contains("nothing staged to commit"));
 
-    // 2. Stage a change and test `--dry-run`, actual `git chat commit`, and `--prompt` hint
+    // 2. Stage a change and test `--dry-run`, actual `git chat commit`, `--prompt`, `-a`, and nudge
     fs::write(
         r.join("lib.rs"),
         "pub fn add(a: i32, b: i32) -> i32 { a + b }\npub fn mul(a: i32, b: i32) -> i32 { a * b }\n",
@@ -1442,7 +1443,12 @@ fn test_git_chat_commit_autogenerates_message_and_handles_flags() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let server = thread::spawn(move || {
-        for _ in 0..3 {
+        // Total HTTP rounds across subtests:
+        // 2a (--dry-run): 3 rounds (inspect patch+baseline -> inspect unchanged baseline file -> commit)
+        // 2b (--prompt):  2 rounds (inspect patch -> commit)
+        // 2c (-a):        2 rounds (inspect patch -> commit)
+        // 2d (nudge):     2 rounds (plain text -> nudged -> commit with `description`)
+        for _ in 0..9 {
             let Ok((mut stream, _)) = listener.accept() else {
                 break;
             };
@@ -1475,27 +1481,169 @@ fn test_git_chat_commit_autogenerates_message_and_handles_flags() {
                 }
             }
             let req_str = String::from_utf8_lossy(&req_bytes);
-            let draft = if req_str.contains("mention overflow") {
-                serde_json::json!({
-                    "subject": "feat(math): add mul helper with overflow note",
-                    "body": "Adds `mul` alongside `add`.\nNote: callers should check for integer overflow."
-                })
-            } else if req_str.contains("sub(a: i32") {
-                serde_json::json!({
-                    "subject": "feat(math): add sub helper",
-                    "body": ""
-                })
+            assert!(
+                req_str.contains("\"name\":\"commit\"")
+                    && req_str.contains("\"name\":\"git_diff_patch\"")
+                    && req_str.contains("\"name\":\"git_diff_show_file\"")
+                    && req_str.contains("\"name\":\"git_show_file\""),
+                "commit MCP tool definitions must be sent to LLM:\n{req_str}"
+            );
+
+            let has_tool_result = req_str.contains("\"type\":\"tool_result\"");
+            let envelope = if req_str.contains("nudge_test.txt") {
+                if req_str.contains("have not called the `commit` MCP tool yet") {
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_commit_nudge",
+                            "name": "commit",
+                            "input": {
+                                "description": "docs: add nudge test note\n\nVerifies nudge fallback."
+                            }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                } else {
+                    // Initial prompt must NOT contain file patch contents
+                    assert!(
+                        !req_str.contains("nudge-body-content"),
+                        "initial prompt must not include file patches"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "text",
+                            "text": "I think the message should be docs: add nudge test note."
+                        }],
+                        "stop_reason": "end_turn"
+                    })
+                }
+            } else if req_str.contains("mention overflow") {
+                if !has_tool_result {
+                    assert!(
+                        !req_str.contains("pub fn mul(a: i32"),
+                        "initial prompt must contain file list only, not patches"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_patch_overflow",
+                            "name": "git_diff_patch",
+                            "input": { "path": "lib.rs" }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                } else {
+                    assert!(
+                        req_str.contains("pub fn mul(a: i32"),
+                        "tool_result must include the examined patch"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_commit_overflow",
+                            "name": "commit",
+                            "input": {
+                                "subject": "feat(math): add mul helper with overflow note",
+                                "body": "Adds `mul` alongside `add`.\nNote: callers should check for integer overflow."
+                            }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                }
+            } else if req_str.contains("feat(math): add mul helper with overflow note") {
+                // Subtest 2c (`git chat commit -a` after 2b's commit is in recent subjects)
+                if !has_tool_result {
+                    assert!(
+                        !req_str.contains("pub fn sub(a: i32"),
+                        "initial prompt for `-a` must not include file patches"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_patch_sub",
+                            "name": "git_diff_patch",
+                            "input": { "path": "lib.rs" }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                } else {
+                    assert!(
+                        req_str.contains("pub fn sub(a: i32"),
+                        "MCP git_diff_patch for `-a` must return worktree patch"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_commit_sub",
+                            "name": "commit",
+                            "input": {
+                                "subject": "feat(math): add sub helper",
+                                "body": ""
+                            }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                }
             } else {
-                serde_json::json!({
-                    "subject": "feat(math): add mul helper",
-                    "body": "Adds integer multiplication to lib.rs."
-                })
-            };
-            let envelope = serde_json::json!({
-                "content": [{ "type": "text", "text": draft.to_string() }],
-                "stop_reason": "end_turn"
-            })
+                // Subtest 2a (`--dry-run`): multi-round MCP inspection of patch + baseline code
+                if !has_tool_result {
+                    assert!(
+                        req_str.contains("lib.rs"),
+                        "initial prompt must contain changed file list"
+                    );
+                    assert!(
+                        !req_str.contains("pub fn mul(a: i32"),
+                        "initial prompt must NOT contain file patches:\n{req_str}"
+                    );
+                    serde_json::json!({
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "tu_patch_1",
+                                "name": "git_diff_patch",
+                                "input": { "path": "lib.rs" }
+                            },
+                            {
+                                "type": "tool_use",
+                                "id": "tu_before_1",
+                                "name": "git_diff_show_file",
+                                "input": { "path": "lib.rs", "side": "before" }
+                            }
+                        ],
+                        "stop_reason": "tool_use"
+                    })
+                } else if !req_str.contains("MATH_VERSION") {
+                    assert!(
+                        req_str.contains("pub fn mul(a: i32")
+                            && req_str.contains("pub fn add(a: i32"),
+                        "second round must receive patch and baseline file content"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_baseline_const",
+                            "name": "git_show_file",
+                            "input": { "path": "constants.rs" }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                } else {
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_commit_dry",
+                            "name": "commit",
+                            "input": {
+                                "subject": "feat(math): add mul helper",
+                                "body": "Adds integer multiplication to lib.rs."
+                            }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                }
+            }
             .to_string();
+
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 envelope.len(),
@@ -1520,7 +1668,12 @@ fn test_git_chat_commit_autogenerates_message_and_handles_flags() {
         ])
         .output()
         .unwrap();
-    assert_eq!(dry_out.status.code(), Some(0));
+    assert_eq!(
+        dry_out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&dry_out.stderr)
+    );
     assert!(String::from_utf8_lossy(&dry_out.stdout).contains("feat(math): add mul helper"));
     assert_eq!(git(r, &["rev-parse", "HEAD"]), head_before);
 
@@ -1561,7 +1714,6 @@ fn test_git_chat_commit_autogenerates_message_and_handles_flags() {
         .args(["--model", "anthropic::claude-sonnet-4-5", "commit", "-a"])
         .output()
         .unwrap();
-    let _ = server.join();
     assert_eq!(
         all_out.status.code(),
         Some(0),
@@ -1571,6 +1723,28 @@ fn test_git_chat_commit_autogenerates_message_and_handles_flags() {
     assert_eq!(
         git(r, &["log", "-1", "--format=%s"]),
         "feat(math): add sub helper"
+    );
+
+    // 2d. Nudge when LLM replies with plain text instead of calling `commit`
+    fs::write(r.join("nudge_test.txt"), "nudge-body-content\n").unwrap();
+    git(r, &["add", "nudge_test.txt"]);
+    let nudge_out = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args(["--model", "anthropic::claude-sonnet-4-5", "commit"])
+        .output()
+        .unwrap();
+    let _ = server.join();
+    assert_eq!(
+        nudge_out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&nudge_out.stderr)
+    );
+    assert_eq!(
+        git(r, &["log", "-1", "--format=%s"]),
+        "docs: add nudge test note"
     );
 
     // 3. Explicit `-m` bypasses LLM and commits directly

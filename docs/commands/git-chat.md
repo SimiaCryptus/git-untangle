@@ -42,7 +42,7 @@ git chat --help | help-chat | --version
    - `log`: Connects to an MCP revision-history server with 10 tools (`git_log`, `git_show_commit`, `git_search_commits`, `git_diff_revisions`, `git_file_history`, `git_blame`, `git_list_refs`, `git_show_file`, `git_commit_ancestry`, `git_list_notes`, `git_show_notes`).
    - `diff`: Pre-feeds a volume-limited diff overview and connects to a scoped MCP diff server (`git_diff_stat`, `git_diff_patch`, `git_diff_search`, `git_diff_show_file`, `git_diff_commits`, `git_show_commit`, `git_file_history`, `git_blame`).
    - `mergetool`: Connects to an MCP merge-conflict server (`git_list_conflicts`, `git_inspect_conflict`, `git_show_conflict_stage`, `git_conflict_diff`, `git_resolve_file`, `git_choose_side`, `git_mark_resolved`, `git_merge_status`).
-3. **Auto-Commit (`git chat commit`)**: Generates a commit message from staged changes (or `-a` / `--all` / `--amend`) using the configured LLM, supporting `--dry-run` and `--allow-empty`, and commits via `git commit`.
+3. **Auto-Commit (`git chat commit`)**: Starts an automated MCP-interactive session seeded with only the file change list (`--name-status` and `--stat`, not full patches) so the LLM can examine each changed file's patch and baseline code via MCP tools (`git_diff_patch`, `git_diff_show_file`, `git_show_file`, etc.) and call the `commit` MCP tool when ready. Supports `-a`/`--all`, `--amend`, `--dry-run`, and `--allow-empty`.
 4. **Captured Arbitrary Git Command (`git chat <git-command>`)**: Executes `git <git-command> ...`, echoes stdout/stderr directly, and opens an interactive chat session seeded with up to `--max-bytes` bytes of captured output. Pass `--no-chat` (or `--no-llm`) to run `<git-command>` without starting chat.
 5. **Suite Dispatch (`untangle`, `mcs`, `review`)**: Forwards directly to `git-untangle`, `git-mcs`, or `git-review`.
 
@@ -70,7 +70,7 @@ Inside interactive sessions, type `/tools` to list available MCP tools, `/tool <
 git chat [CHAT_OPTIONS] commit [-a|--all] [--amend] [--dry-run] [--allow-empty] [GIT_COMMIT_ARGS...]
 ```
 
-Inspects the staged diff (or working tree with `-a`/`--all`, or `HEAD^..HEAD` with `--amend`), generates a structured commit message with the LLM (optionally guided by `-p`/`--prompt`), and invokes `git commit` with any remaining `GIT_COMMIT_ARGS`. With `--dry-run`, prints the generated message without committing.
+Seeds an automated MCP-interactive LLM session with the file change list (`--name-status` and `--stat`, without full patches) for staged changes (or working tree with `-a`/`--all`, or `HEAD~1` with `--amend`), optionally guided by `-p`/`--prompt`. The LLM uses MCP tools to inspect individual file patches and baseline code, then calls the `commit` MCP tool with its description. Invokes `git commit` with any remaining `GIT_COMMIT_ARGS` (or prints the generated message without committing when `--dry-run` is passed).
 
 ---
 

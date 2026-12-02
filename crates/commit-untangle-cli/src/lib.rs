@@ -1,5 +1,6 @@
 pub mod chat;
 pub mod config;
+pub mod mcp_commit;
 pub mod mcp_diff;
 pub mod mcp_git;
 pub mod mcp_log;
@@ -199,7 +200,8 @@ where
                  Opens an interactive chat session connected to an MCP merge-conflict tool server\n      \
                  (inspect 3-way stages, compare diffs, resolve files, choose ours/theirs, stage resolutions).\n\n  \
                  git chat [CHAT_OPTIONS] commit [GIT_COMMIT_ARGS...]\n      \
-                 Autogenerates a commit message from staged changes (or -a / --amend) and commits.\n      \
+                 Prompts an MCP-interactive LLM session with the file change list (not full patches) so it\n      \
+                 can inspect each change and baseline code via MCP tools, then call the `commit` tool.\n      \
                  Pass --dry-run to print the generated message without committing, or -e to edit it.\n\n  \
                  git chat [CHAT_OPTIONS] <git-command> [GIT_ARGS...]\n      \
                  Runs <git-command>, displays its direct output, and opens an interactive chat session\n      \
