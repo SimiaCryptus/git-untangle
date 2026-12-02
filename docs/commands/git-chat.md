@@ -93,7 +93,9 @@ Place `CHAT_OPTIONS` **before** `<git-command>` so subsequent arguments pass thr
 |---|---|---|---|
 | `-m`, `--model` | `PROVIDER::ID` | `—` | Provider-qualified LLM identifier (e.g., `anthropic::claude-sonnet-4-5`). |
 | `--max-bytes` | `N` | `20480` | Max bytes of captured Git output sent to chat context (clamped to `512..=2000000`). |
-| `-p`, `--prompt` | `QUESTION` | `—` | Initial question to ask (or commit message guidance for `git chat commit`). |
+| `-p`, `--prompt` | `QUESTION` | `—` | Initial question to ask (or per-invocation commit/review guidance). |
+| `--commit-prompt` | `TEXT` | `—` | Direct `git chat commit` description style (overrides `untangle.commitPrompt` / `chat.commitPrompt`; also accepted after `commit`). |
+| `--review-rubric`, `--rubric` | `TEXT` | `—` | Focus rubric for `git chat review` (overrides `untangle.reviewRubric` / `review.rubric`; alias `--review-prompt`; also accepted after `review`). |
 | `--one-shot` | `—` | `false` | Exit immediately after answering `--prompt`. |
 | `--no-chat`, `--no-llm` | `—` | `false` | Run `<git-command>` directly without starting an interactive chat session. |
 | `--record-llm` | `PATH` | `—` | Record chat turns to a JSONL cassette file. |
@@ -118,11 +120,11 @@ Place `CHAT_OPTIONS` **before** `<git-command>` so subsequent arguments pass thr
 
 ### Configuration Precedence
 
-1. CLI flags (`--model`, `--max-bytes`, ...)
-2. Repository `.git/config` (`untangle.model`, `untangle.useLlm`, `untangle.chatMaxBytes`)
-3. User global `~/.gitconfig` (`untangle.*`)
-4. XDG config (`$XDG_CONFIG_HOME/git-untangle/config.toml`)
-5. Environment variable (`GIT_CHAT_MAX_BYTES`)
+1. CLI flags (`--model`, `--max-bytes`, `--commit-prompt`, `--review-rubric`/`--rubric`, ...)
+2. Repository `.git/config` (`untangle.model`, `untangle.useLlm`, `untangle.chatMaxBytes`, `untangle.commitPrompt` / `chat.commitPrompt`, `untangle.reviewRubric` / `untangle.reviewPrompt` / `review.rubric` / `review.prompt`)
+3. User global `~/.gitconfig` (same keys)
+4. XDG config (`$XDG_CONFIG_HOME/git-untangle/config.toml`: `model`, `use_llm`, `chat_max_bytes`, `commit_prompt`, `review_rubric` / `review_prompt`)
+5. Environment variables (`GIT_CHAT_MAX_BYTES`, `GIT_CHAT_COMMIT_PROMPT`, `GIT_CHAT_REVIEW_RUBRIC` / `GIT_CHAT_REVIEW_PROMPT`)
 6. Built-in defaults (`20480` bytes)
 
 ### Environment Variables

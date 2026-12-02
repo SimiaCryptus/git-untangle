@@ -30,6 +30,8 @@ pub struct ChatInvocation {
     pub model: Option<String>,
     pub max_bytes: Option<usize>,
     pub prompt: Option<String>,
+    pub commit_prompt: Option<String>,
+    pub review_rubric: Option<String>,
     pub one_shot: bool,
     pub no_chat: bool,
     pub replay_llm: Option<PathBuf>,
@@ -52,6 +54,8 @@ pub fn parse_chat_invocation(args: &[OsString]) -> Result<ChatInvocation, String
     let mut model = None;
     let mut max_bytes = None;
     let mut prompt = None;
+    let mut commit_prompt = None;
+    let mut review_rubric = None;
     let mut one_shot = false;
     let mut no_chat = false;
     let mut replay_llm = None;
@@ -85,6 +89,20 @@ pub fn parse_chat_invocation(args: &[OsString]) -> Result<ChatInvocation, String
                     .get(i)
                     .ok_or_else(|| "missing value for --prompt".to_owned())?;
                 prompt = Some(val.to_string_lossy().into_owned());
+            }
+            "--commit-prompt" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| "missing value for --commit-prompt".to_owned())?;
+                commit_prompt = Some(val.to_string_lossy().into_owned());
+            }
+            "--review-rubric" | "--review-prompt" | "--rubric" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| format!("missing value for {cur}"))?;
+                review_rubric = Some(val.to_string_lossy().into_owned());
             }
             "--one-shot" => {
                 one_shot = true;
@@ -124,6 +142,18 @@ pub fn parse_chat_invocation(args: &[OsString]) -> Result<ChatInvocation, String
             other if other.starts_with("--prompt=") => {
                 prompt = Some(other.trim_start_matches("--prompt=").to_owned());
             }
+            other if other.starts_with("--commit-prompt=") => {
+                commit_prompt = Some(other.trim_start_matches("--commit-prompt=").to_owned());
+            }
+            other if other.starts_with("--review-rubric=") => {
+                review_rubric = Some(other.trim_start_matches("--review-rubric=").to_owned());
+            }
+            other if other.starts_with("--review-prompt=") => {
+                review_rubric = Some(other.trim_start_matches("--review-prompt=").to_owned());
+            }
+            other if other.starts_with("--rubric=") => {
+                review_rubric = Some(other.trim_start_matches("--rubric=").to_owned());
+            }
             other if other.starts_with("--replay-llm=") => {
                 replay_llm = Some(PathBuf::from(other.trim_start_matches("--replay-llm=")));
             }
@@ -139,6 +169,8 @@ pub fn parse_chat_invocation(args: &[OsString]) -> Result<ChatInvocation, String
         model,
         max_bytes,
         prompt,
+        commit_prompt,
+        review_rubric,
         one_shot,
         no_chat,
         replay_llm,
@@ -327,7 +359,13 @@ pub fn run_chat_command(inv: ChatInvocation) -> i32 {
     let subcmd = inv.git_args.first().and_then(|s| s.to_str()).unwrap_or("");
 
     if subcmd == "commit" {
-        return run_chat_commit(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+        return run_chat_commit(
+            &inv,
+            &cwd,
+            defaults.model.as_deref(),
+            defaults.commit_prompt.as_deref(),
+            max_bytes,
+        );
     }
 
     if subcmd == "log" {
@@ -343,7 +381,13 @@ pub fn run_chat_command(inv: ChatInvocation) -> i32 {
     }
 
     if subcmd == "review" {
-        return run_chat_review(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+        return run_chat_review(
+            &inv,
+            &cwd,
+            defaults.model.as_deref(),
+            defaults.review_rubric.as_deref(),
+            max_bytes,
+        );
     }
 
     let model_opt = match build_chat_model(&inv, defaults.model.as_deref()) {
@@ -499,13 +543,56 @@ fn run_git_capture_owned(repo_dir: &Path, args: &[String]) -> Result<String, Str
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+fn strip_commit_prompt_arg(args: &[OsString]) -> Result<(Option<String>, Vec<OsString>), String> {
+    let mut commit_prompt = None;
+    let mut forwarded = Vec::with_capacity(args.len());
+    let mut after_double_dash = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        let cur = args[i].to_string_lossy();
+        if after_double_dash {
+            forwarded.push(args[i].clone());
+            i += 1;
+            continue;
+        }
+        if cur == "--" {
+            after_double_dash = true;
+            forwarded.push(args[i].clone());
+            i += 1;
+            continue;
+        }
+        if cur == "--commit-prompt" {
+            i += 1;
+            let val = args
+                .get(i)
+                .ok_or_else(|| "missing value for --commit-prompt".to_owned())?;
+            commit_prompt = Some(val.to_string_lossy().into_owned());
+        } else if let Some(val) = cur.strip_prefix("--commit-prompt=") {
+            commit_prompt = Some(val.to_owned());
+        } else {
+            forwarded.push(args[i].clone());
+        }
+        i += 1;
+    }
+    Ok((commit_prompt, forwarded))
+}
+
 enum CommitLoopError {
     Llm(LlmError),
     Other(String),
 }
 
-fn build_commit_mcp_system_prompt(tools: &[ToolDefinition]) -> String {
+fn build_commit_mcp_system_prompt(tools: &[ToolDefinition], commit_prompt: Option<&str>) -> String {
     let tool_names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
+    let custom_section = commit_prompt
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|p| {
+            format!(
+                "\nAdditional commit description instructions (follow these closely):\n{p}\n"
+            )
+        })
+        .unwrap_or_default();
     format!(
         "You are git-chat commit, an automated Git commit assistant connected to a scoped MCP tool server.\n\
          You are initially given ONLY the list of changed files (`--name-status` and `--stat`), NOT the file patches.\n\
@@ -515,6 +602,7 @@ fn build_commit_mcp_system_prompt(tools: &[ToolDefinition]) -> String {
          2. Draft a clear, accurate, concise commit description:\n\
             - `subject`: imperative mood, <= 72 characters, no trailing period. Match the repository's existing commit style (e.g. Conventional Commits like `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:` if recent commits use it).\n\
             - `body`: concise explanation of what changed and why (omit or leave empty if the change is trivial and self-explanatory from the subject alone). Wrap body lines around 72 characters.\n\
+         {custom_section}\
          3. When you are ready, call the `commit` MCP tool with your commit `subject` and optional `body`. Do not just reply with plain text — you must call the `commit` tool to complete the commit.",
         tool_names.join(", ")
     )
@@ -598,6 +686,7 @@ async fn run_commit_mcp_loop(
     model: &dyn ChatModel,
     repo_dir: PathBuf,
     commit_scope: CommitScope,
+    commit_prompt: Option<String>,
     initial_user_message: String,
     max_bytes: usize,
 ) -> Result<String, CommitLoopError> {
@@ -609,7 +698,7 @@ async fn run_commit_mcp_loop(
         .await
         .map_err(|e| CommitLoopError::Other(format!("failed to list MCP tools: {e}")))?;
 
-    let system_prompt = build_commit_mcp_system_prompt(&tools);
+    let system_prompt = build_commit_mcp_system_prompt(&tools, commit_prompt.as_deref());
     let mut messages = vec![
         ToolChatMessage::System {
             content: system_prompt,
@@ -694,14 +783,30 @@ fn run_chat_commit(
     inv: &ChatInvocation,
     cwd: &Path,
     default_model: Option<&str>,
+    default_commit_prompt: Option<&str>,
     max_bytes: usize,
 ) -> i32 {
-    let commit_args = &inv.git_args[1..];
-    let flags = inspect_commit_args(commit_args);
+    let (subcmd_commit_prompt, commit_args) = match strip_commit_prompt_arg(&inv.git_args[1..]) {
+        Ok(v) => v,
+        Err(msg) => {
+            eprintln!("error: {msg}");
+            return EXIT_USAGE_OR_CONFIG;
+        }
+    };
+    let flags = inspect_commit_args(&commit_args);
 
     if inv.no_chat || flags.has_explicit_message {
-        return run_git_passthrough(&inv.git_args);
+        let mut passthrough = Vec::with_capacity(commit_args.len() + 1);
+        passthrough.push(OsString::from("commit"));
+        passthrough.extend(commit_args);
+        return run_git_passthrough(&passthrough);
     }
+
+    let effective_commit_prompt = subcmd_commit_prompt
+        .or_else(|| inv.commit_prompt.clone())
+        .or_else(|| default_commit_prompt.map(str::to_owned))
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
 
     let model_opt = match build_chat_model(inv, default_model) {
         Ok(m) => m,
@@ -857,6 +962,7 @@ fn run_chat_commit(
         model.as_ref(),
         cwd.to_path_buf(),
         commit_scope,
+        effective_commit_prompt,
         initial_user_message,
         max_bytes,
     )) {
@@ -1481,6 +1587,8 @@ struct ChatReviewArgs {
     rev: Option<String>,
     symmetric_merge_base: bool,
     author: Option<String>,
+    rubric: Option<String>,
+    prompt: Option<String>,
     pathspecs: Vec<String>,
     help: bool,
 }
@@ -1533,6 +1641,20 @@ fn parse_chat_review_args(args: &[OsString]) -> Result<ChatReviewArgs, String> {
                     .ok_or_else(|| "missing value for --author".to_owned())?;
                 parsed.author = Some(val.to_string_lossy().into_owned());
             }
+            "--rubric" | "--review-rubric" | "--review-prompt" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| format!("missing value for {cur}"))?;
+                parsed.rubric = Some(val.to_string_lossy().into_owned());
+            }
+            "-p" | "--prompt" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| "missing value for --prompt".to_owned())?;
+                parsed.prompt = Some(val.to_string_lossy().into_owned());
+            }
             other if other.starts_with("--session=") => {
                 parsed.session = Some(other.trim_start_matches("--session=").to_owned());
             }
@@ -1547,6 +1669,18 @@ fn parse_chat_review_args(args: &[OsString]) -> Result<ChatReviewArgs, String> {
             }
             other if other.starts_with("--author=") => {
                 parsed.author = Some(other.trim_start_matches("--author=").to_owned());
+            }
+            other if other.starts_with("--rubric=") => {
+                parsed.rubric = Some(other.trim_start_matches("--rubric=").to_owned());
+            }
+            other if other.starts_with("--review-rubric=") => {
+                parsed.rubric = Some(other.trim_start_matches("--review-rubric=").to_owned());
+            }
+            other if other.starts_with("--review-prompt=") => {
+                parsed.rubric = Some(other.trim_start_matches("--review-prompt=").to_owned());
+            }
+            other if other.starts_with("--prompt=") => {
+                parsed.prompt = Some(other.trim_start_matches("--prompt=").to_owned());
             }
             other if other.starts_with('-') => {
                 return Err(format!("unknown option `{other}` for `git chat review`"));
@@ -1609,9 +1743,19 @@ fn build_auto_review_mcp_system_prompt(
     target_oid: &str,
     base_label: &str,
     tools: &[ToolDefinition],
+    review_rubric: Option<&str>,
 ) -> String {
     let tool_names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
     let short_target = &target_oid[..target_oid.len().min(12)];
+    let rubric_section = review_rubric
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|r| {
+            format!(
+                "\nReview focus rubric (prioritize evaluating the changes against these criteria):\n{r}\n"
+            )
+        })
+        .unwrap_or_default();
     format!(
         "You are git-chat review, an automated code review assistant connected to a scoped MCP review & Git inspection server.\n\
          You are creating review session `{session}` for commit `{short_target}` compared against `{base_label}`.\n\
@@ -1629,6 +1773,7 @@ fn build_auto_review_mcp_system_prompt(
             - `side`: `\"modified\"` (new file, default) or `\"original\"` (old/base file)\n\
             - `body`: concise, actionable, well-grounded review comment\n\
             (The `session` and `rev` parameters default automatically to `{session}` and `{short_target}`.)\n\
+         {rubric_section}\
          3. Avoid noisy or purely stylistic nitpicks. Only attach comments grounded in actual file contents and line numbers you inspected via MCP tools.\n\
          4. When you have finished inspecting the changes and adding all review comments, reply with a concise overall review summary (plain text with no tool calls).",
         tool_names.join(", ")
@@ -1642,6 +1787,7 @@ fn build_auto_review_initial_user_message(
     target_oid: &str,
     base_label: &str,
     commit_metadata: &str,
+    review_rubric: Option<&str>,
     user_hint: Option<&str>,
     name_status: &str,
     diff_stat: &str,
@@ -1656,6 +1802,14 @@ fn build_auto_review_initial_user_message(
         user.push_str("## Commit Metadata & Message\n```\n");
         user.push_str(commit_metadata.trim());
         user.push_str("\n```\n\n");
+    }
+
+    if let Some(rubric) = review_rubric {
+        if !rubric.trim().is_empty() {
+            user.push_str("## Review Focus Rubric\n");
+            user.push_str(rubric.trim());
+            user.push_str("\n\n");
+        }
     }
 
     if let Some(hint) = user_hint {
@@ -1704,11 +1858,13 @@ fn build_auto_review_initial_user_message(
     user
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_auto_review_mcp_loop(
     model: &dyn ChatModel,
     repo_dir: PathBuf,
     review_scope: AutoReviewScope,
     base_label: String,
+    review_rubric: Option<String>,
     initial_user_message: String,
     max_bytes: usize,
 ) -> Result<String, CommitLoopError> {
@@ -1722,8 +1878,13 @@ async fn run_auto_review_mcp_loop(
         .await
         .map_err(|e| CommitLoopError::Other(format!("failed to list MCP tools: {e}")))?;
 
-    let system_prompt =
-        build_auto_review_mcp_system_prompt(&session, &target_oid, &base_label, &tools);
+    let system_prompt = build_auto_review_mcp_system_prompt(
+        &session,
+        &target_oid,
+        &base_label,
+        &tools,
+        review_rubric.as_deref(),
+    );
     let mut messages = vec![
         ToolChatMessage::System {
             content: system_prompt,
@@ -1784,6 +1945,7 @@ fn run_chat_review(
     inv: &ChatInvocation,
     cwd: &Path,
     default_model: Option<&str>,
+    default_review_rubric: Option<&str>,
     max_bytes: usize,
 ) -> i32 {
     let parsed = match parse_chat_review_args(&inv.git_args[1..]) {
@@ -1800,15 +1962,27 @@ fn run_chat_review(
              Usage:\n  \
                git chat [CHAT_OPTIONS] review [REVIEW_OPTIONS] [[BASE] TARGET | BASE..TARGET | BASE...TARGET] [-- <PATHSPECS>...]\n\n\
              Review Options:\n  \
-               -s, --session <NAME>   Name for the new review session (default: auto-generated `review-<short-oid>`)\n  \
-               -r, --rev, --head <R>  Target commit to review and annotate (default: HEAD)\n  \
-               -b, --base <R>         Base commit to compare against (default: <TARGET>^1)\n      \
-               --author <NAME>    Author name for review comments (default: git user.name)\n\n\
+               -s, --session <NAME>         Name for the new review session (default: auto-generated `review-<short-oid>`)\n  \
+               -r, --rev, --head <R>        Target commit to review and annotate (default: HEAD)\n  \
+               -b, --base <R>               Base commit to compare against (default: <TARGET>^1)\n      \
+               --rubric, --review-rubric <TEXT>  Focus rubric directing what the review evaluates\n      \
+                                            (overrides git config `untangle.reviewRubric` / `review.rubric`)\n  \
+               -p, --prompt <TEXT>          Additional per-review guidance\n      \
+               --author <NAME>              Author name for review comments (default: git user.name)\n\n\
              Defaults to reviewing HEAD against HEAD^1. Warns if the working tree is not clean\n\
              since review annotations are attached to the committed revision.\n",
         );
         return EXIT_OK;
     }
+
+    let effective_rubric = parsed
+        .rubric
+        .clone()
+        .or_else(|| inv.review_rubric.clone())
+        .or_else(|| default_review_rubric.map(str::to_owned))
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+    let effective_hint = parsed.prompt.as_deref().or(inv.prompt.as_deref());
 
     let target_label = parsed.rev.clone().unwrap_or_else(|| "HEAD".to_owned());
     let target_oid = match run_git_capture_owned(
@@ -1956,7 +2130,8 @@ fn run_chat_review(
             &target_oid,
             &base_label,
             &commit_metadata,
-            inv.prompt.as_deref(),
+            effective_rubric.as_deref(),
+            effective_hint,
             &name_status,
             &diff_stat,
             max_bytes,
@@ -1999,7 +2174,8 @@ fn run_chat_review(
         &target_oid,
         &base_label,
         &commit_metadata,
-        inv.prompt.as_deref(),
+        effective_rubric.as_deref(),
+        effective_hint,
         &name_status,
         &diff_stat,
         max_bytes,
@@ -2029,6 +2205,7 @@ fn run_chat_review(
         cwd.to_path_buf(),
         auto_scope,
         base_label,
+        effective_rubric,
         initial_user_message,
         max_bytes,
     )) {

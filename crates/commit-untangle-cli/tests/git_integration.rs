@@ -2782,3 +2782,219 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
         "original-side selectedText should be extracted from overridden base c1:\n{note2}"
     );
 }
+
+#[test]
+fn test_git_chat_commit_prompt_and_review_rubric_config_and_cli_overrides() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    let repo = init_repo();
+    let r = repo.path();
+
+    fs::write(r.join("app.rs"), "fn main() { println!(\"v1\"); }\n").unwrap();
+    git(r, &["add", "app.rs"]);
+    git(r, &["commit", "-m", "init"]);
+
+    // Configure multi-line commit prompt and review rubric in local git config
+    git(
+        r,
+        &[
+            "config",
+            "--local",
+            "untangle.commitPrompt",
+            "Always prefix subject with [TEAM].\nInclude a Risk section in the body.",
+        ],
+    );
+    git(
+        r,
+        &[
+            "config",
+            "--local",
+            "review.rubric",
+            "1. Check panic safety.\n2. Check integer overflow.",
+        ],
+    );
+
+    // Stage a change for commit tests
+    fs::write(r.join("app.rs"), "fn main() { println!(\"v2\"); }\n").unwrap();
+    git(r, &["add", "app.rs"]);
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        // 4 requests:
+        // 0: commit --dry-run (uses git config untangle.commitPrompt)
+        // 1: commit --commit-prompt "..." (CLI override replaces git config)
+        // 2: review (uses git config review.rubric)
+        // 3: review --rubric "..." (CLI override replaces git config)
+        for round in 0..4 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+                .ok();
+            let mut req_bytes = Vec::new();
+            let mut chunk = [0u8; 8192];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        req_bytes.extend_from_slice(&chunk[..n]);
+                        let text = String::from_utf8_lossy(&req_bytes);
+                        if let Some(hdr_end) = text.find("\r\n\r\n") {
+                            let cl = text[..hdr_end]
+                                .lines()
+                                .find_map(|l| {
+                                    l.to_ascii_lowercase()
+                                        .strip_prefix("content-length:")
+                                        .and_then(|v| v.trim().parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if req_bytes.len() >= hdr_end + 4 + cl {
+                                break;
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            let req_str = String::from_utf8_lossy(&req_bytes);
+
+            let envelope = match round {
+                0 => {
+                    assert!(
+                        req_str.contains("Always prefix subject with [TEAM].")
+                            && req_str.contains("Include a Risk section in the body."),
+                        "git config untangle.commitPrompt must reach commit LLM prompt:\n{req_str}"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_c0",
+                            "name": "commit",
+                            "input": { "subject": "[TEAM] bump app to v2", "body": "Risk: low" }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                }
+                1 => {
+                    assert!(
+                        req_str.contains("CLI_COMMIT_STYLE_OVERRIDE"),
+                        "CLI --commit-prompt must reach commit LLM prompt:\n{req_str}"
+                    );
+                    assert!(
+                        !req_str.contains("Always prefix subject with [TEAM]."),
+                        "CLI --commit-prompt must override git config:\n{req_str}"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "tool_use",
+                            "id": "tu_c1",
+                            "name": "commit",
+                            "input": { "subject": "chore: v2 override", "body": "" }
+                        }],
+                        "stop_reason": "tool_use"
+                    })
+                }
+                2 => {
+                    assert!(
+                        req_str.contains("1. Check panic safety.")
+                            && req_str.contains("2. Check integer overflow."),
+                        "git config review.rubric must reach review LLM prompt:\n{req_str}"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "text",
+                            "text": "Checked panic safety and integer overflow: LGTM."
+                        }],
+                        "stop_reason": "end_turn"
+                    })
+                }
+                _ => {
+                    assert!(
+                        req_str.contains("CLI_RUBRIC_SECURITY_ONLY"),
+                        "CLI --rubric must reach review LLM prompt:\n{req_str}"
+                    );
+                    assert!(
+                        !req_str.contains("1. Check panic safety."),
+                        "CLI --rubric must override git config:\n{req_str}"
+                    );
+                    serde_json::json!({
+                        "content": [{
+                            "type": "text",
+                            "text": "Security-only rubric review complete."
+                        }],
+                        "stop_reason": "end_turn"
+                    })
+                }
+            }
+            .to_string();
+
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                envelope.len(),
+                envelope
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+
+    // 1. Commit dry-run picks up git config untangle.commitPrompt
+    let out0 = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args(["--model", "anthropic::claude-sonnet-4-5", "commit", "--dry-run"])
+        .output()
+        .unwrap();
+    assert_eq!(out0.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out0.stderr));
+    assert!(String::from_utf8_lossy(&out0.stdout).contains("[TEAM] bump app to v2"));
+
+    // 2. Commit with subcommand `--commit-prompt` overrides git config and commits cleanly
+    let out1 = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args([
+            "--model",
+            "anthropic::claude-sonnet-4-5",
+            "commit",
+            "--commit-prompt",
+            "CLI_COMMIT_STYLE_OVERRIDE",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out1.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out1.stderr));
+    assert_eq!(git(r, &["log", "-1", "--format=%s"]), "chore: v2 override");
+
+    // 3. Review picks up git config review.rubric
+    let out2 = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args(["--model", "anthropic::claude-sonnet-4-5", "review"])
+        .output()
+        .unwrap();
+    assert_eq!(out2.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out2.stderr));
+    assert!(String::from_utf8_lossy(&out2.stdout).contains("Checked panic safety"));
+
+    // 4. Review with `--rubric` overrides git config review.rubric
+    let out3 = Command::new(bin_git_chat())
+        .current_dir(r)
+        .env("ANTHROPIC_API_KEY", "test-key")
+        .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
+        .args([
+            "--model",
+            "anthropic::claude-sonnet-4-5",
+            "review",
+            "--rubric",
+            "CLI_RUBRIC_SECURITY_ONLY",
+        ])
+        .output()
+        .unwrap();
+    let _ = server.join();
+    assert_eq!(out3.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out3.stderr));
+    assert!(String::from_utf8_lossy(&out3.stdout).contains("Security-only rubric review complete."));
+}

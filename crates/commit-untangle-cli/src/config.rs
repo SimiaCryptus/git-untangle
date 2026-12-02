@@ -18,6 +18,8 @@ pub struct ChatDefaults {
     pub model: Option<String>,
     pub use_llm: Option<bool>,
     pub max_bytes: usize,
+    pub commit_prompt: Option<String>,
+    pub review_rubric: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -190,6 +192,8 @@ struct PartialConfig {
     max_cluster_size: Option<usize>,
     max_llm_ops: Option<usize>,
     chat_max_bytes: Option<usize>,
+    commit_prompt: Option<String>,
+    review_rubric: Option<String>,
 }
 
 impl PartialConfig {
@@ -233,6 +237,12 @@ impl PartialConfig {
         if self.chat_max_bytes.is_none() {
             self.chat_max_bytes = lower.chat_max_bytes;
         }
+        if self.commit_prompt.is_none() {
+            self.commit_prompt = lower.commit_prompt;
+        }
+        if self.review_rubric.is_none() {
+            self.review_rubric = lower.review_rubric;
+        }
     }
 }
 
@@ -248,7 +258,13 @@ fn is_forbidden_credential_key(key: &str) -> bool {
 fn load_git_config_layer(repo_dir: &Path, scope_flag: &str) -> Result<PartialConfig, String> {
     let out = Command::new("git")
         .current_dir(repo_dir)
-        .args(["config", scope_flag, "--get-regexp", r"^untangle\."])
+        .args([
+            "config",
+            scope_flag,
+            "--null",
+            "--get-regexp",
+            r"^(untangle|chat|review)\.",
+        ])
         .env("GIT_TERMINAL_PROMPT", "0")
         .output();
 
@@ -261,83 +277,122 @@ fn load_git_config_layer(repo_dir: &Path, scope_flag: &str) -> Result<PartialCon
 
     let text = String::from_utf8_lossy(&output.stdout);
     let mut cfg = PartialConfig::default();
-    for line in text.lines() {
-        let Some((raw_key, raw_val)) = line.split_once(char::is_whitespace) else {
+    for entry in text.split('\0') {
+        if entry.is_empty() {
+            continue;
+        }
+        let Some((raw_key, raw_val)) = entry.split_once('\n') else {
             continue;
         };
-        let key = raw_key
-            .trim()
-            .strip_prefix("untangle.")
-            .unwrap_or(raw_key.trim());
+        let full_key = raw_key.trim();
         let val = raw_val.trim();
 
-        if is_forbidden_credential_key(key) {
-            return Err(format!(
-                "refusing API credential in git config key `untangle.{key}`; store credentials in environment variables instead"
-            ));
-        }
+        if let Some(key) = full_key.strip_prefix("untangle.") {
+            if is_forbidden_credential_key(key) {
+                return Err(format!(
+                    "refusing API credential in git config key `untangle.{key}`; store credentials in environment variables instead"
+                ));
+            }
 
-        match key.to_ascii_lowercase().as_str() {
-            "usellm" | "use-llm" | "use_llm" => {
-                cfg.use_llm = Some(parse_bool(val)?);
+            match key.to_ascii_lowercase().as_str() {
+                "usellm" | "use-llm" | "use_llm" => {
+                    cfg.use_llm = Some(parse_bool(val)?);
+                }
+                "model" => cfg.model = Some(val.to_owned()),
+                "verifycommand" | "verify-command" | "verify_command" => {
+                    cfg.verify_command = Some(val.to_owned());
+                }
+                "verifytimeout" | "verify-timeout" | "verify_timeout" => {
+                    cfg.verify_timeout_secs = Some(
+                        val.parse()
+                            .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
+                    );
+                }
+                "maxretries" | "max-retries" | "max_retries" => {
+                    cfg.max_retries = Some(
+                        val.parse()
+                            .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
+                    );
+                }
+                "emit" => cfg.emit = Some(val.to_owned()),
+                "branchprefix" | "branch-prefix" | "branch_prefix" => {
+                    cfg.branch_prefix = Some(val.to_owned());
+                }
+                "mechanicalplacement" | "mechanical-placement" | "mechanical_placement" => {
+                    cfg.mechanical_placement = Some(val.to_owned());
+                }
+                "similaritythreshold"
+                | "similarity-threshold"
+                | "similarity_threshold"
+                | "similarity" => {
+                    cfg.similarity_threshold = Some(
+                        val.parse()
+                            .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
+                    );
+                }
+                "bulkmin" | "bulk-min" | "bulk_min" => {
+                    cfg.bulk_min = Some(
+                        val.parse()
+                            .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
+                    );
+                }
+                "maxclustersize" | "max-cluster-size" | "max_cluster_size" => {
+                    cfg.max_cluster_size = Some(
+                        val.parse()
+                            .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
+                    );
+                }
+                "maxllmops" | "max-llm-ops" | "max_llm_ops" => {
+                    cfg.max_llm_ops = Some(
+                        val.parse()
+                            .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
+                    );
+                }
+                "chatmaxbytes" | "chat-max-bytes" | "chat_max_bytes" => {
+                    cfg.chat_max_bytes = Some(
+                        val.parse()
+                            .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
+                    );
+                }
+                "commitprompt" | "commit-prompt" | "commit_prompt" => {
+                    cfg.commit_prompt = Some(val.to_owned());
+                }
+                "reviewrubric"
+                | "review-rubric"
+                | "review_rubric"
+                | "reviewprompt"
+                | "review-prompt"
+                | "review_prompt" => {
+                    cfg.review_rubric = Some(val.to_owned());
+                }
+                _ => {}
             }
-            "model" => cfg.model = Some(val.to_owned()),
-            "verifycommand" | "verify-command" | "verify_command" => {
-                cfg.verify_command = Some(val.to_owned());
+        } else if let Some(key) = full_key.strip_prefix("chat.") {
+            match key.to_ascii_lowercase().as_str() {
+                "commitprompt" | "commit-prompt" | "commit_prompt" => {
+                    cfg.commit_prompt = Some(val.to_owned());
+                }
+                "reviewrubric"
+                | "review-rubric"
+                | "review_rubric"
+                | "reviewprompt"
+                | "review-prompt"
+                | "review_prompt" => {
+                    cfg.review_rubric = Some(val.to_owned());
+                }
+                _ => {}
             }
-            "verifytimeout" | "verify-timeout" | "verify_timeout" => {
-                cfg.verify_timeout_secs = Some(
-                    val.parse()
-                        .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
-                );
+        } else if let Some(key) = full_key.strip_prefix("review.") {
+            match key.to_ascii_lowercase().as_str() {
+                "rubric"
+                | "prompt"
+                | "focusrubric"
+                | "focus-rubric"
+                | "focus_rubric" => {
+                    cfg.review_rubric = Some(val.to_owned());
+                }
+                _ => {}
             }
-            "maxretries" | "max-retries" | "max_retries" => {
-                cfg.max_retries = Some(
-                    val.parse()
-                        .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
-                );
-            }
-            "emit" => cfg.emit = Some(val.to_owned()),
-            "branchprefix" | "branch-prefix" | "branch_prefix" => {
-                cfg.branch_prefix = Some(val.to_owned());
-            }
-            "mechanicalplacement" | "mechanical-placement" | "mechanical_placement" => {
-                cfg.mechanical_placement = Some(val.to_owned());
-            }
-            "similaritythreshold"
-            | "similarity-threshold"
-            | "similarity_threshold"
-            | "similarity" => {
-                cfg.similarity_threshold = Some(
-                    val.parse()
-                        .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
-                );
-            }
-            "bulkmin" | "bulk-min" | "bulk_min" => {
-                cfg.bulk_min = Some(
-                    val.parse()
-                        .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
-                );
-            }
-            "maxclustersize" | "max-cluster-size" | "max_cluster_size" => {
-                cfg.max_cluster_size = Some(
-                    val.parse()
-                        .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
-                );
-            }
-            "maxllmops" | "max-llm-ops" | "max_llm_ops" => {
-                cfg.max_llm_ops = Some(
-                    val.parse()
-                        .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
-                );
-            }
-            "chatmaxbytes" | "chat-max-bytes" | "chat_max_bytes" => {
-                cfg.chat_max_bytes = Some(
-                    val.parse()
-                        .map_err(|_| format!("invalid untangle.{key}: {val}"))?,
-                );
-            }
-            _ => {}
         }
     }
     Ok(cfg)
@@ -404,6 +459,12 @@ fn load_xdg_toml_layer() -> Result<PartialConfig, String> {
             }
             "chat_max_bytes" => {
                 cfg.chat_max_bytes = item.as_integer().and_then(|v| usize::try_from(v).ok());
+            }
+            "commit_prompt" => {
+                cfg.commit_prompt = item.as_str().map(str::to_owned);
+            }
+            "review_rubric" | "review_prompt" => {
+                cfg.review_rubric = item.as_str().map(str::to_owned);
             }
             _ => {}
         }
@@ -504,10 +565,31 @@ pub fn resolve_chat_defaults(repo_dir: &Path) -> Result<ChatDefaults, String> {
         .unwrap_or(DEFAULT_CHAT_MAX_BYTES)
         .clamp(MIN_CHAT_MAX_BYTES, MAX_CHAT_MAX_BYTES);
 
+    let env_commit_prompt = std::env::var("GIT_CHAT_COMMIT_PROMPT")
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+    let env_review_rubric = std::env::var("GIT_CHAT_REVIEW_RUBRIC")
+        .ok()
+        .or_else(|| std::env::var("GIT_CHAT_REVIEW_PROMPT").ok())
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+
+    let commit_prompt = layered
+        .commit_prompt
+        .filter(|s| !s.trim().is_empty())
+        .or(env_commit_prompt);
+    let review_rubric = layered
+        .review_rubric
+        .filter(|s| !s.trim().is_empty())
+        .or(env_review_rubric);
+
     Ok(ChatDefaults {
         model: layered.model.filter(|s| !s.trim().is_empty()),
         use_llm: layered.use_llm,
         max_bytes,
+        commit_prompt,
+        review_rubric,
     })
 }
 

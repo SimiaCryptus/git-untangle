@@ -220,7 +220,9 @@ where
                  Chat Options (place before <git-command>):\n  \
                  -m, --model <PROVIDER::ID>   LLM provider and model\n      \
                  --max-bytes <N>          Max bytes of Git output captured into chat context [default: 20480]\n  \
-                 -p, --prompt <QUESTION>      Ask an initial question (or provide commit message guidance)\n      \
+                 -p, --prompt <QUESTION>      Ask an initial question (or provide per-invocation commit/review guidance)\n      \
+                 --commit-prompt <TEXT>   Direct `git chat commit` description style (overrides `untangle.commitPrompt` / `chat.commitPrompt`)\n      \
+                 --review-rubric <TEXT>   Focus rubric for `git chat review` (overrides `untangle.reviewRubric` / `review.rubric`; alias: `--rubric`)\n      \
                  --one-shot               Exit after answering --prompt\n      \
                  --no-chat                Run <git-command> directly without starting chat\n      \
                  --record-llm <PATH>      Record chat turns to a JSONL cassette\n      \
