@@ -80,10 +80,12 @@ git review rm <ID> [-s|--session <NAME>] [-r|--rev <REV>] [--json]
 ### `list` / `show`
 
 ```bash
-git review list [-s|--session <NAME>] [--all] [-r|--rev <REV>] [--include-parent] [-p|--path <PATH>] [--side <original|modified>] [--json]
+git review list [-s|--session <NAME>] [--all] [-r|--rev <REV>] [--include-parent] [-p|--path <PATH>] [--side <original|modified>] [--author <AUTHOR>] [-g|--grep <QUERY>] [-n|--limit <N>] [-f|--format <text|markdown|compact|json>] [--oneline] [-U|--context <N>] [--no-code] [--group-by <none|file|commit|session>] [--sort <location|created|updated|session|commit>] [--full-ids] [--no-author] [--json]
 git review show [REV] [-s|--session <NAME>] [--all] [-p|--path <PATH>] [--side <original|modified>] [--include-parent] [--raw] [--json]
 ```
 
+- By default, `list` (`ls`) quotes the related code lines (with line numbers) and prints the full comment body. Use `-U`/`--context <N>` to include surrounding lines, `--no-code` to hide code quotes, `--oneline` (or `--format compact`) for single-line summaries, or `--format markdown` (`md`) for Markdown with fenced code blocks.
+- Supports grouping (`--group-by file|commit|session`), sorting (`--sort location|created|updated|session|commit`), filtering (`--author`, `-g`/`--grep`, `-n`/`--limit`), `--full-ids`, and `--no-author`.
 - When `--rev` is set on `list` (or on `show`), `--include-parent` also includes the parent commit's `modified` comments to mirror two-pane diff behavior.
 - `show --raw` prints the raw stored JSON note payload(s).
 

@@ -4,7 +4,7 @@ use std::io::{self, Read};
 use std::path::PathBuf;
 
 use anyhow::{bail, Result};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use commit_untangle_core::review::{
     extract_selected_text, format_span, generate_uuid_v4, normalize_repo_path,
     normalize_review_session_name, now_epoch_ms, parse_review_note_payload, parse_span,
@@ -242,6 +242,46 @@ pub struct ReviewRmArgs {
     pub json: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ReviewListFormat {
+    /// Human- and agent-readable multi-line output with quoted code (default)
+    Text,
+    /// Structured Markdown with fenced code blocks
+    #[value(alias = "md")]
+    Markdown,
+    /// Single-line compact summary per comment (no code quote)
+    #[value(alias = "oneline")]
+    Compact,
+    /// JSON output (same as --json)
+    Json,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ReviewGroupBy {
+    /// Flat list (default)
+    None,
+    /// Group comments by repository-relative file path
+    File,
+    /// Group comments by commit OID
+    Commit,
+    /// Group comments by review session name
+    Session,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ReviewSortBy {
+    /// Sort by file path, start line, start column, then creation time (default)
+    Location,
+    /// Sort by creation timestamp (oldest first)
+    Created,
+    /// Sort by last update timestamp (most recently updated first)
+    Updated,
+    /// Sort by review session, then file path and line
+    Session,
+    /// Sort by commit OID, then file path and line
+    Commit,
+}
+
 #[derive(Debug, Args)]
 pub struct ReviewListArgs {
     /// Filter to a specific review session
@@ -268,7 +308,51 @@ pub struct ReviewListArgs {
     #[arg(long = "side")]
     pub side: Option<ReviewCommentSide>,
 
-    /// Emit JSON output
+    /// Filter by author name (case-insensitive substring match)
+    #[arg(long = "author")]
+    pub author: Option<String>,
+
+    /// Filter comments matching text in body, path, or quoted code (case-insensitive substring)
+    #[arg(short = 'g', long = "grep", value_name = "QUERY")]
+    pub grep: Option<String>,
+
+    /// Limit the maximum number of comments displayed
+    #[arg(short = 'n', long = "limit")]
+    pub limit: Option<usize>,
+
+    /// Output format (text, markdown/md, compact/oneline, json)
+    #[arg(short = 'f', long = "format", value_enum, default_value_t = ReviewListFormat::Text)]
+    pub format: ReviewListFormat,
+
+    /// Shorthand for --format compact (single-line summary without quoted code)
+    #[arg(long = "oneline")]
+    pub oneline: bool,
+
+    /// Number of surrounding context lines before and after the commented span when quoting code
+    #[arg(short = 'U', long = "context", default_value_t = 0)]
+    pub context: u32,
+
+    /// Do not quote the related code lines (code is quoted by default in text/markdown formats)
+    #[arg(long = "no-code", visible_alias = "no-quote")]
+    pub no_code: bool,
+
+    /// Group output by file, commit, or session
+    #[arg(long = "group-by", value_enum, default_value_t = ReviewGroupBy::None)]
+    pub group_by: ReviewGroupBy,
+
+    /// Sort comments by location, created, updated, session, or commit
+    #[arg(long = "sort", value_enum, default_value_t = ReviewSortBy::Location)]
+    pub sort: ReviewSortBy,
+
+    /// Show full comment UUIDs and commit hashes instead of abbreviated prefixes
+    #[arg(long = "full-ids")]
+    pub full_ids: bool,
+
+    /// Omit author names from text/markdown output
+    #[arg(long = "no-author")]
+    pub no_author: bool,
+
+    /// Emit JSON output (alias for --format json)
     #[arg(long = "json")]
     pub json: bool,
 }
@@ -1110,7 +1194,7 @@ fn cmd_list(backend: &GitCliBackend, args: ReviewListArgs) -> Result<i32> {
     };
 
     let data = load_all_review_data(backend, session_filter.as_deref())?;
-    let filtered_comments = filter_comments(
+    let mut filtered_comments = filter_comments(
         backend,
         data.comments,
         rev_oid.as_deref(),
@@ -1119,19 +1203,132 @@ fn cmd_list(backend: &GitCliBackend, args: ReviewListArgs) -> Result<i32> {
         args.side,
     )?;
 
-    if args.json {
+    if let Some(ref author_q) = args.author {
+        let needle = author_q.trim().to_ascii_lowercase();
+        if !needle.is_empty() {
+            filtered_comments.retain(|c| c.author.to_ascii_lowercase().contains(&needle));
+        }
+    }
+
+    if let Some(ref grep_q) = args.grep {
+        let needle = grep_q.trim().to_ascii_lowercase();
+        if !needle.is_empty() {
+            filtered_comments.retain(|c| {
+                c.body.to_ascii_lowercase().contains(&needle)
+                    || c.path.to_ascii_lowercase().contains(&needle)
+                    || c.selected_text
+                        .as_deref()
+                        .map(|s| s.to_ascii_lowercase().contains(&needle))
+                        .unwrap_or(false)
+            });
+        }
+    }
+
+    sort_review_comments(&mut filtered_comments, args.sort);
+
+    if let Some(limit) = args.limit {
+        filtered_comments.truncate(limit);
+    }
+
+    let effective_format = if args.json {
+        ReviewListFormat::Json
+    } else if args.oneline {
+        ReviewListFormat::Compact
+    } else {
+        args.format
+    };
+
+    if effective_format == ReviewListFormat::Json {
         let out = ReviewData {
             sessions: data.sessions,
             comments: filtered_comments,
         };
         println!("{}", serde_json::to_string_pretty(&out)?);
-    } else if filtered_comments.is_empty() {
+        return Ok(EXIT_OK);
+    }
+
+    if filtered_comments.is_empty() {
         println!("No matching review comments.");
+        return Ok(EXIT_OK);
+    }
+
+    let mut blob_cache: HashMap<(String, String), Option<String>> = HashMap::new();
+    let mut parent_cache: HashMap<String, Option<String>> = HashMap::new();
+    let mut subject_cache: HashMap<String, String> = HashMap::new();
+
+    let render_opts = ListRenderOptions {
+        format: effective_format,
+        include_code: !args.no_code && effective_format != ReviewListFormat::Compact,
+        context: args.context,
+        full_ids: args.full_ids,
+        include_author: !args.no_author,
+    };
+
+    if args.group_by == ReviewGroupBy::None {
+        for (idx, c) in filtered_comments.iter().enumerate() {
+            if idx > 0 && effective_format != ReviewListFormat::Compact {
+                println!();
+            }
+            print_list_comment(backend, &mut blob_cache, &mut parent_cache, c, &render_opts);
+        }
     } else {
+        // Group while preserving encounter order (after sorting).
+        let mut group_order: Vec<String> = Vec::new();
+        let mut groups: HashMap<String, Vec<&ReviewComment>> = HashMap::new();
         for c in &filtered_comments {
-            print_comment_summary(c);
+            let key = match args.group_by {
+                ReviewGroupBy::File => c.path.clone(),
+                ReviewGroupBy::Commit => c.commit_oid.clone(),
+                ReviewGroupBy::Session => c.session.clone(),
+                ReviewGroupBy::None => unreachable!(),
+            };
+            if !groups.contains_key(&key) {
+                group_order.push(key.clone());
+            }
+            groups.entry(key).or_default().push(c);
+        }
+
+        for (g_idx, key) in group_order.iter().enumerate() {
+            let items = &groups[key];
+            if g_idx > 0 {
+                println!();
+            }
+            let heading = match args.group_by {
+                ReviewGroupBy::File => format!("{key} ({} comment(s))", items.len()),
+                ReviewGroupBy::Session => format!("session `{key}` ({} comment(s))", items.len()),
+                ReviewGroupBy::Commit => {
+                    let display_oid = if args.full_ids {
+                        key.as_str()
+                    } else {
+                        &key[..key.len().min(10)]
+                    };
+                    let subj = subject_cache
+                        .entry(key.clone())
+                        .or_insert_with(|| backend.commit_subject(key).unwrap_or_default());
+                    if subj.is_empty() {
+                        format!("commit {display_oid} ({} comment(s))", items.len())
+                    } else {
+                        format!("commit {display_oid} {subj} ({} comment(s))", items.len())
+                    }
+                }
+                ReviewGroupBy::None => unreachable!(),
+            };
+
+            match effective_format {
+                ReviewListFormat::Markdown => println!("## {heading}\n"),
+                ReviewListFormat::Text | ReviewListFormat::Compact => println!("=== {heading} ==="),
+                ReviewListFormat::Json => unreachable!(),
+            }
+
+            for (idx, c) in items.iter().enumerate() {
+                if idx > 0 && effective_format != ReviewListFormat::Compact {
+                    println!();
+                }
+                print_list_comment(backend, &mut blob_cache, &mut parent_cache, c, &render_opts);
+            }
         }
     }
+
     Ok(EXIT_OK)
 }
 
@@ -1495,15 +1692,228 @@ fn cmd_recollect(backend: &GitCliBackend, args: ReviewRecollectArgs) -> Result<i
     Ok(EXIT_OK)
 }
 
-fn print_comment_summary(c: &ReviewComment) {
-    let short_oid = &c.commit_oid[..c.commit_oid.len().min(10)];
-    let short_id = &c.id[..c.id.len().min(8)];
+struct ListRenderOptions {
+    format: ReviewListFormat,
+    include_code: bool,
+    context: u32,
+    full_ids: bool,
+    include_author: bool,
+}
+
+fn sort_review_comments(comments: &mut [ReviewComment], sort: ReviewSortBy) {
+    match sort {
+        ReviewSortBy::Location => comments.sort_by(|a, b| {
+            a.path
+                .cmp(&b.path)
+                .then_with(|| a.start_line.cmp(&b.start_line))
+                .then_with(|| a.start_column.cmp(&b.start_column))
+                .then_with(|| a.created_at.cmp(&b.created_at))
+                .then_with(|| a.id.cmp(&b.id))
+        }),
+        ReviewSortBy::Created => comments.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then_with(|| a.path.cmp(&b.path))
+                .then_with(|| a.start_line.cmp(&b.start_line))
+        }),
+        ReviewSortBy::Updated => comments.sort_by(|a, b| {
+            let ta = a.updated_at.unwrap_or(a.created_at);
+            let tb = b.updated_at.unwrap_or(b.created_at);
+            tb.cmp(&ta)
+                .then_with(|| a.path.cmp(&b.path))
+                .then_with(|| a.start_line.cmp(&b.start_line))
+        }),
+        ReviewSortBy::Session => comments.sort_by(|a, b| {
+            a.session
+                .cmp(&b.session)
+                .then_with(|| a.path.cmp(&b.path))
+                .then_with(|| a.start_line.cmp(&b.start_line))
+                .then_with(|| a.created_at.cmp(&b.created_at))
+        }),
+        ReviewSortBy::Commit => comments.sort_by(|a, b| {
+            a.commit_oid
+                .cmp(&b.commit_oid)
+                .then_with(|| a.path.cmp(&b.path))
+                .then_with(|| a.start_line.cmp(&b.start_line))
+                .then_with(|| a.created_at.cmp(&b.created_at))
+        }),
+    }
+}
+
+fn resolve_code_quote_lines(
+    backend: &GitCliBackend,
+    blob_cache: &mut HashMap<(String, String), Option<String>>,
+    parent_cache: &mut HashMap<String, Option<String>>,
+    c: &ReviewComment,
+    context: u32,
+) -> Vec<(u32, String, bool)> {
+    let target_oid = match c.side {
+        ReviewCommentSide::Modified => Some(c.commit_oid.clone()),
+        ReviewCommentSide::Original => parent_cache
+            .entry(c.commit_oid.clone())
+            .or_insert_with(|| backend.parent_commit_oid(&c.commit_oid).ok().flatten())
+            .clone(),
+    };
+
+    if let Some(oid) = target_oid {
+        let key = (oid.clone(), c.path.clone());
+        let blob_opt = blob_cache
+            .entry(key)
+            .or_insert_with(|| backend.read_blob_at_commit(&oid, &c.path).ok().flatten());
+        if let Some(ref content) = blob_opt {
+            let lines: Vec<&str> = content.lines().collect();
+            if !lines.is_empty() && c.start_line >= 1 {
+                let start = c.start_line.saturating_sub(context).max(1) as usize;
+                let end = (c.end_line.max(c.start_line).saturating_add(context) as usize)
+                    .min(lines.len());
+                if start <= end && start <= lines.len() {
+                    let mut out = Vec::with_capacity(end - start + 1);
+                    for (idx, line) in lines[start - 1..end].iter().enumerate() {
+                        let line_no = (start + idx) as u32;
+                        let in_span = line_no >= c.start_line && line_no <= c.end_line.max(c.start_line);
+                        out.push((line_no, (*line).to_owned(), in_span));
+                    }
+                    return out;
+                }
+            }
+        }
+    }
+
+    if let Some(ref excerpt) = c.selected_text {
+        return excerpt
+            .lines()
+            .enumerate()
+            .map(|(idx, line)| (c.start_line.saturating_add(idx as u32), line.to_owned(), true))
+            .collect();
+    }
+
+    Vec::new()
+}
+
+fn infer_code_fence_lang(path: &str) -> &'static str {
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "rs" => "rust",
+        "ts" | "tsx" => "typescript",
+        "js" | "jsx" | "mjs" | "cjs" => "javascript",
+        "py" => "python",
+        "go" => "go",
+        "java" => "java",
+        "c" | "h" => "c",
+        "cc" | "cpp" | "cxx" | "hpp" => "cpp",
+        "sh" | "bash" | "zsh" => "bash",
+        "json" => "json",
+        "toml" => "toml",
+        "yaml" | "yml" => "yaml",
+        "md" => "markdown",
+        "html" | "htm" => "html",
+        "css" => "css",
+        "sql" => "sql",
+        _ => "",
+    }
+}
+
+fn print_list_comment(
+    backend: &GitCliBackend,
+    blob_cache: &mut HashMap<(String, String), Option<String>>,
+    parent_cache: &mut HashMap<String, Option<String>>,
+    c: &ReviewComment,
+    opts: &ListRenderOptions,
+) {
+    let display_oid = if opts.full_ids {
+        c.commit_oid.as_str()
+    } else {
+        &c.commit_oid[..c.commit_oid.len().min(10)]
+    };
+    let display_id = if opts.full_ids {
+        c.id.as_str()
+    } else {
+        &c.id[..c.id.len().min(8)]
+    };
     let span = format_span(c.start_line, c.start_column, c.end_line, c.end_column);
-    let first_line = c.body.lines().next().unwrap_or("");
-    println!(
-        "[{short_id}] ({}) {short_oid} {}:{} ({}) — {}: {}",
-        c.session, c.path, span, c.side, c.author, first_line
-    );
+
+    match opts.format {
+        ReviewListFormat::Compact => {
+            let first_line = c.body.lines().next().unwrap_or("");
+            if opts.include_author {
+                println!(
+                    "[{display_id}] ({}) {display_oid} {}:{} ({}) — {}: {}",
+                    c.session, c.path, span, c.side, c.author, first_line
+                );
+            } else {
+                println!(
+                    "[{display_id}] ({}) {display_oid} {}:{} ({}) — {}",
+                    c.session, c.path, span, c.side, first_line
+                );
+            }
+        }
+        ReviewListFormat::Text => {
+            if opts.include_author {
+                println!(
+                    "[{display_id}] ({}) {display_oid} {}:{} ({}) — {}",
+                    c.session, c.path, span, c.side, c.author
+                );
+            } else {
+                println!(
+                    "[{display_id}] ({}) {display_oid} {}:{} ({})",
+                    c.session, c.path, span, c.side
+                );
+            }
+            if opts.include_code {
+                let code_lines =
+                    resolve_code_quote_lines(backend, blob_cache, parent_cache, c, opts.context);
+                if !code_lines.is_empty() {
+                    let max_no = code_lines.last().map(|(n, _, _)| *n).unwrap_or(1);
+                    let width = max_no.to_string().len();
+                    for (line_no, text, in_span) in &code_lines {
+                        if opts.context > 0 {
+                            let marker = if *in_span { '>' } else { ' ' };
+                            println!("  {marker} {line_no:>width$} | {text}");
+                        } else {
+                            println!("  {line_no:>width$} | {text}");
+                        }
+                    }
+                }
+            }
+            for line in c.body.lines() {
+                println!("  > {line}");
+            }
+        }
+        ReviewListFormat::Markdown => {
+            let author_part = if opts.include_author {
+                format!(" — {}", c.author)
+            } else {
+                String::new()
+            };
+            println!(
+                "### `{}`:{} (`{}`, `{display_oid}`, `{}` [{}]){author_part}",
+                c.path, span, c.side, c.session, display_id
+            );
+            if opts.include_code {
+                let code_lines =
+                    resolve_code_quote_lines(backend, blob_cache, parent_cache, c, opts.context);
+                if !code_lines.is_empty() {
+                    let lang = infer_code_fence_lang(&c.path);
+                    let max_no = code_lines.last().map(|(n, _, _)| *n).unwrap_or(1);
+                    let width = max_no.to_string().len();
+                    println!();
+                    println!("```{lang}");
+                    for (line_no, text, in_span) in &code_lines {
+                        if opts.context > 0 {
+                            let marker = if *in_span { '>' } else { ' ' };
+                            println!("{marker} {line_no:>width$} | {text}");
+                        } else {
+                            println!("{line_no:>width$} | {text}");
+                        }
+                    }
+                    println!("```");
+                }
+            }
+            println!();
+            println!("{}", c.body);
+        }
+        ReviewListFormat::Json => unreachable!(),
+    }
 }
 
 fn print_comment_detailed(c: &ReviewComment) {

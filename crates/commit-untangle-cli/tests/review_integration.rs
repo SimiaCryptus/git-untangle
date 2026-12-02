@@ -376,3 +376,113 @@ fn git_subcommand_dispatch_completions_and_validation() {
     assert!(man.status.success());
     assert!(String::from_utf8_lossy(&man.stdout).contains(".TH GIT-REVIEW 1"));
 }
+
+#[test]
+fn list_output_quotes_code_by_default_and_supports_format_context_grouping_and_filters() {
+    let (dir, _c1, c2) = setup_repo();
+    let root = dir.path();
+
+    assert!(run_review(root, &["start", "audit"]).status.success());
+    assert!(run_review(
+        root,
+        &[
+            "add",
+            "-p",
+            "src/config.ts",
+            "-l",
+            "2",
+            "--author",
+            "Alice Reviewer",
+            "-m",
+            "First line of comment.\nSecond line with details.",
+        ],
+    )
+    .status
+    .success());
+    assert!(run_review(
+        root,
+        &[
+            "add",
+            "-p",
+            "src/config.ts",
+            "-l",
+            "2",
+            "--side",
+            "original",
+            "--author",
+            "Bob Security",
+            "-m",
+            "Check dark theme fallback.",
+        ],
+    )
+    .status
+    .success());
+
+    // 1. Default `ls` quotes the related code with line numbers and shows multi-line bodies
+    let default_out = run_review(root, &["ls"]);
+    assert!(default_out.status.success());
+    let default_text = String::from_utf8_lossy(&default_out.stdout);
+    assert!(
+        default_text.contains("2 |   theme: \"light\","),
+        "default output must quote modified code:\n{default_text}"
+    );
+    assert!(
+        default_text.contains("2 |   theme: \"dark\","),
+        "default output must quote original code:\n{default_text}"
+    );
+    assert!(
+        default_text.contains("Second line with details."),
+        "default output must preserve multi-line comment body:\n{default_text}"
+    );
+
+    // 2. `--context 1` (-U 1) includes surrounding lines and marks the commented line with `>`
+    let ctx_out = run_review(root, &["ls", "--side", "modified", "-U", "1"]);
+    assert!(ctx_out.status.success());
+    let ctx_text = String::from_utf8_lossy(&ctx_out.stdout);
+    assert!(ctx_text.contains("1 | export const config = {"));
+    assert!(ctx_text.contains("> 2 |   theme: \"light\","));
+    assert!(ctx_text.contains("3 | };"));
+
+    // 3. `--no-code` suppresses code quotes while keeping comment body
+    let no_code_out = run_review(root, &["ls", "--no-code", "--no-author"]);
+    assert!(no_code_out.status.success());
+    let no_code_text = String::from_utf8_lossy(&no_code_out.stdout);
+    assert!(!no_code_text.contains("theme: \"light\""));
+    assert!(!no_code_text.contains("Alice Reviewer"));
+    assert!(no_code_text.contains("First line of comment."));
+
+    // 4. `--oneline` / `--format compact` produces single-line summaries without code quotes
+    let oneline_out = run_review(root, &["ls", "--oneline"]);
+    assert!(oneline_out.status.success());
+    let oneline_text = String::from_utf8_lossy(&oneline_out.stdout);
+    assert_eq!(oneline_text.lines().count(), 2);
+    assert!(!oneline_text.contains("theme: \"light\""));
+
+    // 5. `--format md --group-by file --full-ids` produces Markdown with fenced typescript blocks
+    let md_out = run_review(
+        root,
+        &["ls", "--format", "md", "--group-by", "file", "--full-ids"],
+    );
+    assert!(md_out.status.success());
+    let md_text = String::from_utf8_lossy(&md_out.stdout);
+    assert!(md_text.contains("## src/config.ts (2 comment(s))"));
+    assert!(md_text.contains("```typescript"));
+    assert!(md_text.contains(&c2));
+
+    // 6. `--author`, `--grep`, and `--limit` filters
+    let author_out = run_review(root, &["ls", "--author", "bob", "--json"]);
+    assert!(author_out.status.success());
+    let author_json: Value = serde_json::from_slice(&author_out.stdout).unwrap();
+    assert_eq!(author_json["comments"].as_array().unwrap().len(), 1);
+    assert_eq!(author_json["comments"][0]["author"], "Bob Security");
+
+    let grep_out = run_review(root, &["ls", "--grep", "dark", "--json"]);
+    assert!(grep_out.status.success());
+    let grep_json: Value = serde_json::from_slice(&grep_out.stdout).unwrap();
+    assert_eq!(grep_json["comments"].as_array().unwrap().len(), 1);
+
+    let limit_out = run_review(root, &["ls", "--limit", "1", "--json"]);
+    assert!(limit_out.status.success());
+    let limit_json: Value = serde_json::from_slice(&limit_out.stdout).unwrap();
+    assert_eq!(limit_json["comments"].as_array().unwrap().len(), 1);
+}
