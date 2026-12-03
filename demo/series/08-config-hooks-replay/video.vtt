@@ -1,18 +1,18 @@
 WEBVTT
 
 1
-00:00:02.918 --> 00:00:13.558
+00:00:02.911 --> 00:00:13.551
 Configure models, verification commands, MCS tool allowlists, and Git hooks visually in GitScope—while keeping credentials safely isolated in environment variables.
 
 2
-00:00:14.059 --> 00:00:24.379
+00:00:14.099 --> 00:00:24.419
 Opening the Config view surfaces repository and global git settings side by side, including untangle.verifyCommand and untangle.mcsAllowTools.
 
 3
-00:00:24.975 --> 00:00:32.655
+00:00:25.034 --> 00:00:32.714
 Switching to the Git Hooks category lets you inspect, edit, or toggle repository hooks like pre-commit directly from the UI.
 
 4
-00:00:33.258 --> 00:00:43.018
+00:00:33.321 --> 00:00:43.081
 Back in the terminal, you can verify effective git config precedence and record or replay LLM cassettes for completely deterministic, offline CI runs.
 

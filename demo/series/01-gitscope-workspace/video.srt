@@ -1,20 +1,20 @@
 1
-00:00:03,381 --> 00:00:13,301
+00:00:03,385 --> 00:00:13,305
 Welcome to GitScope, a dockable visual Git workspace built for deep repository inspection. Every commit, diff, and file is immediately interactive.
 
 2
-00:00:13,990 --> 00:00:22,630
+00:00:13,998 --> 00:00:22,638
 Switch between Columns, Stacked, and Default layouts in one click, or float the Commit Inspector into its own window and dock it right back.
 
 3
-00:00:23,098 --> 00:00:32,138
+00:00:23,113 --> 00:00:32,153
 Step directly between diff hunks with Next change, toggle between Diff and full File mode, and focus the commit graph on a single file's history.
 
 4
-00:00:32,766 --> 00:00:39,166
+00:00:32,798 --> 00:00:39,198
 Compare branches right inside the same History view to inspect ahead and behind commits side by side.
 
 5
-00:00:39,757 --> 00:00:47,677
+00:00:39,797 --> 00:00:47,717
 Finally, open Working files from the floating navigation menu to inspect live unstaged edits alongside your repository tree.
 

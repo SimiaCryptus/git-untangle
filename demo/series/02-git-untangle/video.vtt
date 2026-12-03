@@ -1,22 +1,22 @@
 WEBVTT
 
 1
-00:00:03.082 --> 00:00:11.002
+00:00:03.128 --> 00:00:11.048
 Ever inherit a tangled commit that mixes docs, configuration, and source code? Reviewing or cherry-picking it is painful.
 
 2
-00:00:11.640 --> 00:00:22.600
+00:00:11.691 --> 00:00:22.651
 In GitScope's terminal, we run git untangle in deterministic no-LLM mode to decompose the commit into atomic operations and install non-destructive git replace refs.
 
 3
-00:00:23.059 --> 00:00:35.139
+00:00:23.109 --> 00:00:35.189
 Git untangle parses each file into independent change items, builds a dependency DAG, verifies exact final tree equivalence, and emits both an untangle branch and a replace ref.
 
 4
-00:00:35.709 --> 00:00:48.669
+00:00:35.756 --> 00:00:48.716
 Back in History, the single tangled commit is transparently exploded into separate atomic commits. Clicking Add demo_telemetry.rs shows its clean, isolated diff in Monaco.
 
 5
-00:00:49.320 --> 00:00:58.520
+00:00:49.370 --> 00:00:58.570
 Your original commit SHA stays untouched, while reviewers get a clean atomic history they can inspect or verify with intermediate builds.
 

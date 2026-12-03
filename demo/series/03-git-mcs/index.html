@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="warm" data-default-theme="warm">
+<html lang="en" data-theme="highContrast" data-default-theme="highContrast">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Episode 3 — Compressing Bulk Refactors with Minimum Change Scripts (git mcs)</title>
-  <meta name="demo-duration" content="74.8s" />
+  <meta name="demo-duration" content="75.7s" />
   <meta name="demo-tts-provider" content="elevenlabs" />
   <meta name="demo-cue-count" content="6" />
   <link rel="stylesheet" href="../../themes.css" />
@@ -20,10 +20,10 @@
       </div>
       <h1>Episode 3 — Compressing Bulk Refactors with Minimum Change Scripts (git mcs)</h1>
       <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-02T19:16:24.952Z</li>
+        <li><strong>Generated:</strong> 2026-12-03T00:45:28.766Z</li>
         <li><strong>Tests:</strong> 1/1 passed</li>
         <li><strong>Screenshots:</strong> 4</li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (74.8s, 6 cues via <code>elevenlabs</code>)</li>
+        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (75.7s, 6 cues via <code>elevenlabs</code>)</li>
         <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
       </ul>
     </div>
@@ -32,24 +32,24 @@
     <section class="video-section">
       <h2>Narrated Video</h2>
       <video class="video-player" controls preload="metadata" src="video.mp4">
-        <track default kind="subtitles" srclang="en" label="English" src="video.vtt" />
+        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
       </video>
       <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
     </section>
     <section class="report-section">
-      <h2>1. Episode 3: Derive, verify, inspect, and split Minimum Change Scripts <span class="status-badge passed">PASS (74.5s)</span></h2>
+      <h2>1. Episode 3: Derive, verify, inspect, and split Minimum Change Scripts <span class="status-badge passed">PASS (75.3s)</span></h2>
         <figure class="screenshot-card">
           <figcaption>Bulk rename commit spanning 8 documentation files before MCS compression.</figcaption>
           <img src="screenshots/01-noisy-bulk-rename.png" alt="Bulk rename commit spanning 8 documentation files before MCS compression." loading="lazy" />
         </figure>
         <div class="command-block">
           <div class="command-label">Executed in GitScope terminal: <code>git mcs HEAD --model openai::demo-model</code></div>
-          <pre><code>[git-mcs] 326f80fb80 (43bebc2d14..326f80fb80): baseline=16407 -&gt; body=162 + residual=133 = total=295 (1.8%) [verified]</code></pre>
+          <pre><code>[git-mcs] 4d6b9b76a0 (9135c9d0fe..4d6b9b76a0): baseline=16407 -&gt; body=162 + residual=133 = total=295 (1.8%) [verified]</code></pre>
         </div>
         <div class="command-block">
           <div class="command-label">Executed in GitScope terminal: <code>git mcs show HEAD --stats</code></div>
-          <pre><code>commit:   326f80fb80afcb2dc1e7df499b7dfa269c9223c3
-base:     43bebc2d14d2cd2c384f8ea14752e9e3ae582c24
+          <pre><code>commit:   4d6b9b76a05f743394ec49c334f25875fd8a9a78
+base:     9135c9d0fe339f8ad71b5daad99ba3cfeabe5d02
 metric:   bytes
 baseline: 16407
 body:     162
@@ -61,7 +61,7 @@ model:    openai::demo-model</code></pre>
         </div>
         <div class="command-block">
           <div class="command-label">Executed in GitScope terminal: <code>git mcs verify HEAD</code></div>
-          <pre><code>OK: MCS note for 326f80fb80 verified exact tree dfb3f30ee2</code></pre>
+          <pre><code>OK: MCS note for 4d6b9b76a0 verified exact tree 4b1a9a18b3</code></pre>
         </div>
         <figure class="screenshot-card">
           <figcaption>Deriving, inspecting compression stats, and verifying the Minimum Change Script.</figcaption>
@@ -73,7 +73,7 @@ model:    openai::demo-model</code></pre>
         </figure>
         <div class="command-block">
           <div class="command-label">Executed in GitScope terminal: <code>git mcs split HEAD</code></div>
-          <pre><code>326f80fb80  SPLIT    body=89ed2a4d2d -&gt; residual=2d33aea9e7  Bulk rename git-untangle to git-untangle-suite across docs</code></pre>
+          <pre><code>4d6b9b76a0  SPLIT    body=02dc9764f5 -&gt; residual=e041c0c5ae  Bulk rename git-untangle to git-untangle-suite across docs</code></pre>
         </div>
         <figure class="screenshot-card">
           <figcaption>Isolated mcs:residual commit showing only the single hand-edited line in README.md.</figcaption>

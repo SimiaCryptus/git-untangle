@@ -1,20 +1,20 @@
 1
-00:00:02,906 --> 00:00:11,306
+00:00:02,920 --> 00:00:11,320
 Run an AI reviewer that reads your diff or entire codebase against your team's rubric and writes real span-anchored Git review notes.
 
 2
-00:00:11,812 --> 00:00:20,452
+00:00:11,827 --> 00:00:20,467
 In GitScope Chat, we pick Code Review mode, name the session ai-code-review, target HEAD, and start the session.
 
 3
-00:00:25,086 --> 00:00:33,966
+00:00:25,263 --> 00:00:34,143
 The assistant calls MCP review tools to load the repository rubric, open the session, and persist inline comments directly into git notes.
 
 4
-00:00:34,541 --> 00:00:43,101
+00:00:34,733 --> 00:00:43,293
 Switching to the Reviews tab shows both AI-authored findings grouped by file, with live Monaco previews highlighting the exact commented lines.
 
 5
-00:00:43,694 --> 00:00:55,614
+00:00:43,908 --> 00:00:55,828
 Clicking Chat about this review jumps straight back into an embedded chat pre-loaded with the review context—and from the CLI you can also pass dash-dash-full to audit an entire commit snapshot.
 

@@ -1,16 +1,16 @@
 1
-00:00:06,276 --> 00:00:17,076
+00:00:06,210 --> 00:00:17,010
 Want Claude, Cursor, or your own agent to safely query your repository's history, diffs, and reviews? Git MCP bundles every toolset into one stdio server.
 
 2
-00:00:17,540 --> 00:00:26,420
+00:00:17,474 --> 00:00:26,354
 Running git mcp tools shows every tool across the bundled log, diff, review, commit, mergetool, and git toolsets.
 
 3
-00:00:27,020 --> 00:00:39,420
+00:00:26,957 --> 00:00:39,357
 Passing dash-dash-toolset and dash-dash-read-only strips out mutating tools like git_run, commit, and review writes, giving external agents strict read-only access.
 
 4
-00:00:40,004 --> 00:00:50,484
+00:00:39,943 --> 00:00:50,423
 Finally, git mcp config prints a ready-to-paste mcpServers JSON snippet so you can wire your repository into any MCP-compatible client in seconds.
 

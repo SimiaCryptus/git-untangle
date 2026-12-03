@@ -1,24 +1,24 @@
 1
-00:00:03,025 --> 00:00:13,425
+00:00:03,055 --> 00:00:13,455
 Reviewing a 16-kilobyte bulk rename hides the one hand-written line that actually matters. Minimum Change Scripts separate mechanical refactors from human edits.
 
 2
-00:00:14,102 --> 00:00:23,542
+00:00:14,144 --> 00:00:23,584
 We run git mcs on HEAD to derive a compact shell script, inspect its compression stats, and verify that replaying it reproduces the exact Git tree.
 
 3
-00:00:28,567 --> 00:00:38,487
+00:00:29,293 --> 00:00:39,213
 Back in History, the commit now displays an MCS compression badge, and the Commit Inspector Notes tab shows the syntax-highlighted sed script and tiny residual.
 
 4
-00:00:39,142 --> 00:00:48,902
+00:00:39,872 --> 00:00:49,632
 Running git mcs split explodes the commit into an mcs body commit for the mechanical rename and an mcs residual commit for the hand-written edit.
 
 5
-00:00:49,364 --> 00:00:57,524
+00:00:50,092 --> 00:00:58,252
 Reviewers can skip the bulk rename completely and jump straight to the residual commit, seeing only the single hand-edited paragraph in README.
 
 6
-00:00:59,329 --> 00:01:09,729
+00:01:00,206 --> 00:01:10,606
 Because MCS scripts live in refs/notes/mcs, you can share them with teammates or replay the body onto another branch with git mcs apply.
 

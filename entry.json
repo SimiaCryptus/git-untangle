@@ -13,6 +13,7 @@
     "category": "tool",
     "href": "https://gitscope.cognotik.com/",
     "readme": "TOOL-README.md",
+    "demo": "demo/series/index.html",
     "section": "tools",
     "icon": "UT",
     "launchLabel": "Open GitScope UI"

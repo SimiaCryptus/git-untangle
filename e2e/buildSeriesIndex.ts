@@ -135,7 +135,7 @@ export function buildSeriesIndex(): string {
       ? [
           `      <video class="video-player" controls preload="metadata" src="${escapeHtml(row.slug)}/video.mp4">`,
           row.hasVtt
-            ? `        <track default kind="subtitles" srclang="en" label="English" src="${escapeHtml(row.slug)}/video.vtt" />`
+            ? `        <track kind="subtitles" srclang="en" label="English" src="${escapeHtml(row.slug)}/video.vtt" />`
             : "",
           `      </video>`,
         ]
