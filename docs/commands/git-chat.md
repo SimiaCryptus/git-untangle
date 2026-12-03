@@ -53,17 +53,17 @@ Inside interactive sessions, type `/tools` to list available MCP tools, `/tool <
 
 ## Subcommands
 
-| Subcommand | Aliases | Purpose |
-|---|---|---|
-| *(none)* | `—` | General interactive Git chat backed by `git_run` MCP tool. |
-| `log` | `—` | Interactive chat over revision history, blame, refs, and Git notes via MCP. |
-| `diff` | `—` | Interactive chat over a scoped diff with volume-limited overview via MCP. |
-| `mergetool` | `—` | Interactive 3-way merge conflict inspection and resolution via MCP. |
-| `commit` | `—` | Autogenerate a commit message from staged changes via MCP and commit. |
-| `review` | `—` | Create a new code review of `HEAD` vs `HEAD^1` (overridable) via MCP. |
-| `untangle` | `—` | Forward to [`git-untangle`](git-untangle.md). |
-| `mcs` | `—` | Forward to [`git-mcs`](git-mcs.md). |
-| `<git-command>` | `—` | Run any Git command, capture output up to `--max-bytes`, and start chat. |
+| Subcommand      | Aliases | Purpose                                                                     |
+| --------------- | ------- | --------------------------------------------------------------------------- |
+| _(none)_        | `—`     | General interactive Git chat backed by `git_run` MCP tool.                  |
+| `log`           | `—`     | Interactive chat over revision history, blame, refs, and Git notes via MCP. |
+| `diff`          | `—`     | Interactive chat over a scoped diff with volume-limited overview via MCP.   |
+| `mergetool`     | `—`     | Interactive 3-way merge conflict inspection and resolution via MCP.         |
+| `commit`        | `—`     | Autogenerate a commit message from staged changes via MCP and commit.       |
+| `review`        | `—`     | Create a new code review of `HEAD` vs `HEAD^1` (overridable) via MCP.       |
+| `untangle`      | `—`     | Forward to [`git-untangle`](git-untangle.md).                               |
+| `mcs`           | `—`     | Forward to [`git-mcs`](git-mcs.md).                                         |
+| `<git-command>` | `—`     | Run any Git command, capture output up to `--max-bytes`, and start chat.    |
 
 ### `commit`
 
@@ -89,30 +89,30 @@ Place `CHAT_OPTIONS` **before** `<git-command>` so subsequent arguments pass thr
 
 ### Chat Options
 
-| Flag | Argument | Default | Description |
-|---|---|---|---|
-| `-m`, `--model` | `PROVIDER::ID` | `—` | Provider-qualified LLM identifier (e.g., `anthropic::claude-sonnet-4-5`). |
-| `--max-bytes` | `N` | `20480` | Max bytes of captured Git output sent to chat context (clamped to `512..=2000000`). |
-| `-p`, `--prompt` | `QUESTION` | `—` | Initial question to ask (or per-invocation commit/review guidance). |
-| `--commit-prompt` | `TEXT` | `—` | Direct `git chat commit` description style (overrides `untangle.commitPrompt` / `chat.commitPrompt`; also accepted after `commit`). |
-| `--review-rubric`, `--rubric` | `TEXT` | `—` | Focus rubric for `git chat review` (overrides `untangle.reviewRubric` / `review.rubric`; alias `--review-prompt`; also accepted after `review`). |
-| `--one-shot` | `—` | `false` | Exit immediately after answering `--prompt`. |
-| `--no-chat`, `--no-llm` | `—` | `false` | Run `<git-command>` directly without starting an interactive chat session. |
-| `--record-llm` | `PATH` | `—` | Record chat turns to a JSONL cassette file. |
-| `--replay-llm` | `PATH` | `—` | Replay chat turns offline from a JSONL cassette file. |
+| Flag                          | Argument       | Default | Description                                                                                                                                      |
+| ----------------------------- | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `-m`, `--model`               | `PROVIDER::ID` | `—`     | Provider-qualified LLM identifier (e.g., `anthropic::claude-sonnet-4-5`).                                                                        |
+| `--max-bytes`                 | `N`            | `20480` | Max bytes of captured Git output sent to chat context (clamped to `512..=2000000`).                                                              |
+| `-p`, `--prompt`              | `QUESTION`     | `—`     | Initial question to ask (or per-invocation commit/review guidance).                                                                              |
+| `--commit-prompt`             | `TEXT`         | `—`     | Direct `git chat commit` description style (overrides `untangle.commitPrompt` / `chat.commitPrompt`; also accepted after `commit`).              |
+| `--review-rubric`, `--rubric` | `TEXT`         | `—`     | Focus rubric for `git chat review` (overrides `untangle.reviewRubric` / `review.rubric`; alias `--review-prompt`; also accepted after `review`). |
+| `--one-shot`                  | `—`            | `false` | Exit immediately after answering `--prompt`.                                                                                                     |
+| `--no-chat`, `--no-llm`       | `—`            | `false` | Run `<git-command>` directly without starting an interactive chat session.                                                                       |
+| `--record-llm`                | `PATH`         | `—`     | Record chat turns to a JSONL cassette file.                                                                                                      |
+| `--replay-llm`                | `PATH`         | `—`     | Replay chat turns offline from a JSONL cassette file.                                                                                            |
 
 ### MCP Server & Utility Flags
 
-| Flag | Argument | Default | Description |
-|---|---|---|---|
-| `--mcp-git-server` | `—` | `—` | Run the `git_run` MCP JSON-RPC 2.0 server over stdio. |
-| `--mcp-log-server` | `—` | `—` | Run the revision-history MCP JSON-RPC 2.0 server over stdio. |
-| `--mcp-diff-server` | `—` | `—` | Run the scoped diff MCP JSON-RPC 2.0 server over stdio (accepts `-- <DIFF_ARGS...>`). |
-| `--mcp-mergetool-server` | `—` | `—` | Run the merge-conflict MCP JSON-RPC 2.0 server over stdio. |
-| `-C`, `--repo` | `DIR` | `.` | Repository directory for `--mcp-*-server` modes. |
-| `--generate-manpage` | `—` | `—` | Print roff manpage (`git-chat.1`) to stdout and exit. |
-| `-h`, `--help`, `help-chat` | `—` | `—` | Print `git-chat` usage summary and exit. |
-| `-V`, `--version` | `—` | `—` | Print version and exit. |
+| Flag                        | Argument | Default | Description                                                                           |
+| --------------------------- | -------- | ------- | ------------------------------------------------------------------------------------- |
+| `--mcp-git-server`          | `—`      | `—`     | Run the `git_run` MCP JSON-RPC 2.0 server over stdio.                                 |
+| `--mcp-log-server`          | `—`      | `—`     | Run the revision-history MCP JSON-RPC 2.0 server over stdio.                          |
+| `--mcp-diff-server`         | `—`      | `—`     | Run the scoped diff MCP JSON-RPC 2.0 server over stdio (accepts `-- <DIFF_ARGS...>`). |
+| `--mcp-mergetool-server`    | `—`      | `—`     | Run the merge-conflict MCP JSON-RPC 2.0 server over stdio.                            |
+| `-C`, `--repo`              | `DIR`    | `.`     | Repository directory for `--mcp-*-server` modes.                                      |
+| `--generate-manpage`        | `—`      | `—`     | Print roff manpage (`git-chat.1`) to stdout and exit.                                 |
+| `-h`, `--help`, `help-chat` | `—`      | `—`     | Print `git-chat` usage summary and exit.                                              |
+| `-V`, `--version`           | `—`      | `—`     | Print version and exit.                                                               |
 
 ---
 
@@ -129,15 +129,15 @@ Place `CHAT_OPTIONS` **before** `<git-command>` so subsequent arguments pass thr
 
 ### Environment Variables
 
-| Variable | Purpose |
-|---|---|
-| `GIT_CHAT_MAX_BYTES` | Default `--max-bytes` limit when not set in Git/XDG config or CLI (clamped to `512..=2000000`). |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` | Anthropic provider credentials and optional base URL. |
-| `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_BASE_URL` | Google Gemini credentials and optional base URL. |
-| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | OpenAI credentials and optional base URL. |
-| `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL` | OpenRouter credentials and optional base URL. |
-| `OLLAMA_HOST` | Local Ollama endpoint. |
-| `XDG_CONFIG_HOME` | Overrides base directory for `git-untangle/config.toml`. |
+| Variable                                              | Purpose                                                                                         |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GIT_CHAT_MAX_BYTES`                                  | Default `--max-bytes` limit when not set in Git/XDG config or CLI (clamped to `512..=2000000`). |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`             | Anthropic provider credentials and optional base URL.                                           |
+| `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_BASE_URL` | Google Gemini credentials and optional base URL.                                                |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL`                   | OpenAI credentials and optional base URL.                                                       |
+| `OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`           | OpenRouter credentials and optional base URL.                                                   |
+| `OLLAMA_HOST`                                         | Local Ollama endpoint.                                                                          |
+| `XDG_CONFIG_HOME`                                     | Overrides base directory for `git-untangle/config.toml`.                                        |
 
 ---
 
@@ -153,13 +153,13 @@ Place `CHAT_OPTIONS` **before** `<git-command>` so subsequent arguments pass thr
 
 ## Exit Codes
 
-| Code | Constant | Meaning |
-|---|---|---|
-| `0` | `EXIT_OK` | Success (including `--help`, `--version`, `--generate-manpage`). |
-| `2` | `EXIT_USAGE_OR_CONFIG` | Invalid CLI flag, missing option value, or invalid `--max-bytes`. |
-| `3` | `EXIT_PRECONDITION` | Git execution failure, missing staged changes for `commit`, or MCP server initialization error. |
+| Code | Constant               | Meaning                                                                                         |
+| ---- | ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `0`  | `EXIT_OK`              | Success (including `--help`, `--version`, `--generate-manpage`).                                |
+| `2`  | `EXIT_USAGE_OR_CONFIG` | Invalid CLI flag, missing option value, or invalid `--max-bytes`.                               |
+| `3`  | `EXIT_PRECONDITION`    | Git execution failure, missing staged changes for `commit`, or MCP server initialization error. |
 
-*(When dispatching to `untangle`, `mcs`, or `review`, returns that command's exit code.)*
+_(When dispatching to `untangle`, `mcs`, or `review`, returns that command's exit code.)_
 
 ---
 

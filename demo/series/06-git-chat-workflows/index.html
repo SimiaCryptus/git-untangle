@@ -1,49 +1,77 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-theme="highContrast" data-default-theme="highContrast">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit &amp; Mergetool</title>
-  <meta name="demo-duration" content="60.1s" />
-  <meta name="demo-tts-provider" content="elevenlabs" />
-  <meta name="demo-cue-count" content="5" />
-  <link rel="stylesheet" href="../../themes.css" />
-  <link rel="stylesheet" href="../../demo.css" />
-  <script src="../../theme.js"></script>
-</head>
-<body>
-  <header class="site-header">
-    <div class="site-header-inner">
-      <div class="site-header-top">
-        <nav class="breadcrumbs"><a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a></nav>
-        <label class="theme-picker">Theme <select id="demo-theme-select" aria-label="Color theme"></select></label>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit &amp; Mergetool</title>
+    <meta name="demo-duration" content="60.1s" />
+    <meta name="demo-tts-provider" content="elevenlabs" />
+    <meta name="demo-cue-count" content="5" />
+    <link rel="stylesheet" href="../../themes.css" />
+    <link rel="stylesheet" href="../../demo.css" />
+    <script src="../../theme.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <nav class="breadcrumbs">
+            <a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a>
+          </nav>
+          <label class="theme-picker"
+            >Theme
+            <select id="demo-theme-select" aria-label="Color theme"></select
+          ></label>
+        </div>
+        <h1>Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit &amp; Mergetool</h1>
+        <ul class="meta-list">
+          <li><strong>Generated:</strong> 2026-12-03T00:48:52.600Z</li>
+          <li><strong>Tests:</strong> 1/1 passed</li>
+          <li><strong>Screenshots:</strong> 4</li>
+          <li>
+            <strong>Video:</strong> <a href="video.mp4">video.mp4</a> (60.1s, 5 cues via
+            <code>elevenlabs</code>)
+          </li>
+          <li>
+            <strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a>
+          </li>
+        </ul>
       </div>
-      <h1>Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit &amp; Mergetool</h1>
-      <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-03T00:48:52.600Z</li>
-        <li><strong>Tests:</strong> 1/1 passed</li>
-        <li><strong>Screenshots:</strong> 4</li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (60.1s, 5 cues via <code>elevenlabs</code>)</li>
-        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
-      </ul>
-    </div>
-  </header>
-  <main>
-    <section class="video-section">
-      <h2>Narrated Video</h2>
-      <video class="video-player" controls preload="metadata" src="video.mp4">
-        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
-      </video>
-      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
-    </section>
-    <section class="report-section">
-      <h2>1. Episode 6: git chat log, diff, commit, and mergetool workflows <span class="status-badge passed">PASS (59.7s)</span></h2>
+    </header>
+    <main>
+      <section class="video-section">
+        <h2>Narrated Video</h2>
+        <video class="video-player" controls preload="metadata" src="video.mp4">
+          <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+        </video>
+        <p class="video-links">
+          Download: <a href="video.mp4">video.mp4</a> · Subtitles:
+          <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a>
+        </p>
+      </section>
+      <section class="report-section">
+        <h2>
+          1. Episode 6: git chat log, diff, commit, and mergetool workflows
+          <span class="status-badge passed">PASS (59.7s)</span>
+        </h2>
         <figure class="screenshot-card">
-          <figcaption>GitScope Chat in History / Log mode answering codebase archaeology questions via MCP.</figcaption>
-          <img src="screenshots/01-chat-log.png" alt="GitScope Chat in History / Log mode answering codebase archaeology questions via MCP." loading="lazy" />
+          <figcaption>
+            GitScope Chat in History / Log mode answering codebase archaeology questions via MCP.
+          </figcaption>
+          <img
+            src="screenshots/01-chat-log.png"
+            alt="GitScope Chat in History / Log mode answering codebase archaeology questions via MCP."
+            loading="lazy"
+          />
         </figure>
         <div class="command-block">
-          <div class="command-label">Executed in GitScope terminal: <code>git chat --model openai::demo-model --prompt &quot;Summarize this diff&quot; diff HEAD~2..HEAD</code></div>
+          <div class="command-label">
+            Executed in GitScope terminal:
+            <code
+              >git chat --model openai::demo-model --prompt &quot;Summarize this diff&quot; diff
+              HEAD~2..HEAD</code
+            >
+          </div>
           <pre><code>MCS-plan.md                   | 10 +++++-----
  README.md                     | 26 ++++++++++++++------------
  TOOL-README.md                | 10 +++++-----
@@ -59,19 +87,38 @@ Inspected the repository using MCP tools and completed the requested check.</cod
         </div>
         <figure class="screenshot-card">
           <figcaption>Scoped diff summary via git chat diff.</figcaption>
-          <img src="screenshots/02-terminal-chat-diff.png" alt="Scoped diff summary via git chat diff." loading="lazy" />
+          <img
+            src="screenshots/02-terminal-chat-diff.png"
+            alt="Scoped diff summary via git chat diff."
+            loading="lazy"
+          />
         </figure>
         <div class="command-block">
-          <div class="command-label">Executed in GitScope terminal: <code>git chat --model openai::demo-model commit --dry-run</code></div>
+          <div class="command-label">
+            Executed in GitScope terminal:
+            <code>git chat --model openai::demo-model commit --dry-run</code>
+          </div>
           <pre><code>docs: add release checklist notes for git-scope demo
 [mcp] calling commit({&quot;message&quot;:&quot;docs: add release checklist notes for git-scope demo&quot;})</code></pre>
         </div>
         <figure class="screenshot-card">
-          <figcaption>AI-drafted conventional commit message via git chat commit --dry-run.</figcaption>
-          <img src="screenshots/03-terminal-chat-commit.png" alt="AI-drafted conventional commit message via git chat commit --dry-run." loading="lazy" />
+          <figcaption>
+            AI-drafted conventional commit message via git chat commit --dry-run.
+          </figcaption>
+          <img
+            src="screenshots/03-terminal-chat-commit.png"
+            alt="AI-drafted conventional commit message via git chat commit --dry-run."
+            loading="lazy"
+          />
         </figure>
         <div class="command-block">
-          <div class="command-label">Executed in GitScope terminal: <code>git chat --model openai::demo-model --prompt &quot;Resolve all conflicts and stage&quot; mergetool</code></div>
+          <div class="command-label">
+            Executed in GitScope terminal:
+            <code
+              >git chat --model openai::demo-model --prompt &quot;Resolve all conflicts and
+              stage&quot; mergetool</code
+            >
+          </div>
           <pre><code>Operation state: merge in progress (finalize with `git commit`)
 Unmerged files (1):
   - [AA] config/demo.toml
@@ -79,10 +126,16 @@ Inspected the repository using MCP tools and completed the requested check.</cod
         </div>
         <figure class="screenshot-card">
           <figcaption>MCP-driven merge conflict resolution via git chat mergetool.</figcaption>
-          <img src="screenshots/04-terminal-chat-mergetool.png" alt="MCP-driven merge conflict resolution via git chat mergetool." loading="lazy" />
+          <img
+            src="screenshots/04-terminal-chat-mergetool.png"
+            alt="MCP-driven merge conflict resolution via git chat mergetool."
+            loading="lazy"
+          />
         </figure>
-    </section>
-  </main>
-  <footer class="site-footer">Generated by <code>git-untangle</code> Playwright demo suite.</footer>
-</body>
+      </section>
+    </main>
+    <footer class="site-footer">
+      Generated by <code>git-untangle</code> Playwright demo suite.
+    </footer>
+  </body>
 </html>

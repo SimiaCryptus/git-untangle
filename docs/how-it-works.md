@@ -1,6 +1,6 @@
 # How `git-untangle` and `git-mcs` Work
 
-> **A guided walkthrough for developers** who have stared down a 2,000-line commit and wished Git could explain *what actually happened*—without ever risking a single lost byte.
+> **A guided walkthrough for developers** who have stared down a 2,000-line commit and wished Git could explain _what actually happened_—without ever risking a single lost byte.
 
 ---
 
@@ -23,15 +23,15 @@ Somewhere inside that wall of red and green are five completely different things
 Trying to work with a commit like this hurts in every direction:
 
 - **Code review** turns into skimming and hoping you didn't miss a bug hiding inside a rename.
-- **`git bisect`** lands on the monster commit and tells you *"the bug is somewhere in these 47 files."*
+- **`git bisect`** lands on the monster commit and tells you _"the bug is somewhere in these 47 files."_
 - **Cherry-picking** the bug fix onto a release branch triggers a cascade of merge conflicts against the rename and formatting changes.
 
 ### Why It's Worth Understanding What Comes Next
 
 `git-untangle` and `git-mcs` attack this problem from two complementary angles:
 
-- **`git untangle`** breaks a tangled commit (or an entire messy branch) into a **clean graph of small, single-purpose commits**—automatically separating mechanical noise from real logic, ordering definitions before uses, and optionally running your compiler or test suite at every intermediate step to *prove* each commit builds.
-- **`git mcs`** (*Minimum Change Script*) compresses a huge, repetitive commit into a **tiny, runnable shell script plus an exact residual patch**—so instead of reading 400 identical lines of diff, you read a 2-line `sed` or `ast-grep` command plus the 8 hand-written lines that didn't fit the pattern. You can even replay *just* the scripted refactor onto another branch.
+- **`git untangle`** breaks a tangled commit (or an entire messy branch) into a **clean graph of small, single-purpose commits**—automatically separating mechanical noise from real logic, ordering definitions before uses, and optionally running your compiler or test suite at every intermediate step to _prove_ each commit builds.
+- **`git mcs`** (_Minimum Change Script_) compresses a huge, repetitive commit into a **tiny, runnable shell script plus an exact residual patch**—so instead of reading 400 identical lines of diff, you read a 2-line `sed` or `ast-grep` command plus the 8 hand-written lines that didn't fit the pattern. You can even replay _just_ the scripted refactor onto another branch.
 
 And here is the guarantee that makes both tools safe to trust on real repositories:
 
@@ -62,7 +62,7 @@ flowchart TD
 
 `git-untangle` sidesteps that entire problem with one foundational idea: **zero-context hunks anchored to the base file.**
 
-Instead of standard unified diffs (which carry 3 lines of context above and below), `git-untangle` extracts every modified text file using `git diff -U0`. Each hunk is just a non-overlapping slice of the *original* base file: *"replace lines `[start .. start + old_count)` with `new_lines`."*
+Instead of standard unified diffs (which carry 3 lines of context above and below), `git-untangle` extracts every modified text file using `git diff -U0`. Each hunk is just a non-overlapping slice of the _original_ base file: _"replace lines `[start .. start + old_count)` with `new_lines`."_
 
 Because two hunks from the same `-U0` diff **never overlap** in the base file, something wonderful happens:
 
@@ -70,12 +70,12 @@ Because two hunks from the same `-U0` diff **never overlap** in the base file, s
 
 On top of that, `git-untangle` decouples **file renames** from **file edits**:
 
-- If `src/old_auth.rs` was moved to `src/auth.rs` *and* edited, that becomes one pure `MOVE` item (`old_path -> new_path`) plus separate content-hunk items.
+- If `src/old_auth.rs` was moved to `src/auth.rs` _and_ edited, that becomes one pure `MOVE` item (`old_path -> new_path`) plus separate content-hunk items.
 - That means the rename can become its own clean `git mv` commit, and the content edits apply cleanly whether they land before or after the move.
 
 Before doing any clustering or AI work, `git-untangle` runs a **round-trip check**: it applies all extracted hunks to the base file in memory and asserts the result matches the tip file **byte-for-byte** (preserving `\r\n` vs. `\n`, missing final newlines, executable bits, and symlinks). For binary files, type changes, or anything that doesn't round-trip cleanly, it safely falls back to a single whole-file replacement item.
 
-**The payoff:** From this point on, the entire commit is just a set of atomic `ChangeItem`s that can be shuffled, grouped, and replayed in any combination without *ever* risking a corrupted file or a failed patch.
+**The payoff:** From this point on, the entire commit is just a set of atomic `ChangeItem`s that can be shuffled, grouped, and replayed in any combination without _ever_ risking a corrupted file or a failed patch.
 
 ---
 
@@ -85,13 +85,13 @@ Before doing any clustering or AI work, `git-untangle` runs a **round-trip check
 
 Without calling any LLM, `git-untangle` inspects every hunk and classifies the obvious mechanical patterns:
 
-| Kind | How it's detected | Example |
-|---|---|---|
-| **`MOVE`** | `old_path != new_path` from `git diff -M` | `src/old_auth.rs -> src/auth.rs` |
-| **`WHITESPACE`** | Strip all whitespace from removed and added bytes; if identical, it's pure formatting | Re-indenting a block |
-| **`REORDER`** | Same number of lines ($\ge 2$), different order, but identical when sorted | Alphabetizing `use` / `import` statements |
-| **`BULK_REPLACE`** | Find the longest common prefix & suffix of each changed line, back off to identifier boundaries (`[A-Za-z0-9_]`) so partial words aren't sliced, and check if the same `a -> b` replacement appears in $\ge 3$ hunks (configurable via `--bulk-min`) | `LegacyClient` → `HttpClient` across 40 hunks |
-| **Generated / Lock** | Path matches lockfiles (`Cargo.lock`, `package-lock.json`, `go.sum`, `*.lock`) or vendored/generated paths (`*.pb.go`, `node_modules/`, `vendor/`) | 900 lines of `Cargo.lock` |
+| Kind                 | How it's detected                                                                                                                                                                                                                                    | Example                                       |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| **`MOVE`**           | `old_path != new_path` from `git diff -M`                                                                                                                                                                                                            | `src/old_auth.rs -> src/auth.rs`              |
+| **`WHITESPACE`**     | Strip all whitespace from removed and added bytes; if identical, it's pure formatting                                                                                                                                                                | Re-indenting a block                          |
+| **`REORDER`**        | Same number of lines ($\ge 2$), different order, but identical when sorted                                                                                                                                                                           | Alphabetizing `use` / `import` statements     |
+| **`BULK_REPLACE`**   | Find the longest common prefix & suffix of each changed line, back off to identifier boundaries (`[A-Za-z0-9_]`) so partial words aren't sliced, and check if the same `a -> b` replacement appears in $\ge 3$ hunks (configurable via `--bulk-min`) | `LegacyClient` → `HttpClient` across 40 hunks |
+| **Generated / Lock** | Path matches lockfiles (`Cargo.lock`, `package-lock.json`, `go.sum`, `*.lock`) or vendored/generated paths (`*.pb.go`, `node_modules/`, `vendor/`)                                                                                                   | 900 lines of `Cargo.lock`                     |
 
 Each mechanical category becomes its own crisp operation (for example, one operation for all moves, one for whitespace, one per distinct bulk replacement `s/LegacyClient/HttpClient/`, and one for generated/lock files).
 
@@ -99,9 +99,10 @@ Each mechanical category becomes its own crisp operation (for example, one opera
 
 ### Step 3: Grouping What Belongs Together (Clustering)
 
-**Why this matters:** After Step 2, only the *semantic* hunks remain—the actual feature code, bug fixes, and tests. Now we need to group hunks that belong to the same logical change (e.g., adding `RetryPolicy` and wiring it into `fetch()`), while keeping unrelated changes apart.
+**Why this matters:** After Step 2, only the _semantic_ hunks remain—the actual feature code, bug fixes, and tests. Now we need to group hunks that belong to the same logical change (e.g., adding `RetryPolicy` and wiring it into `fetch()`), while keeping unrelated changes apart.
 
 #### Deterministic multi-signal clustering
+
 `git-untangle` extracts significant identifiers (ignoring common language keywords and short tokens) and rough symbol definitions from each hunk, then scores pairs of hunks using three signals:
 
 1. **Shared rare identifiers (TF-bounded Jaccard similarity):** Two hunks that both mention `RetryPolicy` or `backoff_ms` get a strong similarity boost. Ubiquitous project-wide names (appearing in too many hunks) are filtered out via an inverted-index frequency cap so everything doesn't collapse into one giant blob.
@@ -111,32 +112,35 @@ Each mechanical category becomes its own crisp operation (for example, one opera
 Pairs whose combined score meets the similarity threshold (default `0.5`, tunable via `--similarity`) are joined using a Union-Find (disjoint-set) structure. If a cluster grows too large (default `> 40` items), `git-untangle` automatically ratchets the threshold up by `+0.2` and recursively splits that cluster so it stays digestible.
 
 #### Optional LLM refinement—with a mathematical leash
+
 If you pass `--model ...` (instead of `--no-llm`), the LLM reviews the deterministic clusters and can propose constrained graph patches:
-- `merge_clusters` (e.g., *"these two clusters are both part of the retry feature"*)
-- `split_cluster` (e.g., *"pull this unrelated 2-line bug fix out of the feature cluster"*)
+
+- `merge_clusters` (e.g., _"these two clusters are both part of the retry feature"_)
+- `split_cluster` (e.g., _"pull this unrelated 2-line bug fix out of the feature cluster"_)
 - `move_items`
 - Human-readable commit subjects, descriptions, categories, and **`suspicious` flags** (calling out sneaky behavioral changes hiding inside a refactor).
 
 Crucially, **Rust enforces the Total Partition invariant**:
+
 - Unknown item IDs are ignored.
 - Duplicate assignments are deduplicated.
 - Any item the LLM forgets to include is automatically placed back into its original cluster.
 
-The LLM can improve the *story*, but it can **never** drop a line of code or invent new code.
+The LLM can improve the _story_, but it can **never** drop a line of code or invent new code.
 
 ---
 
 ### Step 4: Ordering Dependencies—Without Forcing a Fake Linear Chain
 
-**Why this matters:** Grouping hunks into operations isn't enough; order matters. You can't commit a call to `RetryPolicy::new()` before the commit that defines `RetryPolicy`, and you can't delete `old_helper()` before removing its last caller. At the same time, two completely independent changes (like a bug fix and a README update) *shouldn't* be forced into a fake sequential dependency—keeping them parallel makes the history honest and makes cherry-picking easy.
+**Why this matters:** Grouping hunks into operations isn't enough; order matters. You can't commit a call to `RetryPolicy::new()` before the commit that defines `RetryPolicy`, and you can't delete `old_helper()` before removing its last caller. At the same time, two completely independent changes (like a bug fix and a README update) _shouldn't_ be forced into a fake sequential dependency—keeping them parallel makes the history honest and makes cherry-picking easy.
 
 `git-untangle` builds a **Directed Acyclic Graph (DAG)** of operations:
 
 1. **Syntactic dependencies (deterministic):**
    - **Definition-before-use (`A -> B`):** If operation A adds a definition of symbol `X` and operation B adds a reference to `X`, add edge `A -> B`.
    - **Removal-after-last-use (`B -> A`):** If operation B removes a reference to `X` and operation A removes the definition of `X`, add edge `B -> A` (stop calling it before deleting it).
-2. **Cycle contraction (Tarjan's SCC):** What if operation A and operation B mutually depend on each other (for example, two mutually recursive types, or a tightly coupled signature change)? Neither can legally come before the other—they are really *one* atomic change. `git-untangle` runs **Tarjan's Strongly Connected Components** algorithm to find any directed cycle and merges the operations in that cycle into a single operation.
-3. **Optional LLM semantic edges:** Some dependencies are invisible to token matching—like a config key read from a string literal, a database migration, or a test that asserts new behavior. When enabled, the LLM can propose additional semantic edges and a preferred human reading order. Before accepting *any* LLM edge `A -> B`, Rust checks whether `B` can already reach `A`. If adding the edge would create a cycle, it is rejected immediately.
+2. **Cycle contraction (Tarjan's SCC):** What if operation A and operation B mutually depend on each other (for example, two mutually recursive types, or a tightly coupled signature change)? Neither can legally come before the other—they are really _one_ atomic change. `git-untangle` runs **Tarjan's Strongly Connected Components** algorithm to find any directed cycle and merges the operations in that cycle into a single operation.
+3. **Optional LLM semantic edges:** Some dependencies are invisible to token matching—like a config key read from a string literal, a database migration, or a test that asserts new behavior. When enabled, the LLM can propose additional semantic edges and a preferred human reading order. Before accepting _any_ LLM edge `A -> B`, Rust checks whether `B` can already reach `A`. If adding the edge would create a cycle, it is rejected immediately.
 
 The result is guaranteed to be a strict DAG, which can also be deterministically linearized (using Kahn's topological sort with a priority queue that puts pure moves and mechanical ops first, semantic ops in the middle, and generated lockfiles last).
 
@@ -144,7 +148,7 @@ The result is guaranteed to be a strict DAG, which can also be deterministically
 
 ### Step 5: Proving Every Step Builds (Closed-Loop Verification & 4-Tier Repair)
 
-**Why this matters:** Static heuristics are fast and language-agnostic, which means they can occasionally miss language-specific rules—like a Rust trait implementation in another file, a TypeScript type narrowing change, or a macro expansion. If you want a commit history where `git bisect` never hits a broken build, you want the *actual compiler* to sign off on every intermediate state.
+**Why this matters:** Static heuristics are fast and language-agnostic, which means they can occasionally miss language-specific rules—like a Rust trait implementation in another file, a TypeScript type narrowing change, or a macro expansion. If you want a commit history where `git bisect` never hits a broken build, you want the _actual compiler_ to sign off on every intermediate state.
 
 When you pass `--verify "cargo check --quiet"` (or `npm test`, `go test ./...`, etc.):
 
@@ -192,7 +196,7 @@ flowchart LR
 - **Transitive reduction** strips redundant dependency edges so the Git graph stays clean and minimal.
 - **Parallel branches** stay parallel: independent operations branch straight off `T_base`.
 - **Conflict-free merges:** Whenever an operation has multiple prerequisites (or when all final "sink" operations join at the end), `git-untangle` materializes the exact union tree directly from the zero-context hunks—no 3-way merge heuristics needed.
-- **Dual verification:** It verifies both in memory *and* by comparing Git's own tree object ID (`<untangled_head>^{tree} == <original_tip>^{tree}`).
+- **Dual verification:** It verifies both in memory _and_ by comparing Git's own tree object ID (`<untangled_head>^{tree} == <original_tip>^{tree}`).
 - **Non-destructive history via `git replace`:** `git-untangle` writes a branch (`untangle/<short-id>`), and when you pass `--replace` it also installs a `refs/replace/<orig-oid>` reference so `git log` and `git show` transparently display the untangled history without rewriting your real commit SHAs.
 
 ---
@@ -203,7 +207,7 @@ Now suppose you have a different kind of monster commit.
 
 Maybe someone migrated an API across 300 files, updated a field across 80 JSON configs, and also made 12 lines of hand-crafted edge-case tweaks. Even after `git untangle` separates the bulk rename from the rest of the branch, that bulk operation is still **300 files of diff**.
 
-- Reading 300 hunks to verify that *every single one* followed the rule is tedious and error-prone.
+- Reading 300 hunks to verify that _every single one_ followed the rule is tedious and error-prone.
 - Replaying that same migration onto another long-lived branch with `git cherry-pick` will fail with conflicts on any file that changed in the meantime.
 
 ### The Core Insight: Minimum Description Length (MDL)
@@ -213,7 +217,7 @@ In information theory, **Minimum Description Length** says that the best explana
 Applied to a Git commit: instead of describing a 50 KB change by listing all 50 KB of changed lines, describe it in **two parts**:
 
 1. **The Script Body (`# --- MCS BODY ---`):** A short, deterministic shell script using standard Unix tools (`sed`, `awk`, `jq`, `find`) or whitelisted codemod tools (`ast-grep`, `gofmt`, `rustfmt`, etc.) that performs the mechanical bulk of the change.
-2. **The Residual (`# --- MCS RESIDUAL ---`):** Whatever exact difference *remains* after running the script on `base`, compared to the real `tip`.
+2. **The Residual (`# --- MCS RESIDUAL ---`):** Whatever exact difference _remains_ after running the script on `base`, compared to the real `tip`.
 
 Here is what a real Minimum Change Script looks like (stored directly as an executable Git note in `refs/notes/mcs`):
 
@@ -247,8 +251,8 @@ __MCS_RESIDUAL_EOF__
 **Look at what just happened (the carrot):**
 
 1. **A 48 KB diff compressed to 576 bytes (1.2% of original size).** You can review the entire commit in 10 seconds.
-2. **The residual automatically spotlights the human exceptions.** Everything mechanical got absorbed by the 2-line script body; the *only* thing left in the residual is the hand-written backwards-compatibility alias you actually need to think about!
-3. **You can replay *only* the rule onto another branch.** Running `git mcs apply HEAD --body-only` executes the `find`/`sed`/`jq` body on your current branch—handling even brand-new files that didn't exist when the original commit was written.
+2. **The residual automatically spotlights the human exceptions.** Everything mechanical got absorbed by the 2-line script body; the _only_ thing left in the residual is the hand-written backwards-compatibility alias you actually need to think about!
+3. **You can replay _only_ the rule onto another branch.** Running `git mcs apply HEAD --body-only` executes the `find`/`sed`/`jq` body on your current branch—handling even brand-new files that didn't exist when the original commit was written.
 4. **It is 100% lossless.** Because the residual is computed automatically by Git against `tip_tree`, running the full script (body + residual) on `base` reproduces `tip_tree` **byte-for-byte**.
 
 ---
@@ -273,7 +277,7 @@ $$\text{Score} = \text{cost}(\text{Body}) + \text{cost}(\text{Residual})$$
 where `cost` is measured in raw `bytes` (default) or `lines` (`--metric lines`).
 
 - **Iteration 0 (Baseline):** Start with an empty script body (`""`). The residual is the full diff from `base` to `tip`. That gives the baseline score $L_0$.
-- **Strict monotonic improvement:** A proposed script replaces the current champion **if and only if** it runs cleanly, passes round-trip verification, and **strictly reduces** the total score. If a 400-byte script only shaves 150 bytes off the residual, it made things *worse* and is thrown away.
+- **Strict monotonic improvement:** A proposed script replaces the current champion **if and only if** it runs cleanly, passes round-trip verification, and **strictly reduces** the total score. If a 400-byte script only shaves 150 bytes off the residual, it made things _worse_ and is thrown away.
 
 ---
 
@@ -306,12 +310,12 @@ Three engineering details make this loop work reliably in the real world:
    Candidate scripts never run in your working tree and never see your full `PATH`. `git-mcs` creates a scratch Git worktree and a temporary `bin/` directory containing symlinks **only** to approved tools (standard POSIX text/file utilities like `sed`, `awk`, `jq`, `find`, `grep`, plus any extras you explicitly allow with `--allow-tool ast-grep`). A static pre-flight linter blocks absolute binary paths outside the worktree, `PATH=` tampering, `..` path escapes, and `.git` writes; `bash -n` checks syntax; and execution runs under clean locale/timezone (`LC_ALL=C`, `TZ=UTC`) with a hard process-group timeout.
 
 2. **The Lessons Learned Log:**
-   When a candidate script fails or fails to compress, `git-mcs` doesn't just say *"try again."* It appends a structured entry to the **Lessons Learned Log**—for instance: *"Iteration 2 (`replace`): rejected — candidate total 5,120 bytes > best 4,800 bytes; script over-matched `FooBar` in `src/bar.rs`, creating 12 extra residual hunks."* On the next iteration, the model sees exactly what went wrong and tightens its regex or switches tools.
+   When a candidate script fails or fails to compress, `git-mcs` doesn't just say _"try again."_ It appends a structured entry to the **Lessons Learned Log**—for instance: _"Iteration 2 (`replace`): rejected — candidate total 5,120 bytes > best 4,800 bytes; script over-matched `FooBar` in `src/bar.rs`, creating 12 extra residual hunks."_ On the next iteration, the model sees exactly what went wrong and tightens its regex or switches tools.
 
 3. **Clean-Room Final Verification & Non-Destructive Storage:**
-   Before saving anything, `git-mcs` executes the *entire* final assembled script (header + body + residual) from scratch on `base` and asserts that `git write-tree` equals `tip^{tree}` (and with `--check-determinism`, runs it twice to prove repeatability). The verified script is written to `refs/notes/mcs`—leaving commit SHAs untouched and shareable via `git push origin refs/notes/mcs`.
+   Before saving anything, `git-mcs` executes the _entire_ final assembled script (header + body + residual) from scratch on `base` and asserts that `git write-tree` equals `tip^{tree}` (and with `--check-determinism`, runs it twice to prove repeatability). The verified script is written to `refs/notes/mcs`—leaving commit SHAs untouched and shareable via `git push origin refs/notes/mcs`.
 
-And if you want to *see* the script body and the manual residual as two separate commits in `git log`, `git mcs split` replays the body into an `mcs:body` commit and the residual into an `mcs:residual` commit via `git replace`.
+And if you want to _see_ the script body and the manual residual as two separate commits in `git log`, `git mcs split` replays the body into an `mcs:body` commit and the residual into an `mcs:residual` commit via `git replace`.
 
 ---
 
@@ -319,12 +323,12 @@ And if you want to *see* the script body and the manual residual as two separate
 
 Both tools share the same philosophy—**exact tree equivalence, deterministic invariants, optional LLM intelligence**—but solve different halves of the "tangled commit" problem:
 
-| Situation | Best Tool | What You Get |
-|---|---|---|
-| A commit or branch mixes **multiple distinct concerns** (feature + bugfix + refactor + tests + lockfile) | **`git untangle`** | A clean, parallel commit DAG where each commit has one intent and optionally builds on its own |
-| A commit has **huge repetitive/mechanical edits** (bulk API migration, config rewrites) with a few manual edge cases | **`git mcs`** | A compact executable script + tiny residual that spotlights exceptions and can be replayed onto other branches |
-| You want to **audit history without rewriting SHAs** | **`git mcs`** (notes) or **`git untangle`** (`git replace`) | Collaborators keep exact commit SHAs while gaining structured, inspectable views of history |
-| You have a **messy multi-commit branch** with both mixed concerns *and* big codemods | **Both** | Use `git untangle` to separate independent concerns, and `git mcs` (or `git mcs split`) to compress and replay repetitive bulk changes |
+| Situation                                                                                                            | Best Tool                                                   | What You Get                                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| A commit or branch mixes **multiple distinct concerns** (feature + bugfix + refactor + tests + lockfile)             | **`git untangle`**                                          | A clean, parallel commit DAG where each commit has one intent and optionally builds on its own                                         |
+| A commit has **huge repetitive/mechanical edits** (bulk API migration, config rewrites) with a few manual edge cases | **`git mcs`**                                               | A compact executable script + tiny residual that spotlights exceptions and can be replayed onto other branches                         |
+| You want to **audit history without rewriting SHAs**                                                                 | **`git mcs`** (notes) or **`git untangle`** (`git replace`) | Collaborators keep exact commit SHAs while gaining structured, inspectable views of history                                            |
+| You have a **messy multi-commit branch** with both mixed concerns _and_ big codemods                                 | **Both**                                                    | Use `git untangle` to separate independent concerns, and `git mcs` (or `git mcs split`) to compress and replay repetitive bulk changes |
 
 ---
 

@@ -1,57 +1,91 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-theme="highContrast" data-default-theme="highContrast">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Episode 5 — AI Code Reviews &amp; Full-Codebase Audits (git chat review)</title>
-  <meta name="demo-duration" content="60.7s" />
-  <meta name="demo-tts-provider" content="elevenlabs" />
-  <meta name="demo-cue-count" content="5" />
-  <link rel="stylesheet" href="../../themes.css" />
-  <link rel="stylesheet" href="../../demo.css" />
-  <script src="../../theme.js"></script>
-</head>
-<body>
-  <header class="site-header">
-    <div class="site-header-inner">
-      <div class="site-header-top">
-        <nav class="breadcrumbs"><a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a></nav>
-        <label class="theme-picker">Theme <select id="demo-theme-select" aria-label="Color theme"></select></label>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Episode 5 — AI Code Reviews &amp; Full-Codebase Audits (git chat review)</title>
+    <meta name="demo-duration" content="60.7s" />
+    <meta name="demo-tts-provider" content="elevenlabs" />
+    <meta name="demo-cue-count" content="5" />
+    <link rel="stylesheet" href="../../themes.css" />
+    <link rel="stylesheet" href="../../demo.css" />
+    <script src="../../theme.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <nav class="breadcrumbs">
+            <a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a>
+          </nav>
+          <label class="theme-picker"
+            >Theme
+            <select id="demo-theme-select" aria-label="Color theme"></select
+          ></label>
+        </div>
+        <h1>Episode 5 — AI Code Reviews &amp; Full-Codebase Audits (git chat review)</h1>
+        <ul class="meta-list">
+          <li><strong>Generated:</strong> 2026-12-03T00:47:46.980Z</li>
+          <li><strong>Tests:</strong> 1/1 passed</li>
+          <li><strong>Screenshots:</strong> 3</li>
+          <li>
+            <strong>Video:</strong> <a href="video.mp4">video.mp4</a> (60.7s, 5 cues via
+            <code>elevenlabs</code>)
+          </li>
+          <li>
+            <strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a>
+          </li>
+        </ul>
       </div>
-      <h1>Episode 5 — AI Code Reviews &amp; Full-Codebase Audits (git chat review)</h1>
-      <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-03T00:47:46.980Z</li>
-        <li><strong>Tests:</strong> 1/1 passed</li>
-        <li><strong>Screenshots:</strong> 3</li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (60.7s, 5 cues via <code>elevenlabs</code>)</li>
-        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
-      </ul>
-    </div>
-  </header>
-  <main>
-    <section class="video-section">
-      <h2>Narrated Video</h2>
-      <video class="video-player" controls preload="metadata" src="video.mp4">
-        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
-      </video>
-      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
-    </section>
-    <section class="report-section">
-      <h2>1. Episode 5: AI code review via MCP tools, Reviews tab inspection, and chat handoff <span class="status-badge passed">PASS (60.3s)</span></h2>
+    </header>
+    <main>
+      <section class="video-section">
+        <h2>Narrated Video</h2>
+        <video class="video-player" controls preload="metadata" src="video.mp4">
+          <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+        </video>
+        <p class="video-links">
+          Download: <a href="video.mp4">video.mp4</a> · Subtitles:
+          <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a>
+        </p>
+      </section>
+      <section class="report-section">
+        <h2>
+          1. Episode 5: AI code review via MCP tools, Reviews tab inspection, and chat handoff
+          <span class="status-badge passed">PASS (60.3s)</span>
+        </h2>
         <figure class="screenshot-card">
-          <figcaption>GitScope Chat executing MCP review tools and persisting inline comments.</figcaption>
-          <img src="screenshots/01-chat-ai-review.png" alt="GitScope Chat executing MCP review tools and persisting inline comments." loading="lazy" />
+          <figcaption>
+            GitScope Chat executing MCP review tools and persisting inline comments.
+          </figcaption>
+          <img
+            src="screenshots/01-chat-ai-review.png"
+            alt="GitScope Chat executing MCP review tools and persisting inline comments."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
-          <figcaption>Reviews tab displaying AI-authored comments with live Monaco preview.</figcaption>
-          <img src="screenshots/02-reviews-ai-findings.png" alt="Reviews tab displaying AI-authored comments with live Monaco preview." loading="lazy" />
+          <figcaption>
+            Reviews tab displaying AI-authored comments with live Monaco preview.
+          </figcaption>
+          <img
+            src="screenshots/02-reviews-ai-findings.png"
+            alt="Reviews tab displaying AI-authored comments with live Monaco preview."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
           <figcaption>One-click handoff from Reviews tab back into Chat.</figcaption>
-          <img src="screenshots/03-chat-about-review.png" alt="One-click handoff from Reviews tab back into Chat." loading="lazy" />
+          <img
+            src="screenshots/03-chat-about-review.png"
+            alt="One-click handoff from Reviews tab back into Chat."
+            loading="lazy"
+          />
         </figure>
-    </section>
-  </main>
-  <footer class="site-footer">Generated by <code>git-untangle</code> Playwright demo suite.</footer>
-</body>
+      </section>
+    </main>
+    <footer class="site-footer">
+      Generated by <code>git-untangle</code> Playwright demo suite.
+    </footer>
+  </body>
 </html>

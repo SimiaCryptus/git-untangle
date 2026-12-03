@@ -21,7 +21,7 @@ git mcs --generate-manpage
 git mcs --help | --version
 ```
 
-*(When no subcommand is given, `git mcs` defaults to `derive`.)*
+_(When no subcommand is given, `git mcs` defaults to `derive`.)_
 
 ---
 
@@ -40,15 +40,15 @@ When processing more than `10` commits (e.g., via `-n inf` or `--all`), `git mcs
 
 ## Subcommands
 
-| Subcommand | Aliases | Purpose |
-|---|---|---|
-| `derive` *(default)* | `—` | Derive, verify, and store an MCS note for a commit, range, `-n N`, or `--all`. |
-| `show` | `—` | Display the stored MCS note, script body, residual, or compression stats for a revision. |
-| `verify` | `—` | Re-execute and verify stored MCS notes against their recorded tip trees (optionally `--prune`). |
-| `apply` | `—` | Execute a stored MCS script in the current working tree (or `--body-only`). |
-| `list` | `—` | List all commits that have stored MCS notes. |
-| `split` | `—` | Explode commits with MCS notes into `mcs:body` + `mcs:residual` commits via `git replace`. |
-| `rm` | `—` | Remove the stored MCS note from a revision. |
+| Subcommand           | Aliases | Purpose                                                                                         |
+| -------------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `derive` _(default)_ | `—`     | Derive, verify, and store an MCS note for a commit, range, `-n N`, or `--all`.                  |
+| `show`               | `—`     | Display the stored MCS note, script body, residual, or compression stats for a revision.        |
+| `verify`             | `—`     | Re-execute and verify stored MCS notes against their recorded tip trees (optionally `--prune`). |
+| `apply`              | `—`     | Execute a stored MCS script in the current working tree (or `--body-only`).                     |
+| `list`               | `—`     | List all commits that have stored MCS notes.                                                    |
+| `split`              | `—`     | Explode commits with MCS notes into `mcs:body` + `mcs:residual` commits via `git replace`.      |
+| `rm`                 | `—`     | Remove the stored MCS note from a revision.                                                     |
 
 ### `derive` (Default)
 
@@ -112,48 +112,48 @@ Removes the MCS note from `REV` (default `HEAD`) under `--notes-ref`.
 
 ### Global Options
 
-| Flag | Argument | Default | Description |
-|---|---|---|---|
-| `-C`, `--repo` | `DIR` | `.` | Run as if started in `<DIR>` instead of the current working directory. |
-| `--notes-ref` | `REF` | `refs/notes/mcs` | Git notes reference used to read and write MCS notes. |
-| `--generate-completions` | `SHELL` | `—` | Print shell completions (`bash`, `zsh`, `fish`, `powershell`) and exit. |
-| `--generate-manpage` | `—` | `—` | Print roff manpage (`git-mcs.1`) to stdout and exit. |
-| `-h`, `--help` | `—` | `—` | Print help and exit. |
-| `-V`, `--version` | `—` | `—` | Print version and exit. |
+| Flag                     | Argument | Default          | Description                                                             |
+| ------------------------ | -------- | ---------------- | ----------------------------------------------------------------------- |
+| `-C`, `--repo`           | `DIR`    | `.`              | Run as if started in `<DIR>` instead of the current working directory.  |
+| `--notes-ref`            | `REF`    | `refs/notes/mcs` | Git notes reference used to read and write MCS notes.                   |
+| `--generate-completions` | `SHELL`  | `—`              | Print shell completions (`bash`, `zsh`, `fish`, `powershell`) and exit. |
+| `--generate-manpage`     | `—`      | `—`              | Print roff manpage (`git-mcs.1`) to stdout and exit.                    |
+| `-h`, `--help`           | `—`      | `—`              | Print help and exit.                                                    |
+| `-V`, `--version`        | `—`      | `—`              | Print version and exit.                                                 |
 
 ### `derive` Options
 
-| Flag | Argument | Default | Description |
-|---|---|---|---|
-| `REVISION_OR_RANGE` | `REV\|A..B\|A...B` | `HEAD` | Target commit or range. |
-| `-n`, `--max-count` | `N\|inf` | `—` | Process the last `N` commits (or `inf` for entire history). |
-| `--all` | `—` | `false` | Process all commits reachable from all branches. |
-| `-y`, `--yes` | `—` | `false` | Skip confirmation prompt when processing more than `10` commits. |
-| `--verify` | `—` | `false` | List and validate existing MCS notes instead of deriving new scripts. |
-| `--prune` | `—` | `false` | Like `--verify`, but remove notes that are invalid or fail compression criteria. |
-| `--split` | `—` | `false` | Explode commits with MCS notes into body + residual commits via `git replace`. |
-| `--base` | `REV` | `—` | Explicit base revision (equivalent to `<REV>..<REVISION>`). |
-| `--min-savings-bytes` | `BYTES` | `1024` | Minimum raw byte savings required over the 0-length baseline script. |
-| `--min-compression-percent` | `PERCENT` | `10.0` | Minimum percent compression required over the 0-length baseline (`0..=100`). |
-| `-m`, `--model` | `PROVIDER::ID` | `—` | Provider-qualified LLM identifier (e.g., `anthropic::claude-sonnet-4-5`). |
-| `--no-llm` | `—` | `false` | Run deterministically without LLM calls (emits baseline residual MCS). |
-| `--allow-tool` | `TOOL` | `—` | Add a tool to the sandbox whitelist (repeatable). |
-| `--tools` | `CSV` | `—` | Comma-separated list of additional whitelisted tools. |
-| `--no-default-tools` | `—` | `false` | Start from an empty tool whitelist before `--allow-tool` / `--tools`. |
-| `--shell` | `bash\|sh` | `bash` | Target shell interpreter. |
-| `--metric` | `bytes\|lines` | `bytes` | MDL cost metric. |
-| `--max-iterations` | `N` | `8` | Maximum refinement iterations (clamped to `1..=50`). |
-| `--max-stalls` | `N` | `3` | Stop after `N` consecutive non-improving iterations (clamped to `1..=20`). |
-| `--timeout` | `SECS` | `30` | Per-iteration script execution timeout in seconds (clamped to `1..=3600`). |
-| `--no-note` | `—` | `false` | Do not write the derived script to Git notes. |
-| `-o`, `--output` | `PATH` | `—` | Also write the final executable script to `<PATH>`. |
-| `-f`, `--force` | `—` | `false` | Overwrite an existing MCS note on the target commit. |
-| `--check-determinism` | `—` | `false` | Run the final script body twice and assert identical `mid_tree`. |
-| `--record-llm` | `PATH` | `—` | Record LLM calls to a JSONL cassette file. |
-| `--replay-llm` | `PATH` | `—` | Replay LLM calls offline from a JSONL cassette file. |
-| `--json` | `—` | `false` | Print structured JSON run report to stdout. |
-| `-q`, `--quiet` | `—` | `false` | Suppress non-essential status messages on stderr. |
-| `-- PATHSPECS...` | `PATHSPECS` | `—` | Optional repository pathspecs restricting the analyzed diff. |
+| Flag                        | Argument           | Default | Description                                                                      |
+| --------------------------- | ------------------ | ------- | -------------------------------------------------------------------------------- |
+| `REVISION_OR_RANGE`         | `REV\|A..B\|A...B` | `HEAD`  | Target commit or range.                                                          |
+| `-n`, `--max-count`         | `N\|inf`           | `—`     | Process the last `N` commits (or `inf` for entire history).                      |
+| `--all`                     | `—`                | `false` | Process all commits reachable from all branches.                                 |
+| `-y`, `--yes`               | `—`                | `false` | Skip confirmation prompt when processing more than `10` commits.                 |
+| `--verify`                  | `—`                | `false` | List and validate existing MCS notes instead of deriving new scripts.            |
+| `--prune`                   | `—`                | `false` | Like `--verify`, but remove notes that are invalid or fail compression criteria. |
+| `--split`                   | `—`                | `false` | Explode commits with MCS notes into body + residual commits via `git replace`.   |
+| `--base`                    | `REV`              | `—`     | Explicit base revision (equivalent to `<REV>..<REVISION>`).                      |
+| `--min-savings-bytes`       | `BYTES`            | `1024`  | Minimum raw byte savings required over the 0-length baseline script.             |
+| `--min-compression-percent` | `PERCENT`          | `10.0`  | Minimum percent compression required over the 0-length baseline (`0..=100`).     |
+| `-m`, `--model`             | `PROVIDER::ID`     | `—`     | Provider-qualified LLM identifier (e.g., `anthropic::claude-sonnet-4-5`).        |
+| `--no-llm`                  | `—`                | `false` | Run deterministically without LLM calls (emits baseline residual MCS).           |
+| `--allow-tool`              | `TOOL`             | `—`     | Add a tool to the sandbox whitelist (repeatable).                                |
+| `--tools`                   | `CSV`              | `—`     | Comma-separated list of additional whitelisted tools.                            |
+| `--no-default-tools`        | `—`                | `false` | Start from an empty tool whitelist before `--allow-tool` / `--tools`.            |
+| `--shell`                   | `bash\|sh`         | `bash`  | Target shell interpreter.                                                        |
+| `--metric`                  | `bytes\|lines`     | `bytes` | MDL cost metric.                                                                 |
+| `--max-iterations`          | `N`                | `8`     | Maximum refinement iterations (clamped to `1..=50`).                             |
+| `--max-stalls`              | `N`                | `3`     | Stop after `N` consecutive non-improving iterations (clamped to `1..=20`).       |
+| `--timeout`                 | `SECS`             | `30`    | Per-iteration script execution timeout in seconds (clamped to `1..=3600`).       |
+| `--no-note`                 | `—`                | `false` | Do not write the derived script to Git notes.                                    |
+| `-o`, `--output`            | `PATH`             | `—`     | Also write the final executable script to `<PATH>`.                              |
+| `-f`, `--force`             | `—`                | `false` | Overwrite an existing MCS note on the target commit.                             |
+| `--check-determinism`       | `—`                | `false` | Run the final script body twice and assert identical `mid_tree`.                 |
+| `--record-llm`              | `PATH`             | `—`     | Record LLM calls to a JSONL cassette file.                                       |
+| `--replay-llm`              | `PATH`             | `—`     | Replay LLM calls offline from a JSONL cassette file.                             |
+| `--json`                    | `—`                | `false` | Print structured JSON run report to stdout.                                      |
+| `-q`, `--quiet`             | `—`                | `false` | Suppress non-essential status messages on stderr.                                |
+| `-- PATHSPECS...`           | `PATHSPECS`        | `—`     | Optional repository pathspecs restricting the analyzed diff.                     |
 
 ---
 
@@ -169,18 +169,18 @@ Removes the MCS note from `REV` (default `HEAD`) under `--notes-ref`.
 
 ### Git Config & TOML Keys
 
-| Git Config Key (`mcs.*`) | XDG TOML `[mcs]` Key | Default | Notes |
-|---|---|---|---|
-| `mcs.model` | `model` | `untangle.model` | Provider-qualified model specifier. |
-| `mcs.notesRef` / `notes-ref` | `notes_ref` | `refs/notes/mcs` | Git notes ref. |
-| `mcs.allowTools` / `allow-tools` | `allow_tools` | `—` | Comma-separated (Git config) or array/string (TOML) extra tools. |
-| `mcs.maxIterations` | `max_iterations` | `8` | Clamped to `1..=50`. |
-| `mcs.maxStalls` | `max_stalls` | `3` | Clamped to `1..=20`. |
-| `mcs.timeoutSecs` / `timeout` | `timeout_secs` | `30` | Clamped to `1..=3600`. |
-| `mcs.metric` | `metric` | `bytes` | `bytes` or `lines`. |
-| `mcs.shell` | `shell` | `bash` | `bash` or `sh`. |
-| `mcs.minSavingsBytes` | `min_savings_bytes` | `1024` | Minimum byte savings for pruning/acceptance. |
-| `mcs.minCompressionPercent` | `min_compression_percent` | `10.0` | Minimum compression percentage (`0..=100`). |
+| Git Config Key (`mcs.*`)         | XDG TOML `[mcs]` Key      | Default          | Notes                                                            |
+| -------------------------------- | ------------------------- | ---------------- | ---------------------------------------------------------------- |
+| `mcs.model`                      | `model`                   | `untangle.model` | Provider-qualified model specifier.                              |
+| `mcs.notesRef` / `notes-ref`     | `notes_ref`               | `refs/notes/mcs` | Git notes ref.                                                   |
+| `mcs.allowTools` / `allow-tools` | `allow_tools`             | `—`              | Comma-separated (Git config) or array/string (TOML) extra tools. |
+| `mcs.maxIterations`              | `max_iterations`          | `8`              | Clamped to `1..=50`.                                             |
+| `mcs.maxStalls`                  | `max_stalls`              | `3`              | Clamped to `1..=20`.                                             |
+| `mcs.timeoutSecs` / `timeout`    | `timeout_secs`            | `30`             | Clamped to `1..=3600`.                                           |
+| `mcs.metric`                     | `metric`                  | `bytes`          | `bytes` or `lines`.                                              |
+| `mcs.shell`                      | `shell`                   | `bash`           | `bash` or `sh`.                                                  |
+| `mcs.minSavingsBytes`            | `min_savings_bytes`       | `1024`           | Minimum byte savings for pruning/acceptance.                     |
+| `mcs.minCompressionPercent`      | `min_compression_percent` | `10.0`           | Minimum compression percentage (`0..=100`).                      |
 
 ### Environment Variables
 
@@ -199,12 +199,12 @@ Uses the same LLM provider environment variables as [`git-untangle`](git-untangl
 
 ## Exit Codes
 
-| Code | Constant | Meaning |
-|---|---|---|
-| `0` | `EXIT_OK` | Success (including `--help`, `--version`, completions, manpage). |
-| `2` | `EXIT_USAGE_OR_CONFIG` | Invalid CLI arguments, invalid `--metric`/`--shell`, or forbidden credential in config. |
-| `3` | `EXIT_PRECONDITION` | Repository/revision error, missing MCS note, dirty working tree on `apply`, or sandbox error. |
-| `5` | `EXIT_INVARIANT_VIOLATION` | Verification failure, `tip_tree` mismatch, or `--check-determinism` failure. |
+| Code | Constant                   | Meaning                                                                                       |
+| ---- | -------------------------- | --------------------------------------------------------------------------------------------- |
+| `0`  | `EXIT_OK`                  | Success (including `--help`, `--version`, completions, manpage).                              |
+| `2`  | `EXIT_USAGE_OR_CONFIG`     | Invalid CLI arguments, invalid `--metric`/`--shell`, or forbidden credential in config.       |
+| `3`  | `EXIT_PRECONDITION`        | Repository/revision error, missing MCS note, dirty working tree on `apply`, or sandbox error. |
+| `5`  | `EXIT_INVARIANT_VIOLATION` | Verification failure, `tip_tree` mismatch, or `--check-determinism` failure.                  |
 
 ---
 

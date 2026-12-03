@@ -170,13 +170,13 @@ npm --prefix e2e run test:e2e:fast
 
 Credentials are read strictly from environment variables (never `.git/config` or `config.toml`):
 
-| Provider | Model Specifier | Environment Variable | Optional Base URL |
-|---|---|---|---|
-| Anthropic | `anthropic::claude-sonnet-4-5` | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` |
-| Google Gemini | `gemini::gemini-2.5-pro` | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | `GEMINI_BASE_URL` |
-| OpenAI | `openai::gpt-4.1` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
-| OpenRouter | `openrouter::anthropic/claude-sonnet-4` | `OPENROUTER_API_KEY` | `OPENROUTER_BASE_URL` |
-| Ollama (local) | `ollama::qwen2.5-coder:32b` | _(none)_ | `OLLAMA_HOST` |
+| Provider       | Model Specifier                         | Environment Variable                | Optional Base URL     |
+| -------------- | --------------------------------------- | ----------------------------------- | --------------------- |
+| Anthropic      | `anthropic::claude-sonnet-4-5`          | `ANTHROPIC_API_KEY`                 | `ANTHROPIC_BASE_URL`  |
+| Google Gemini  | `gemini::gemini-2.5-pro`                | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | `GEMINI_BASE_URL`     |
+| OpenAI         | `openai::gpt-4.1`                       | `OPENAI_API_KEY`                    | `OPENAI_BASE_URL`     |
+| OpenRouter     | `openrouter::anthropic/claude-sonnet-4` | `OPENROUTER_API_KEY`                | `OPENROUTER_BASE_URL` |
+| Ollama (local) | `ollama::qwen2.5-coder:32b`             | _(none)_                            | `OLLAMA_HOST`         |
 
 ## Configuration Precedence
 

@@ -9,44 +9,47 @@ Each video is designed to stand on its own as a **45–80 second** walkthrough t
 ## 1. Series Goals & Production Standards
 
 ### Editorial Principles
+
 - **One problem, one episode:** Each episode spotlights a single capability rather than trying to tour the whole suite. Viewers can watch Episode 3 (`git mcs`) without having seen Episode 2 (`git untangle`).
 - **Show, don't lecture:** Every spoken sentence accompanies a live UI or terminal action (`narrator.speakDuring`), keeping visual motion and narration tightly synchronized.
 - **Deterministic & reproducible:** Every episode runs on a freshly prepared isolated linked git worktree (`e2e/fixtures/`) with deterministic local mock LLM / cassette responses by default, so any episode can be re-recorded cleanly after UI changes or run fast in CI with `DEMO_VIDEO=0`.
 - **Consistent narrator voice:** All episodes use the shared `DemoNarrator` pipeline (`e2e/narrator.ts`) with upfront prerendering and SHA-256 disk caching (`e2e/.tts-cache/`). When `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` are set, only edited lines are re-synthesized across runs.
 
 ### Technical Standards
-| Setting | Standard |
-|---|---|
-| Resolution | `1440×1000` (H.264 `yuv420p`, CRF 22, `+faststart`) |
-| Audio | `44.1 kHz` mono AAC (`128 kbps`), normalized via `amix=normalize=0` |
-| Subtitles | Burned-in captions (`DEMO_BURN_SUBTITLES=1`) + embedded `mov_text` + `.srt` & `.vtt` sidecars |
-| Pacing | 15–28 words per cue (~5–10s), `250ms` minimum gap, `450ms` breathing pad |
-| Target length | `45–80s` per focused episode (`~120s` for the full-suite overview) |
+
+| Setting       | Standard                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| Resolution    | `1440×1000` (H.264 `yuv420p`, CRF 22, `+faststart`)                                                  |
+| Audio         | `44.1 kHz` mono AAC (`128 kbps`), normalized via `amix=normalize=0`                                  |
+| Subtitles     | Burned-in captions (`DEMO_BURN_SUBTITLES=1`) + embedded `mov_text` + `.srt` & `.vtt` sidecars        |
+| Pacing        | 15–28 words per cue (~5–10s), `250ms` minimum gap, `450ms` breathing pad                             |
+| Target length | `45–80s` per focused episode (`~120s` for the full-suite overview)                                   |
 | Output layout | `demo/series/<slug>/{video.mp4,video.srt,video.vtt,report.md,screenshots/}` + `demo/series/index.md` |
 
 ---
 
 ## 2. Episode Map
 
-| # | Slug | Title | Target Length | Primary Surface | Core Commands / Features |
-|---|---|---|---|---|---|
-| 0 | `suite-overview` | **Suite Overview: Everything in 2 Minutes** *(existing `demo/demo.mp4`)* | ~120s | GitScope + Terminal + Chat + Reviews | End-to-end tour across all tools |
-| 1 | `gitscope-workspace` | **Meet GitScope: Dockable Visual Git Inspection** | ~60s | GitScope History, Diff, Blame, Working Files | `git scope`, dockable/floating panels, branch compare, file history focus, blame |
-| 2 | `git-untangle` | **Untangling a Monster Commit** | ~70s | Terminal / Untangle Modal + History | `git untangle`, `--no-llm`, `--verify`, `--emit branch,replace`, `refs/replace/` DAG |
-| 3 | `git-mcs` | **Compressing Bulk Refactors with Minimum Change Scripts** | ~75s | Terminal / MCS Modal + History Notes | `git mcs`, `show --stats`, `verify`, `split` (`mcs:body` / `mcs:residual`), `apply --body-only` |
-| 4 | `git-review` | **Git-Native Code Reviews Stored in Git Notes** | ~65s | Terminal + Reviews Tab + History | `git review start/add/show/verify`, `refs/notes/review/*.json`, inline previews, Recollect |
-| 5 | `ai-code-review` | **AI Code Reviews & Full-Codebase Audits** | ~75s | GitScope Chat + Reviews Tab | `git chat review`, `--full` snapshot mode, rubrics, MCP review tools, "Chat about this review" |
-| 6 | `git-chat-workflows` | **Everyday AI Git Workflows: Log, Diff, Commit & Mergetool** | ~75s | GitScope Chat + Terminal | `git chat log`, `git chat diff`, `git chat commit`, `git chat mergetool` |
-| 7 | `git-mcp` | **Connecting Any AI Agent to Your Repo with `git mcp`** | ~55s | Terminal (CLI) | `git mcp tools`, `git mcp config`, `git mcp serve --toolset ... --read-only` |
-| 8 | `config-hooks-replay` | **Workspace Config, Hooks & Deterministic LLM Replay** | ~55s | GitScope Config + Terminal | Config UI (`untangle.*`, MCS allowlist, Hooks), `--record-llm` / `--replay-llm` |
+| #   | Slug                  | Title                                                                    | Target Length | Primary Surface                              | Core Commands / Features                                                                        |
+| --- | --------------------- | ------------------------------------------------------------------------ | ------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 0   | `suite-overview`      | **Suite Overview: Everything in 2 Minutes** _(existing `demo/demo.mp4`)_ | ~120s         | GitScope + Terminal + Chat + Reviews         | End-to-end tour across all tools                                                                |
+| 1   | `gitscope-workspace`  | **Meet GitScope: Dockable Visual Git Inspection**                        | ~60s          | GitScope History, Diff, Blame, Working Files | `git scope`, dockable/floating panels, branch compare, file history focus, blame                |
+| 2   | `git-untangle`        | **Untangling a Monster Commit**                                          | ~70s          | Terminal / Untangle Modal + History          | `git untangle`, `--no-llm`, `--verify`, `--emit branch,replace`, `refs/replace/` DAG            |
+| 3   | `git-mcs`             | **Compressing Bulk Refactors with Minimum Change Scripts**               | ~75s          | Terminal / MCS Modal + History Notes         | `git mcs`, `show --stats`, `verify`, `split` (`mcs:body` / `mcs:residual`), `apply --body-only` |
+| 4   | `git-review`          | **Git-Native Code Reviews Stored in Git Notes**                          | ~65s          | Terminal + Reviews Tab + History             | `git review start/add/show/verify`, `refs/notes/review/*.json`, inline previews, Recollect      |
+| 5   | `ai-code-review`      | **AI Code Reviews & Full-Codebase Audits**                               | ~75s          | GitScope Chat + Reviews Tab                  | `git chat review`, `--full` snapshot mode, rubrics, MCP review tools, "Chat about this review"  |
+| 6   | `git-chat-workflows`  | **Everyday AI Git Workflows: Log, Diff, Commit & Mergetool**             | ~75s          | GitScope Chat + Terminal                     | `git chat log`, `git chat diff`, `git chat commit`, `git chat mergetool`                        |
+| 7   | `git-mcp`             | **Connecting Any AI Agent to Your Repo with `git mcp`**                  | ~55s          | Terminal (CLI)                               | `git mcp tools`, `git mcp config`, `git mcp serve --toolset ... --read-only`                    |
+| 8   | `config-hooks-replay` | **Workspace Config, Hooks & Deterministic LLM Replay**                   | ~55s          | GitScope Config + Terminal                   | Config UI (`untangle.*`, MCS allowlist, Hooks), `--record-llm` / `--replay-llm`                 |
 
 ---
 
 ## 3. Episode Storyboards
 
 ### Episode 1 — Meet GitScope: Dockable Visual Git Inspection
+
 - **Slug:** `gitscope-workspace` | **Target:** ~60s
-- **Hook:** *"Git history is a graph, not a wall of terminal text—here is how GitScope turns any repository into a dockable inspection workspace."*
+- **Hook:** _"Git history is a graph, not a wall of terminal text—here is how GitScope turns any repository into a dockable inspection workspace."_
 - **Fixture:** Isolated worktree with 2 branches (`main` and `feature/telemetry`), 6 commits across `src/` and `docs/`, and 1 unstaged working-tree edit.
 - **Storyboard:**
   1. **Intro & Graph Overview (8s)** — Open `git scope` on History. Point out the Commit Graph, Commit Inspector, and Monaco diff editor.
@@ -58,8 +61,9 @@ Each video is designed to stand on its own as a **45–80 second** walkthrough t
 ---
 
 ### Episode 2 — Untangling a Monster Commit
+
 - **Slug:** `git-untangle` | **Target:** ~70s
-- **Hook:** *"Ever inherit a 400-line commit that mixes a feature, a refactor, and docs? `git untangle` explodes it into verified atomic commits without losing a single byte."*
+- **Hook:** _"Ever inherit a 400-line commit that mixes a feature, a refactor, and docs? `git untangle` explodes it into verified atomic commits without losing a single byte."_
 - **Fixture:** Isolated worktree with a single tangled commit mixing 3 independent concerns (`docs/scope-walkthrough.md`, `config/demo.toml`, `src/demo_telemetry.rs`) plus a 2-hunk interdependent edit that exercises dependency ordering.
 - **Storyboard:**
   1. **The Problem (10s)** — Show the tangled commit in GitScope History with 3 unrelated files mixed in one diff.
@@ -71,8 +75,9 @@ Each video is designed to stand on its own as a **45–80 second** walkthrough t
 ---
 
 ### Episode 3 — Compressing Bulk Refactors with Minimum Change Scripts (`git mcs`)
+
 - **Slug:** `git-mcs` | **Target:** ~75s
-- **Hook:** *"Reviewing a 16-kilobyte bulk rename hides the one hand-written line that actually matters. Minimum Change Scripts separate the mechanical refactor from the human edit."*
+- **Hook:** _"Reviewing a 16-kilobyte bulk rename hides the one hand-written line that actually matters. Minimum Change Scripts separate the mechanical refactor from the human edit."_
 - **Fixture:** Isolated worktree with a bulk `sed` rename across 8 documentation files plus 1 hand-written paragraph appended to `README.md`, and a second branch `release/v1` ready for `git mcs apply --body-only`.
 - **Storyboard:**
   1. **The Problem (10s)** — Show the noisy 8-file diff in History where the 1 hand-written edit is buried.
@@ -84,8 +89,9 @@ Each video is designed to stand on its own as a **45–80 second** walkthrough t
 ---
 
 ### Episode 4 — Git-Native Code Reviews Stored in Git Notes (`git review`)
+
 - **Slug:** `git-review` | **Target:** ~65s
-- **Hook:** *"Keep code reviews inside Git itself—portable, offline, span-anchored, and stored as JSON notes that travel with your commits."*
+- **Hook:** _"Keep code reviews inside Git itself—portable, offline, span-anchored, and stored as JSON notes that travel with your commits."_
 - **Fixture:** Isolated worktree with 2 clean commits ready for review.
 - **Storyboard:**
   1. **Start & Annotate from CLI (14s)** — In Terminal, run `git review start api-audit`, attach two span-anchored comments (`git review add -p ... --span ... -m ...`), and run `git review show HEAD`.
@@ -97,8 +103,9 @@ Each video is designed to stand on its own as a **45–80 second** walkthrough t
 ---
 
 ### Episode 5 — AI Code Reviews & Full-Codebase Audits (`git chat review`)
+
 - **Slug:** `ai-code-review` | **Target:** ~75s
-- **Hook:** *"Run an AI reviewer that reads your diff—or your entire codebase—against your team's rubric and writes real span-anchored Git review notes."*
+- **Hook:** _"Run an AI reviewer that reads your diff—or your entire codebase—against your team's rubric and writes real span-anchored Git review notes."_
 - **Fixture:** Isolated worktree with a configured `untangle.reviewRubric` and deterministic mock LLM server returning MCP tool calls (`review_get_rubric`, `review_start_session`, `review_add_comment`).
 - **Storyboard:**
   1. **Configure & Launch Code Review Chat (14s)** — Open `Chat`, pick the `Code Review` card, enter session `ai-code-review`, target `HEAD`, and start the session.
@@ -110,11 +117,12 @@ Each video is designed to stand on its own as a **45–80 second** walkthrough t
 ---
 
 ### Episode 6 — Everyday AI Git Workflows: `log`, `diff`, `commit`, and `mergetool`
+
 - **Slug:** `git-chat-workflows` | **Target:** ~75s
-- **Hook:** *"Beyond code review, `git chat` gives you purpose-built MCP assistants for history archaeology, diff explanations, smart commits, and merge conflicts."*
+- **Hook:** _"Beyond code review, `git chat` gives you purpose-built MCP assistants for history archaeology, diff explanations, smart commits, and merge conflicts."_
 - **Fixture:** Isolated worktree with (a) multi-commit history for `log`/`diff`, (b) a staged change for `commit --dry-run`, and (c) an intentional 2-branch merge conflict for `mergetool`, backed by deterministic mock LLM responses.
 - **Storyboard:**
-  1. **History Archaeology (`git chat log`) (16s)** — Ask *"When was telemetry added and why?"*; show MCP log tool calls returning exact commits and Git notes.
+  1. **History Archaeology (`git chat log`) (16s)** — Ask _"When was telemetry added and why?"_; show MCP log tool calls returning exact commits and Git notes.
   2. **Scoped Diff Q&A (`git chat diff`) (15s)** — Run `git chat diff main..HEAD -- src/` to get a concise risk summary without flooding context.
   3. **Smart Commit Messages (`git chat commit`) (16s)** — Show staged changes and run `git chat commit --dry-run` using the commit MCP server (`commit_get_prompt`).
   4. **Guided Conflict Resolution (`git chat mergetool`) (18s)** — Trigger a real merge conflict, run `git chat mergetool`, and show the assistant inspecting both sides and writing a clean resolution.
@@ -123,8 +131,9 @@ Each video is designed to stand on its own as a **45–80 second** walkthrough t
 ---
 
 ### Episode 7 — Connecting Any AI Agent to Your Repo with `git mcp`
+
 - **Slug:** `git-mcp` | **Target:** ~55s
-- **Hook:** *"Want Claude, Cursor, or your own agent to safely query your repo's history, diffs, and reviews? `git mcp` bundles every toolset into one stdio server."*
+- **Hook:** _"Want Claude, Cursor, or your own agent to safely query your repo's history, diffs, and reviews? `git mcp` bundles every toolset into one stdio server."_
 - **Fixture:** Isolated worktree with existing MCS and review notes.
 - **Storyboard:**
   1. **Inspect Available Toolsets (12s)** — Run `git mcp tools` in Terminal to list bundled toolsets (`log`, `diff`, `review`, `commit`, `mergetool`, `git`).
@@ -135,8 +144,9 @@ Each video is designed to stand on its own as a **45–80 second** walkthrough t
 ---
 
 ### Episode 8 — Workspace Config, Hooks & Deterministic LLM Replay
+
 - **Slug:** `config-hooks-replay` | **Target:** ~55s
-- **Hook:** *"Configure models, tool allowlists, and Git hooks visually in GitScope—and record LLM cassettes for zero-flake CI."*
+- **Hook:** _"Configure models, tool allowlists, and Git hooks visually in GitScope—and record LLM cassettes for zero-flake CI."_
 - **Fixture:** Isolated worktree with sample `.git/hooks/pre-commit`, local `untangle.*` config keys, and a recorded cassette file.
 - **Storyboard:**
   1. **GitScope Config View (16s)** — Open `Config` from the nav, browse `untangle.*` settings (model, verify command, MCS allowed tools, review rubric), and save a local repo setting.
@@ -172,6 +182,7 @@ e2e/
 ```
 
 ### Shared Conventions Across Episodes
+
 1. **Upfront `NARRATION` map:** Every spec defines `const NARRATION = { ... } as const;` and calls `await narrator.prerender(Object.values(NARRATION))` in `test.beforeAll`.
 2. **Unified TTS cache:** All episodes share `e2e/.tts-cache/`, so common transitions or unchanged lines are never re-synthesized across runs.
 3. **Selective execution via npm scripts:**
@@ -198,8 +209,8 @@ e2e/
 
 ## 5. Rollout Plan
 
-| Phase | Scope | Deliverable |
-|---|---|---|
-| **Phase 1 — Harness & Core Trio** | Extract `e2e/fixtures/` from `worktreeDemo.ts`; implement Episodes 1 (`gitscope-workspace`), 2 (`git-untangle`), and 3 (`git-mcs`) | 3 standalone narrated MP4s + shared fixture library |
-| **Phase 2 — Reviews & AI Chat** | Extend `mockLlm.ts` for `log`, `diff`, `commit`, `mergetool`, and rubric tools; implement Episodes 4 (`git-review`), 5 (`ai-code-review`), and 6 (`git-chat-workflows`) | 3 standalone narrated MP4s covering all review & chat workflows |
-| **Phase 3 — MCP, Config & Catalog** | Implement Episodes 7 (`git-mcp`) and 8 (`config-hooks-replay`); add `buildSeriesIndex.ts` + MP4 chapter metadata; wire `demo:series:fast` into CI | Complete 8-episode series + `demo/series/index.md` catalog |
+| Phase                               | Scope                                                                                                                                                                   | Deliverable                                                     |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| **Phase 1 — Harness & Core Trio**   | Extract `e2e/fixtures/` from `worktreeDemo.ts`; implement Episodes 1 (`gitscope-workspace`), 2 (`git-untangle`), and 3 (`git-mcs`)                                      | 3 standalone narrated MP4s + shared fixture library             |
+| **Phase 2 — Reviews & AI Chat**     | Extend `mockLlm.ts` for `log`, `diff`, `commit`, `mergetool`, and rubric tools; implement Episodes 4 (`git-review`), 5 (`ai-code-review`), and 6 (`git-chat-workflows`) | 3 standalone narrated MP4s covering all review & chat workflows |
+| **Phase 3 — MCP, Config & Catalog** | Implement Episodes 7 (`git-mcp`) and 8 (`config-hooks-replay`); add `buildSeriesIndex.ts` + MP4 chapter metadata; wire `demo:series:fast` into CI                       | Complete 8-episode series + `demo/series/index.md` catalog      |

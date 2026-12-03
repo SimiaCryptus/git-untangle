@@ -30,20 +30,20 @@ git review --help | --version
 
 ## Subcommands
 
-| Subcommand | Aliases | Purpose |
-|---|---|---|
-| `start` | `—` | Start or resume a named review session (initializes `refs/notes/review/<name>.json` on `HEAD`). |
-| `use` | `switch` | Switch the active review session in `review.activeSession`. |
-| `end` | `stop` | Clear `review.activeSession` without deleting any notes. |
-| `status` | `—` | Show the active review session and all discovered sessions. |
-| `sessions` | `—` | List all discovered review sessions under `refs/notes/review/*.json`. |
-| `drop` | `delete-session` | Delete a review session's Git notes ref (`refs/notes/review/<name>.json`). |
-| `add` | `comment` | Attach a review comment to a commit, file path, and code span. |
-| `edit` | `update` | Edit an existing review comment's body (updates `updatedAt`). |
-| `rm` | `delete`, `del` | Remove a review comment while preserving the session note. |
-| `list` | `ls` | List review comments across sessions or filtered by session/commit/path/side. |
-| `show` | `—` | Display review comments (or raw JSON note payload) attached to a commit. |
-| `verify` | `validate` | Validate review notes against the code-review JSON schema. |
+| Subcommand | Aliases          | Purpose                                                                                         |
+| ---------- | ---------------- | ----------------------------------------------------------------------------------------------- |
+| `start`    | `—`              | Start or resume a named review session (initializes `refs/notes/review/<name>.json` on `HEAD`). |
+| `use`      | `switch`         | Switch the active review session in `review.activeSession`.                                     |
+| `end`      | `stop`           | Clear `review.activeSession` without deleting any notes.                                        |
+| `status`   | `—`              | Show the active review session and all discovered sessions.                                     |
+| `sessions` | `—`              | List all discovered review sessions under `refs/notes/review/*.json`.                           |
+| `drop`     | `delete-session` | Delete a review session's Git notes ref (`refs/notes/review/<name>.json`).                      |
+| `add`      | `comment`        | Attach a review comment to a commit, file path, and code span.                                  |
+| `edit`     | `update`         | Edit an existing review comment's body (updates `updatedAt`).                                   |
+| `rm`       | `delete`, `del`  | Remove a review comment while preserving the session note.                                      |
+| `list`     | `ls`             | List review comments across sessions or filtered by session/commit/path/side.                   |
+| `show`     | `—`              | Display review comments (or raw JSON note payload) attached to a commit.                        |
+| `verify`   | `validate`       | Validate review notes against the code-review JSON schema.                                      |
 
 ### `start` / `use` / `end` / `status` / `sessions` / `drop`
 
@@ -103,32 +103,32 @@ Validates all notes in the target session (or all `refs/notes/review/*.json` ses
 
 ### Global Options
 
-| Flag | Argument | Default | Description |
-|---|---|---|---|
-| `-C`, `--repo` | `DIR` | `.` | Run as if started in `<DIR>` instead of the current working directory. |
-| `--generate-completions` | `SHELL` | `—` | Print shell completions (`bash`, `zsh`, `fish`, `powershell`) and exit. |
-| `--generate-manpage` | `—` | `—` | Print roff manpage (`git-review.1`) to stdout and exit. |
-| `-h`, `--help` | `—` | `—` | Print help and exit. |
-| `-V`, `--version` | `—` | `—` | Print version and exit. |
+| Flag                     | Argument | Default | Description                                                             |
+| ------------------------ | -------- | ------- | ----------------------------------------------------------------------- |
+| `-C`, `--repo`           | `DIR`    | `.`     | Run as if started in `<DIR>` instead of the current working directory.  |
+| `--generate-completions` | `SHELL`  | `—`     | Print shell completions (`bash`, `zsh`, `fish`, `powershell`) and exit. |
+| `--generate-manpage`     | `—`      | `—`     | Print roff manpage (`git-review.1`) to stdout and exit.                 |
+| `-h`, `--help`           | `—`      | `—`     | Print help and exit.                                                    |
+| `-V`, `--version`        | `—`      | `—`     | Print version and exit.                                                 |
 
 ### `add` Options
 
-| Flag | Argument | Default | Description |
-|---|---|---|---|
-| `-s`, `--session` | `NAME` | `review.activeSession` | Target review session name. |
-| `-r`, `--rev` | `REV` | `HEAD` | Target commit revision. |
-| `-p`, `--path` | `PATH` | *(required)* | Repository-relative POSIX file path (e.g., `src/config.ts`). |
-| `-l`, `--span`, `--lines` | `SPAN` | `—` | Code span (`12`, `12-14`, `12:5-14:22`, `L12:5–L14:22`). |
-| `--start-line` | `N` | `—` | 1-based inclusive starting line number. |
-| `--start-col` | `N` | `—` | 1-based inclusive starting column number. |
-| `--end-line` | `N` | `—` | 1-based inclusive ending line number. |
-| `--end-col` | `N` | `—` | 1-based inclusive ending column number. |
-| `--side` | `original\|modified` | `modified` | Diff pane side. |
-| `-m`, `--message`, `--body` | `TEXT\|-` | *(required)* | Comment body (pass `-` to read from stdin). |
-| `--author` | `NAME` | `git user.name` / `"GitScope User"` | Author display name. |
-| `--selected-text` | `TEXT` | *(auto-extracted)* | Explicit selected code excerpt (capped at `400` characters). |
-| `--no-selected-text` | `—` | `false` | Skip automatic extraction of `selectedText` from the commit blob. |
-| `--json` | `—` | `false` | Emit machine-readable JSON output. |
+| Flag                        | Argument             | Default                             | Description                                                       |
+| --------------------------- | -------------------- | ----------------------------------- | ----------------------------------------------------------------- |
+| `-s`, `--session`           | `NAME`               | `review.activeSession`              | Target review session name.                                       |
+| `-r`, `--rev`               | `REV`                | `HEAD`                              | Target commit revision.                                           |
+| `-p`, `--path`              | `PATH`               | _(required)_                        | Repository-relative POSIX file path (e.g., `src/config.ts`).      |
+| `-l`, `--span`, `--lines`   | `SPAN`               | `—`                                 | Code span (`12`, `12-14`, `12:5-14:22`, `L12:5–L14:22`).          |
+| `--start-line`              | `N`                  | `—`                                 | 1-based inclusive starting line number.                           |
+| `--start-col`               | `N`                  | `—`                                 | 1-based inclusive starting column number.                         |
+| `--end-line`                | `N`                  | `—`                                 | 1-based inclusive ending line number.                             |
+| `--end-col`                 | `N`                  | `—`                                 | 1-based inclusive ending column number.                           |
+| `--side`                    | `original\|modified` | `modified`                          | Diff pane side.                                                   |
+| `-m`, `--message`, `--body` | `TEXT\|-`            | _(required)_                        | Comment body (pass `-` to read from stdin).                       |
+| `--author`                  | `NAME`               | `git user.name` / `"GitScope User"` | Author display name.                                              |
+| `--selected-text`           | `TEXT`               | _(auto-extracted)_                  | Explicit selected code excerpt (capped at `400` characters).      |
+| `--no-selected-text`        | `—`                  | `false`                             | Skip automatic extraction of `selectedText` from the commit blob. |
+| `--json`                    | `—`                  | `false`                             | Emit machine-readable JSON output.                                |
 
 ---
 
@@ -143,12 +143,12 @@ Validates all notes in the target session (or all `refs/notes/review/*.json` ses
 
 ### Git Config Keys
 
-| Key | Scope | Purpose |
-|---|---|---|
+| Key                    | Scope               | Purpose                                                                          |
+| ---------------------- | ------------------- | -------------------------------------------------------------------------------- |
 | `review.activeSession` | Local `.git/config` | Stores the currently active review session name (`start`, `use`, `end`, `drop`). |
-| `user.name` | Local / Global | Default `--author` when creating comments with `add`. |
+| `user.name`            | Local / Global      | Default `--author` when creating comments with `add`.                            |
 
-*(No LLM API keys or environment variables are required by `git-review`.)*
+_(No LLM API keys or environment variables are required by `git-review`.)_
 
 ---
 
@@ -162,11 +162,11 @@ Validates all notes in the target session (or all `refs/notes/review/*.json` ses
 
 ## Exit Codes
 
-| Code | Constant | Meaning |
-|---|---|---|
-| `0` | `EXIT_OK` | Success (including `--help`, `--version`, completions, manpage, and passing `verify`). |
-| `2` | `EXIT_USAGE_OR_CONFIG` | Invalid CLI arguments, invalid session name, invalid span syntax, or ambiguous comment ID prefix. |
-| `3` | `EXIT_PRECONDITION` | Repository discovery failed, no active session when required, commit/note not found, or `verify` schema failure. |
+| Code | Constant               | Meaning                                                                                                          |
+| ---- | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `0`  | `EXIT_OK`              | Success (including `--help`, `--version`, completions, manpage, and passing `verify`).                           |
+| `2`  | `EXIT_USAGE_OR_CONFIG` | Invalid CLI arguments, invalid session name, invalid span syntax, or ambiguous comment ID prefix.                |
+| `3`  | `EXIT_PRECONDITION`    | Repository discovery failed, no active session when required, commit/note not found, or `verify` schema failure. |
 
 ---
 

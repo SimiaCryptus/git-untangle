@@ -55,7 +55,7 @@
     --color-rose: oklch(50% 0.115 355);
   }
 }
-[data-theme="dark"] {
+[data-theme='dark'] {
   --color-canvas: oklch(18.636% 0.01318 264.18);
   --color-brand: oklch(89.824% 0.1689 131.18);
   --color-surface-0: oklch(16.236% 0.01396 261);
@@ -82,7 +82,7 @@
   --color-danger: oklch(73.5% 0.135 25);
   --color-rose: oklch(78.5% 0.115 355);
 }
-[data-theme="synthwave"] {
+[data-theme='synthwave'] {
   --color-canvas: oklch(26.5% 0.115 292);
   --color-brand: oklch(72% 0.255 348);
   --color-surface-0: oklch(22.3% 0.115 288);
@@ -109,7 +109,7 @@
   --color-danger: oklch(77% 0.135 25);
   --color-rose: oklch(81.914% 0.115 355);
 }
-[data-theme="cyberAmber"] {
+[data-theme='cyberAmber'] {
   --color-canvas: oklch(27.5% 0.072 48);
   --color-brand: oklch(82.5% 0.175 84);
   --color-surface-0: oklch(23.503% 0.06901 54);
@@ -136,7 +136,7 @@
   --color-danger: oklch(76% 0.135 25);
   --color-rose: oklch(81% 0.115 355);
 }
-[data-theme="nordic"] {
+[data-theme='nordic'] {
   --color-canvas: oklch(31.5% 0.085 244);
   --color-brand: oklch(84% 0.135 198);
   --color-surface-0: oklch(27.103% 0.08469 238);
@@ -163,7 +163,7 @@
   --color-danger: oklch(77.082% 0.135 25);
   --color-rose: oklch(81.915% 0.11499 355);
 }
-[data-theme="emerald"] {
+[data-theme='emerald'] {
   --color-canvas: oklch(28.5% 0.078 164);
   --color-brand: oklch(85% 0.17 142);
   --color-surface-0: oklch(24.304% 0.07763 160);
@@ -190,7 +190,7 @@
   --color-danger: oklch(77% 0.135 25);
   --color-rose: oklch(81.914% 0.115 355);
 }
-[data-theme="crimson"] {
+[data-theme='crimson'] {
   --color-canvas: oklch(26.5% 0.095 16);
   --color-brand: oklch(76% 0.195 42);
   --color-surface-0: oklch(22.304% 0.09496 20);
@@ -217,7 +217,7 @@
   --color-danger: oklch(77.082% 0.135 25);
   --color-rose: oklch(81.914% 0.115 355);
 }
-[data-theme="highContrast"] {
+[data-theme='highContrast'] {
   --color-canvas: oklch(11% 0.005 261);
   --color-brand: oklch(92% 0.18 131);
   --color-surface-0: oklch(8% 0.005 261);
@@ -244,7 +244,7 @@
   --color-danger: oklch(77.082% 0.135 25);
   --color-rose: oklch(81.914% 0.115 355);
 }
-[data-theme="light"] {
+[data-theme='light'] {
   --color-canvas: oklch(94.8% 0.014 246);
   --color-brand: oklch(48% 0.155 142);
   --color-surface-0: oklch(97.289% 0.01386 248);
@@ -271,7 +271,7 @@
   --color-danger: oklch(49% 0.135 25);
   --color-rose: oklch(50% 0.115 355);
 }
-[data-theme="warm"] {
+[data-theme='warm'] {
   --color-canvas: oklch(89.5% 0.044 76);
   --color-brand: oklch(45.5% 0.15 152);
   --color-surface-0: oklch(93.9% 0.044 72);
@@ -298,7 +298,7 @@
   --color-danger: oklch(46% 0.135 25);
   --color-rose: oklch(46% 0.115 355);
 }
-[data-theme="sakura"] {
+[data-theme='sakura'] {
   --color-canvas: oklch(88% 0.068 352);
   --color-brand: oklch(46% 0.195 356);
   --color-surface-0: oklch(91.287% 0.05409 350);
@@ -325,7 +325,7 @@
   --color-danger: oklch(44% 0.135 25);
   --color-rose: oklch(44% 0.115 355);
 }
-[data-theme="oceanic"] {
+[data-theme='oceanic'] {
   --color-canvas: oklch(87.5% 0.064 216);
   --color-brand: oklch(44.5% 0.175 252);
   --color-surface-0: oklch(91.299% 0.06265 220);
@@ -352,7 +352,7 @@
   --color-danger: oklch(44% 0.135 25);
   --color-rose: oklch(44% 0.115 355);
 }
-[data-theme="solarized"] {
+[data-theme='solarized'] {
   --color-canvas: oklch(89.5% 0.078 92);
   --color-brand: oklch(44% 0.135 198);
   --color-surface-0: oklch(93.62% 0.07567 88);
@@ -379,7 +379,7 @@
   --color-danger: oklch(44% 0.135 25);
   --color-rose: oklch(45% 0.115 355);
 }
-[data-theme="lavender"] {
+[data-theme='lavender'] {
   --color-canvas: oklch(87% 0.07 294);
   --color-brand: oklch(44% 0.205 288);
   --color-surface-0: oklch(89.098% 0.05939 292);

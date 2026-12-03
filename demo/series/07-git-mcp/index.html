@@ -1,43 +1,59 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-theme="highContrast" data-default-theme="highContrast">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Episode 7 — Connecting Any AI Agent to Your Repo with git mcp</title>
-  <meta name="demo-duration" content="55.3s" />
-  <meta name="demo-tts-provider" content="elevenlabs" />
-  <meta name="demo-cue-count" content="4" />
-  <link rel="stylesheet" href="../../themes.css" />
-  <link rel="stylesheet" href="../../demo.css" />
-  <script src="../../theme.js"></script>
-</head>
-<body>
-  <header class="site-header">
-    <div class="site-header-inner">
-      <div class="site-header-top">
-        <nav class="breadcrumbs"><a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a></nav>
-        <label class="theme-picker">Theme <select id="demo-theme-select" aria-label="Color theme"></select></label>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Episode 7 — Connecting Any AI Agent to Your Repo with git mcp</title>
+    <meta name="demo-duration" content="55.3s" />
+    <meta name="demo-tts-provider" content="elevenlabs" />
+    <meta name="demo-cue-count" content="4" />
+    <link rel="stylesheet" href="../../themes.css" />
+    <link rel="stylesheet" href="../../demo.css" />
+    <script src="../../theme.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <nav class="breadcrumbs">
+            <a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a>
+          </nav>
+          <label class="theme-picker"
+            >Theme
+            <select id="demo-theme-select" aria-label="Color theme"></select
+          ></label>
+        </div>
+        <h1>Episode 7 — Connecting Any AI Agent to Your Repo with git mcp</h1>
+        <ul class="meta-list">
+          <li><strong>Generated:</strong> 2026-12-03T00:49:52.802Z</li>
+          <li><strong>Tests:</strong> 1/1 passed</li>
+          <li><strong>Screenshots:</strong> 3</li>
+          <li>
+            <strong>Video:</strong> <a href="video.mp4">video.mp4</a> (55.3s, 4 cues via
+            <code>elevenlabs</code>)
+          </li>
+          <li>
+            <strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a>
+          </li>
+        </ul>
       </div>
-      <h1>Episode 7 — Connecting Any AI Agent to Your Repo with git mcp</h1>
-      <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-03T00:49:52.802Z</li>
-        <li><strong>Tests:</strong> 1/1 passed</li>
-        <li><strong>Screenshots:</strong> 3</li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (55.3s, 4 cues via <code>elevenlabs</code>)</li>
-        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
-      </ul>
-    </div>
-  </header>
-  <main>
-    <section class="video-section">
-      <h2>Narrated Video</h2>
-      <video class="video-player" controls preload="metadata" src="video.mp4">
-        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
-      </video>
-      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
-    </section>
-    <section class="report-section">
-      <h2>1. Episode 7: git mcp toolsets, read-only filtering, and client config generation <span class="status-badge passed">PASS (54.9s)</span></h2>
+    </header>
+    <main>
+      <section class="video-section">
+        <h2>Narrated Video</h2>
+        <video class="video-player" controls preload="metadata" src="video.mp4">
+          <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+        </video>
+        <p class="video-links">
+          Download: <a href="video.mp4">video.mp4</a> · Subtitles:
+          <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a>
+        </p>
+      </section>
+      <section class="report-section">
+        <h2>
+          1. Episode 7: git mcp toolsets, read-only filtering, and client config generation
+          <span class="status-badge passed">PASS (54.9s)</span>
+        </h2>
         <div class="command-block">
           <div class="command-label">Executed in GitScope terminal: <code>git mcp tools</code></div>
           <pre><code>git_log	Navigate and paginate Git commit history with optional revision range, author, date, path, and message filters.
@@ -59,10 +75,17 @@ git_diff_commits	List commits covered by the diff's revision range (scoped to th
         </div>
         <figure class="screenshot-card">
           <figcaption>Full MCP tool listing across all bundled toolsets.</figcaption>
-          <img src="screenshots/01-mcp-tools-all.png" alt="Full MCP tool listing across all bundled toolsets." loading="lazy" />
+          <img
+            src="screenshots/01-mcp-tools-all.png"
+            alt="Full MCP tool listing across all bundled toolsets."
+            loading="lazy"
+          />
         </figure>
         <div class="command-block">
-          <div class="command-label">Executed in GitScope terminal: <code>git mcp tools --toolset log,diff,review --read-only</code></div>
+          <div class="command-label">
+            Executed in GitScope terminal:
+            <code>git mcp tools --toolset log,diff,review --read-only</code>
+          </div>
           <pre><code>git_log	Navigate and paginate Git commit history with optional revision range, author, date, path, and message filters.
 git_show_commit	Inspect a specific commit's full metadata, commit message, attached Git notes (all refs/notes/* by default), file stats, and optionally its unified diff.
 git_search_commits	Search Git revision history by commit message (--grep), added/removed literal code string (-S pickaxe), or added/removed code regex (-G pickaxe).
@@ -82,10 +105,17 @@ git_diff_commits	List commits covered by the diff's revision range (scoped to th
         </div>
         <figure class="screenshot-card">
           <figcaption>Scoped read-only MCP toolset hiding mutating operations.</figcaption>
-          <img src="screenshots/02-mcp-tools-readonly.png" alt="Scoped read-only MCP toolset hiding mutating operations." loading="lazy" />
+          <img
+            src="screenshots/02-mcp-tools-readonly.png"
+            alt="Scoped read-only MCP toolset hiding mutating operations."
+            loading="lazy"
+          />
         </figure>
         <div class="command-block">
-          <div class="command-label">Executed in GitScope terminal: <code>git mcp config --toolset log,diff,review --read-only</code></div>
+          <div class="command-label">
+            Executed in GitScope terminal:
+            <code>git mcp config --toolset log,diff,review --read-only</code>
+          </div>
           <pre><code>{
   &quot;mcpServers&quot;: {
     &quot;git-mcp&quot;: {
@@ -102,11 +132,19 @@ git_diff_commits	List commits covered by the diff's revision range (scoped to th
 }</code></pre>
         </div>
         <figure class="screenshot-card">
-          <figcaption>Ready-to-paste mcpServers JSON config generated by git mcp config.</figcaption>
-          <img src="screenshots/03-mcp-config-json.png" alt="Ready-to-paste mcpServers JSON config generated by git mcp config." loading="lazy" />
+          <figcaption>
+            Ready-to-paste mcpServers JSON config generated by git mcp config.
+          </figcaption>
+          <img
+            src="screenshots/03-mcp-config-json.png"
+            alt="Ready-to-paste mcpServers JSON config generated by git mcp config."
+            loading="lazy"
+          />
         </figure>
-    </section>
-  </main>
-  <footer class="site-footer">Generated by <code>git-untangle</code> Playwright demo suite.</footer>
-</body>
+      </section>
+    </main>
+    <footer class="site-footer">
+      Generated by <code>git-untangle</code> Playwright demo suite.
+    </footer>
+  </body>
 </html>

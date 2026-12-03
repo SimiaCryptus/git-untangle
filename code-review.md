@@ -35,16 +35,17 @@ Every file source and diff editor renders matching review comments with:
 - **Gutter markers**: Annotated lines display a vertical accent bar in the line decorations margin.
 - **Inline comment threads**: Comments ending on the same line are grouped into an interactive card rendered directly below `endLine` via Monaco ViewZones + a synced overlay. Clicking the span badge (`L12:5–L14:22`) scrolls to and selects the annotated range.
 
-| View | Commit OID Matched | Side Behavior |
-| --- | --- | --- |
-| **History → Diff** (single commit) | Selected commit OID (and parent commit OID for `original`) | `side: "original"` renders on the left pane; `side: "modified"` renders on the right pane. Comments from the parent commit (`side: "modified"`) also appear on the left pane. |
-| **History → Diff** (branch comparison) | Compare tip OID (`compareOid`) and merge-base / base OID | Same two-pane mapping as single-commit diff. |
-| **History → File** | Selected commit OID (or `compareOid` in branch comparison) | Renders `side !== "original"` comments for the active file. |
-| **Working files → Source** | `HEAD` (`snapshot.head`) | Renders `side !== "original"` comments for the active file. |
-| **Working files → Diff** | `HEAD` (`snapshot.head`) | `side: "original"` renders on the `HEAD` (left) pane; `side: "modified"` renders on the working tree (right) pane. |
-| **Commit Inspector → Notes** | Selected commit OID | Displays the raw `refs/notes/review/<name>.json` note alongside any other Git notes attached to the commit. |
+| View                                   | Commit OID Matched                                         | Side Behavior                                                                                                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **History → Diff** (single commit)     | Selected commit OID (and parent commit OID for `original`) | `side: "original"` renders on the left pane; `side: "modified"` renders on the right pane. Comments from the parent commit (`side: "modified"`) also appear on the left pane. |
+| **History → Diff** (branch comparison) | Compare tip OID (`compareOid`) and merge-base / base OID   | Same two-pane mapping as single-commit diff.                                                                                                                                  |
+| **History → File**                     | Selected commit OID (or `compareOid` in branch comparison) | Renders `side !== "original"` comments for the active file.                                                                                                                   |
+| **Working files → Source**             | `HEAD` (`snapshot.head`)                                   | Renders `side !== "original"` comments for the active file.                                                                                                                   |
+| **Working files → Diff**               | `HEAD` (`snapshot.head`)                                   | `side: "original"` renders on the `HEAD` (left) pane; `side: "modified"` renders on the working tree (right) pane.                                                            |
+| **Commit Inspector → Notes**           | Selected commit OID                                        | Displays the raw `refs/notes/review/<name>.json` note alongside any other Git notes attached to the commit.                                                                   |
 
 **Session visibility**:
+
 - When a review session is **active**, editors show comments for that active session (editable/deletable).
 - When **no review session is active**, editors show saved comments from all `refs/notes/review/*.json` sessions in read-only mode, each tagged with its session name.
 
@@ -68,7 +69,7 @@ Each note blob stored at `refs/notes/review/<name>.json` for a given commit OID 
 ### TypeScript Definitions
 
 ```ts
-export type ReviewCommentSide = "original" | "modified";
+export type ReviewCommentSide = 'original' | 'modified';
 
 export type ReviewComment = {
   /** Unique identifier (UUID v4) for this comment within the session. */
@@ -117,31 +118,31 @@ export type ReviewSessionNotePayload = {
 
 #### `ReviewSessionNotePayload`
 
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `version` | `1` | Yes | Schema version number. |
-| `session` | `string` | Yes | Normalized session name (`[a-zA-Z0-9._-]+`). |
-| `commitOid` | `string` | Yes | Full commit SHA-1 that this Git note annotates. |
-| `comments` | `ReviewComment[]` | Yes | Array of comments for this commit in this session (may be `[]` for an initialized or emptied session). |
+| Field       | Type              | Required | Description                                                                                            |
+| ----------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `version`   | `1`               | Yes      | Schema version number.                                                                                 |
+| `session`   | `string`          | Yes      | Normalized session name (`[a-zA-Z0-9._-]+`).                                                           |
+| `commitOid` | `string`          | Yes      | Full commit SHA-1 that this Git note annotates.                                                        |
+| `comments`  | `ReviewComment[]` | Yes      | Array of comments for this commit in this session (may be `[]` for an initialized or emptied session). |
 
 #### `ReviewComment`
 
-| Field | Type | Required | Constraints / Notes |
-| --- | --- | --- | --- |
-| `id` | `string` | Yes | Generated with `crypto.randomUUID()`. Fallback synthetic ID generated on parse if omitted in hand-edited notes. |
-| `session` | `string` | Yes | Falls back to the note ref's `<name>` if omitted during parsing. |
-| `commitOid` | `string` | Yes | Falls back to the Git note's target OID if omitted during parsing. |
-| `path` | `string` | Yes | Non-empty repository-relative path. Entries without a valid `path` or `body` are ignored by the parser. |
-| `startLine` | `number` | Yes | Integer `>= 1`. Clamped to the file's line count at render time. |
-| `startColumn` | `number` | Yes | Integer `>= 1`. Clamped to the line's max column at render time. |
-| `endLine` | `number` | Yes | Integer `>= startLine`. Clamped to the file's line count at render time. |
-| `endColumn` | `number` | Yes | Integer `>= 1`. If `startLine === endLine` and `endColumn <= startColumn`, expanded to at least 1 character at render time. |
-| `side` | `"original" \| "modified"` | Yes | Defaults to `"modified"` if missing or unrecognized during parsing. |
-| `selectedText` | `string` | No | Captured code excerpt, capped at 400 characters on write. |
-| `body` | `string` | Yes | Trimmed non-empty comment text. |
-| `author` | `string` | Yes | Defaults to `"GitScope User"`. |
-| `createdAt` | `number` | Yes | Epoch milliseconds (`Date.now()`). |
-| `updatedAt` | `number` | No | Set to `Date.now()` whenever the comment body is edited. |
+| Field          | Type                       | Required | Constraints / Notes                                                                                                         |
+| -------------- | -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `id`           | `string`                   | Yes      | Generated with `crypto.randomUUID()`. Fallback synthetic ID generated on parse if omitted in hand-edited notes.             |
+| `session`      | `string`                   | Yes      | Falls back to the note ref's `<name>` if omitted during parsing.                                                            |
+| `commitOid`    | `string`                   | Yes      | Falls back to the Git note's target OID if omitted during parsing.                                                          |
+| `path`         | `string`                   | Yes      | Non-empty repository-relative path. Entries without a valid `path` or `body` are ignored by the parser.                     |
+| `startLine`    | `number`                   | Yes      | Integer `>= 1`. Clamped to the file's line count at render time.                                                            |
+| `startColumn`  | `number`                   | Yes      | Integer `>= 1`. Clamped to the line's max column at render time.                                                            |
+| `endLine`      | `number`                   | Yes      | Integer `>= startLine`. Clamped to the file's line count at render time.                                                    |
+| `endColumn`    | `number`                   | Yes      | Integer `>= 1`. If `startLine === endLine` and `endColumn <= startColumn`, expanded to at least 1 character at render time. |
+| `side`         | `"original" \| "modified"` | Yes      | Defaults to `"modified"` if missing or unrecognized during parsing.                                                         |
+| `selectedText` | `string`                   | No       | Captured code excerpt, capped at 400 characters on write.                                                                   |
+| `body`         | `string`                   | Yes      | Trimmed non-empty comment text.                                                                                             |
+| `author`       | `string`                   | Yes      | Defaults to `"GitScope User"`.                                                                                              |
+| `createdAt`    | `number`                   | Yes      | Epoch milliseconds (`Date.now()`).                                                                                          |
+| `updatedAt`    | `number`                   | No       | Set to `Date.now()` whenever the comment body is edited.                                                                    |
 
 ### Example Note JSON
 
@@ -177,7 +178,7 @@ Stored at `refs/notes/review/security-audit.json` on commit `80a12a2f4b8c1d0e9a7
 - **`src/types.ts`**: Shared TypeScript definitions (`ReviewComment`, `ReviewSessionNotePayload`, `ReviewSessionSummary`, `ReviewData`).
 - **`src/review.ts`**: Session name validation (`normalizeReviewSessionName`), ref construction (`reviewSessionRef`), JSON parsing/serialization, span formatting, and source/diff comment filtering.
 - **`src/engine.ts` & `src/git.worker.ts`**: Worker RPC methods:
-  - `listReviews()` *(read-only)* — enumerates `refs/notes/review/*.json` and loads all sessions and comments.
+  - `listReviews()` _(read-only)_ — enumerates `refs/notes/review/*.json` and loads all sessions and comments.
   - `startReviewSession(name)` — validates `<name>` and ensures `refs/notes/review/<name>.json` exists on `HEAD`.
   - `addReviewComment(input)` — appends a comment to the target commit's note JSON.
   - `updateReviewComment(input)` — updates a comment's `body` and sets `updatedAt`.
@@ -186,36 +187,35 @@ Stored at `refs/notes/review/security-audit.json` on commit `80a12a2f4b8c1d0e9a7
 - **`src/Editor.tsx`**: `Code` and `Diff` components with selection tracking, `Add review comment` action bar, Monaco context-menu/shortcut action, and inline composer.
 - **`src/store.ts`, `src/main.tsx`, `src/Panels.tsx`**: Global review state, topbar controls, active session banner, review sessions modal, and History / Working files editor integration.
 
-
 ### Field Reference
 
 #### `ReviewSessionNotePayload`
 
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `version` | `1` | Yes | Schema version number. |
-| `session` | `string` | Yes | Normalized session name (`[a-zA-Z0-9._-]+`). |
-| `commitOid` | `string` | Yes | Full commit SHA-1 that this Git note annotates. |
-| `comments` | `ReviewComment[]` | Yes | Array of comments for this commit in this session (may be `[]` for an initialized or emptied session). |
+| Field       | Type              | Required | Description                                                                                            |
+| ----------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `version`   | `1`               | Yes      | Schema version number.                                                                                 |
+| `session`   | `string`          | Yes      | Normalized session name (`[a-zA-Z0-9._-]+`).                                                           |
+| `commitOid` | `string`          | Yes      | Full commit SHA-1 that this Git note annotates.                                                        |
+| `comments`  | `ReviewComment[]` | Yes      | Array of comments for this commit in this session (may be `[]` for an initialized or emptied session). |
 
 #### `ReviewComment`
 
-| Field | Type | Required | Constraints / Notes |
-| --- | --- | --- | --- |
-| `id` | `string` | Yes | Generated with `crypto.randomUUID()`. Fallback synthetic ID generated on parse if omitted in hand-edited notes. |
-| `session` | `string` | Yes | Falls back to the note ref's `<name>` if omitted during parsing. |
-| `commitOid` | `string` | Yes | Falls back to the Git note's target OID if omitted during parsing. |
-| `path` | `string` | Yes | Non-empty repository-relative path. Entries without a valid `path` or `body` are ignored by the parser. |
-| `startLine` | `number` | Yes | Integer `>= 1`. Clamped to the file's line count at render time. |
-| `startColumn` | `number` | Yes | Integer `>= 1`. Clamped to the line's max column at render time. |
-| `endLine` | `number` | Yes | Integer `>= startLine`. Clamped to the file's line count at render time. |
-| `endColumn` | `number` | Yes | Integer `>= 1`. If `startLine === endLine` and `endColumn <= startColumn`, expanded to at least 1 character at render time. |
-| `side` | `"original" \| "modified"` | Yes | Defaults to `"modified"` if missing or unrecognized during parsing. |
-| `selectedText` | `string` | No | Captured code excerpt, capped at 400 characters on write. |
-| `body` | `string` | Yes | Trimmed non-empty comment text. |
-| `author` | `string` | Yes | Defaults to `"GitScope User"`. |
-| `createdAt` | `number` | Yes | Epoch milliseconds (`Date.now()`). |
-| `updatedAt` | `number` | No | Set to `Date.now()` whenever the comment body is edited. |
+| Field          | Type                       | Required | Constraints / Notes                                                                                                         |
+| -------------- | -------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `id`           | `string`                   | Yes      | Generated with `crypto.randomUUID()`. Fallback synthetic ID generated on parse if omitted in hand-edited notes.             |
+| `session`      | `string`                   | Yes      | Falls back to the note ref's `<name>` if omitted during parsing.                                                            |
+| `commitOid`    | `string`                   | Yes      | Falls back to the Git note's target OID if omitted during parsing.                                                          |
+| `path`         | `string`                   | Yes      | Non-empty repository-relative path. Entries without a valid `path` or `body` are ignored by the parser.                     |
+| `startLine`    | `number`                   | Yes      | Integer `>= 1`. Clamped to the file's line count at render time.                                                            |
+| `startColumn`  | `number`                   | Yes      | Integer `>= 1`. Clamped to the line's max column at render time.                                                            |
+| `endLine`      | `number`                   | Yes      | Integer `>= startLine`. Clamped to the file's line count at render time.                                                    |
+| `endColumn`    | `number`                   | Yes      | Integer `>= 1`. If `startLine === endLine` and `endColumn <= startColumn`, expanded to at least 1 character at render time. |
+| `side`         | `"original" \| "modified"` | Yes      | Defaults to `"modified"` if missing or unrecognized during parsing.                                                         |
+| `selectedText` | `string`                   | No       | Captured code excerpt, capped at 400 characters on write.                                                                   |
+| `body`         | `string`                   | Yes      | Trimmed non-empty comment text.                                                                                             |
+| `author`       | `string`                   | Yes      | Defaults to `"GitScope User"`.                                                                                              |
+| `createdAt`    | `number`                   | Yes      | Epoch milliseconds (`Date.now()`).                                                                                          |
+| `updatedAt`    | `number`                   | No       | Set to `Date.now()` whenever the comment body is edited.                                                                    |
 
 ### Example Note JSON
 
@@ -251,7 +251,7 @@ Stored at `refs/notes/review/security-audit.json` on commit `80a12a2f4b8c1d0e9a7
 - **`src/types.ts`**: Shared TypeScript definitions (`ReviewComment`, `ReviewSessionNotePayload`, `ReviewSessionSummary`, `ReviewData`).
 - **`src/review.ts`**: Session name validation (`normalizeReviewSessionName`), ref construction (`reviewSessionRef`), JSON parsing/serialization, span formatting, and source/diff comment filtering.
 - **`src/engine.ts` & `src/git.worker.ts`**: Worker RPC methods:
-  - `listReviews()` *(read-only)* — enumerates `refs/notes/review/*.json` and loads all sessions and comments.
+  - `listReviews()` _(read-only)_ — enumerates `refs/notes/review/*.json` and loads all sessions and comments.
   - `startReviewSession(name)` — validates `<name>` and ensures `refs/notes/review/<name>.json` exists on `HEAD`.
   - `addReviewComment(input)` — appends a comment to the target commit's note JSON.
   - `updateReviewComment(input)` — updates a comment's `body` and sets `updatedAt`.

@@ -44,13 +44,13 @@ There is also a **fully offline mode** with no AI and no network. It produces th
 
 The suite has several parts. Each one answers a different question about a body of work.
 
-| Tool | The question it answers |
-|---|---|
-| **Untangle** | "This change is huge. What is actually in it, and in what order should I read it?" |
+| Tool                      | The question it answers                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| **Untangle**              | "This change is huge. What is actually in it, and in what order should I read it?"       |
 | **Minimum Change Script** | "Could this entire change be described by a short recipe instead of thousands of lines?" |
-| **Chat** | "Can I just ask questions about this history, this diff, or this conflict?" |
-| **Review** | "Can I leave comments on exact lines of code and keep them with the project?" |
-| **Scope** | "Can I see all of this visually instead of reading text?" |
+| **Chat**                  | "Can I just ask questions about this history, this diff, or this conflict?"              |
+| **Review**                | "Can I leave comments on exact lines of code and keep them with the project?"            |
+| **Scope**                 | "Can I see all of this visually instead of reading text?"                                |
 
 ### Untangle: separating the strands
 
@@ -111,7 +111,7 @@ The lump is a problem later. Reviewers skim or approve it because it is too big 
 
 Cleaning up a tangled change by hand is skilled, tedious and error-prone. One slip can quietly alter what the software does. The idea behind this project is to automate the tedious, mechanical part with firm guarantees, and to use AI only for the judgement calls.
 
-The project's guiding slogan is: *the version-control system does the heavy lifting, the program owns the rules that must never be broken, and the AI only suggests.*
+The project's guiding slogan is: _the version-control system does the heavy lifting, the program owns the rules that must never be broken, and the AI only suggests._
 
 ---
 
