@@ -256,7 +256,7 @@ pub enum ChatStreamEvent {
         #[serde(rename = "userMessage")]
         user_message: UiChatMessageDto,
         #[serde(rename = "assistantMessage")]
-        assistant_message: UiChatMessageDto,
+        assistant_message: Box<UiChatMessageDto>,
     },
     ToolCallStart {
         #[serde(rename = "sessionId")]
@@ -767,13 +767,13 @@ Always report exact command outcomes clearly and confirm before destructive oper
                     }
                 }
                 if diff_target == "range" {
-                    if let Some(ref range) = req
+                    if let Some(range) = req
                         .rev_range
                         .as_deref()
                         .map(str::trim)
                         .filter(|s| !s.is_empty())
                     {
-                        diff_args.push((*range).to_owned());
+                        diff_args.push(range.to_owned());
                     } else {
                         let base = req.base_ref.as_deref().map(str::trim).unwrap_or("");
                         let cmp = req.compare_ref.as_deref().map(str::trim).unwrap_or("");
@@ -788,13 +788,13 @@ Always report exact command outcomes clearly and confirm before destructive oper
                             diff_args.push(base.to_owned());
                         }
                     }
-                } else if let Some(ref range) = req
+                } else if let Some(range) = req
                     .rev_range
                     .as_deref()
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                 {
-                    diff_args.push((*range).to_owned());
+                    diff_args.push(range.to_owned());
                 }
 
                 let mut pathspecs: Vec<String> = req.pathspecs.clone().unwrap_or_default();
@@ -1311,7 +1311,7 @@ When asked to revise a commit message, return the revised commit message clearly
         let _ = session.events_tx.send(ChatStreamEvent::TurnStart {
             session_id: session_id.clone(),
             user_message: user_msg,
-            assistant_message: assistant_msg,
+            assistant_message: Box::new(assistant_msg),
         });
 
         let session_clone = Arc::clone(&session);
@@ -1494,7 +1494,7 @@ When asked to revise a commit message, return the revised commit message clearly
             let _ = session.events_tx.send(ChatStreamEvent::TurnStart {
                 session_id: sid.clone(),
                 user_message: user_msg,
-                assistant_message: reply.clone(),
+                assistant_message: Box::new(reply.clone()),
             });
             let _ = session.events_tx.send(ChatStreamEvent::AssistantMessage {
                 session_id: sid.clone(),
@@ -1527,7 +1527,7 @@ When asked to revise a commit message, return the revised commit message clearly
             let _ = session.events_tx.send(ChatStreamEvent::TurnStart {
                 session_id: sid.clone(),
                 user_message: user_msg,
-                assistant_message: reply.clone(),
+                assistant_message: Box::new(reply.clone()),
             });
             let _ = session.events_tx.send(ChatStreamEvent::AssistantMessage {
                 session_id: sid.clone(),
@@ -1552,7 +1552,7 @@ When asked to revise a commit message, return the revised commit message clearly
         let _ = session.events_tx.send(ChatStreamEvent::TurnStart {
             session_id: sid.clone(),
             user_message: user_msg,
-            assistant_message: assistant_msg,
+            assistant_message: Box::new(assistant_msg),
         });
 
         // Direct `/tool <name> [json]` invocation
@@ -2205,6 +2205,8 @@ async fn connect_mcp(
     Ok((client, server_label, tools))
 }
 
+type BuiltModels = (String, Arc<dyn ChatModel>, Option<Arc<dyn SemanticModel>>);
+
 fn build_models(
     config: &ScopeConfigManager,
     explicit_model: Option<&str>,
@@ -2212,7 +2214,7 @@ fn build_models(
     replay_path: Option<&Path>,
     record_path: Option<&Path>,
     usage_tracker: &Arc<UsageTracker>,
-) -> Result<(String, Arc<dyn ChatModel>, Option<Arc<dyn SemanticModel>>), String> {
+) -> Result<BuiltModels, String> {
     if let Some(rp) = replay_path {
         let replay = ReplayModel::from_jsonl_file(rp)
             .map_err(|e| format!("failed to load replay cassette '{}': {e}", rp.display()))?

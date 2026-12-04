@@ -78,15 +78,12 @@ pub fn format_commit_tool_message(args: &Value) -> Result<String, String> {
         // If `body` was omitted but `description`/`message` was provided alongside `subject`, use it as body.
         let body = if !raw_body.is_empty() {
             raw_body
-        } else if let Some(desc) = args
-            .get("description")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            desc
         } else {
-            ""
+            args.get("description")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_default()
         };
         return if body.is_empty() {
             Ok(format!("{subject}\n"))
