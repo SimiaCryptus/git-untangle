@@ -15,9 +15,7 @@ use crate::mcp_commit::{format_commit_tool_message, CommitScope};
 use crate::mcp_diff::{mcp_diff_tool_schemas, DiffScope};
 use crate::mcp_log::{McpLogClient, McpToolset};
 use crate::mcp_mergetool::{build_conflict_summary, list_unmerged_files};
-use crate::mcp_review::{
-    count_review_session_comments, init_new_review_session, AutoReviewScope,
-};
+use crate::mcp_review::{count_review_session_comments, init_new_review_session, AutoReviewScope};
 use crate::{emit_cost_report, write_stdout, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 const MAX_MCP_TOOL_ROUNDS: usize = 12;
@@ -390,7 +388,13 @@ fn run_chat_command_inner(inv: &ChatInvocation, usage_tracker: &Arc<UsageTracker
 
     // Bare `git chat [CHAT_OPTIONS]` with no subcommand: open general MCP Git-dispatch chat.
     if inv.git_args.is_empty() {
-        return run_chat_general(inv, &cwd, defaults.model.as_deref(), max_bytes, usage_tracker);
+        return run_chat_general(
+            inv,
+            &cwd,
+            defaults.model.as_deref(),
+            max_bytes,
+            usage_tracker,
+        );
     }
 
     let subcmd = inv.git_args.first().and_then(|s| s.to_str()).unwrap_or("");
@@ -407,15 +411,33 @@ fn run_chat_command_inner(inv: &ChatInvocation, usage_tracker: &Arc<UsageTracker
     }
 
     if subcmd == "log" {
-        return run_chat_log(inv, &cwd, defaults.model.as_deref(), max_bytes, usage_tracker);
+        return run_chat_log(
+            inv,
+            &cwd,
+            defaults.model.as_deref(),
+            max_bytes,
+            usage_tracker,
+        );
     }
 
     if subcmd == "diff" {
-        return run_chat_diff(inv, &cwd, defaults.model.as_deref(), max_bytes, usage_tracker);
+        return run_chat_diff(
+            inv,
+            &cwd,
+            defaults.model.as_deref(),
+            max_bytes,
+            usage_tracker,
+        );
     }
 
     if subcmd == "mergetool" {
-        return run_chat_mergetool(inv, &cwd, defaults.model.as_deref(), max_bytes, usage_tracker);
+        return run_chat_mergetool(
+            inv,
+            &cwd,
+            defaults.model.as_deref(),
+            max_bytes,
+            usage_tracker,
+        );
     }
 
     if subcmd == "review" {
@@ -627,9 +649,7 @@ fn build_commit_mcp_system_prompt(tools: &[ToolDefinition], commit_prompt: Optio
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|p| {
-            format!(
-                "\nAdditional commit description instructions (follow these closely):\n{p}\n"
-            )
+            format!("\nAdditional commit description instructions (follow these closely):\n{p}\n")
         })
         .unwrap_or_default();
     format!(
@@ -2153,19 +2173,20 @@ fn run_chat_review(
         let left = parsed.base.as_deref().unwrap_or("HEAD");
         match run_git_capture_owned(
             cwd,
-            &[
-                "merge-base".to_owned(),
-                left.to_owned(),
-                target_oid.clone(),
-            ],
+            &["merge-base".to_owned(), left.to_owned(), target_oid.clone()],
         ) {
             Ok(mb) => {
                 let mb = mb.trim().to_owned();
                 let short_mb = &mb[..mb.len().min(10)];
-                (mb.clone(), format!("merge-base({left}, {target_label}) [{short_mb}]"))
+                (
+                    mb.clone(),
+                    format!("merge-base({left}, {target_label}) [{short_mb}]"),
+                )
             }
             Err(msg) => {
-                eprintln!("error: failed to compute merge-base for `{left}...{target_label}`: {msg}");
+                eprintln!(
+                    "error: failed to compute merge-base for `{left}...{target_label}`: {msg}"
+                );
                 return EXIT_PRECONDITION;
             }
         }

@@ -168,7 +168,8 @@ impl UsageTracker {
                 .saturating_add(call.usage.cache_write_tokens);
             entry.total_tokens = entry.input_tokens.saturating_add(entry.output_tokens);
             if let Some(c) = call.estimated_cost_usd {
-                entry.estimated_cost_usd = Some(round_usd(entry.estimated_cost_usd.unwrap_or(0.0) + c));
+                entry.estimated_cost_usd =
+                    Some(round_usd(entry.estimated_cost_usd.unwrap_or(0.0) + c));
             }
         }
 
@@ -261,9 +262,7 @@ impl CostReport {
             (Some(c), false) => out.push_str(&format!(
                 "  Estimated cost: ${c:.6} (partial; some models have unknown pricing)\n"
             )),
-            (None, _) => {
-                out.push_str("  Estimated cost: unknown (unrecognized model pricing)\n")
-            }
+            (None, _) => out.push_str("  Estimated cost: unknown (unrecognized model pricing)\n"),
         }
 
         out
@@ -627,9 +626,11 @@ pub fn estimate_call_cost_usd(provider: &str, model: &str, usage: &TokenUsage) -
         return Some(round_usd(exact));
     }
     let rates = lookup_model_rates(provider, model)?;
-    let uncached_input = usage
-        .input_tokens
-        .saturating_sub(usage.cache_read_tokens.saturating_add(usage.cache_write_tokens));
+    let uncached_input = usage.input_tokens.saturating_sub(
+        usage
+            .cache_read_tokens
+            .saturating_add(usage.cache_write_tokens),
+    );
     let cost = (uncached_input as f64 * rates.input_per_m
         + usage.cache_read_tokens as f64 * rates.input_per_m * rates.cache_read_multiplier
         + usage.cache_write_tokens as f64 * rates.input_per_m * rates.cache_write_multiplier

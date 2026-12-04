@@ -606,7 +606,11 @@ fn tool_git_grep_files(
         "grep".to_owned(),
         "-n".to_owned(),
         "--no-color".to_owned(),
-        if use_regex { "-E".to_owned() } else { "-F".to_owned() },
+        if use_regex {
+            "-E".to_owned()
+        } else {
+            "-F".to_owned()
+        },
     ];
     if ignore_case {
         cmd.push("-i".to_owned());
@@ -892,7 +896,11 @@ fn tool_set_rubric(repo_dir: &Path, args: &Value) -> Result<String, String> {
     let scope_flag = match scope {
         "local" => "--local",
         "global" => "--global",
-        other => return Err(format!("invalid scope `{other}` (expected 'local' or 'global')")),
+        other => {
+            return Err(format!(
+                "invalid scope `{other}` (expected 'local' or 'global')"
+            ))
+        }
     };
     let clear = args.get("clear").and_then(Value::as_bool).unwrap_or(false);
 
@@ -1021,10 +1029,7 @@ fn tool_list_comments(
         .get("sort")
         .and_then(Value::as_str)
         .unwrap_or("location");
-    let format = args
-        .get("format")
-        .and_then(Value::as_str)
-        .unwrap_or("json");
+    let format = args.get("format").and_then(Value::as_str).unwrap_or("json");
 
     let limit = args
         .get("limit")
@@ -1338,7 +1343,11 @@ fn tool_add_comment_with_base(
         ReviewCommentSide::Modified => Some(commit_oid.clone()),
         ReviewCommentSide::Original => match base_rev_override {
             Some(base) if base == EMPTY_TREE_OID => None,
-            Some(base) => Some(backend.resolve_commit_oid(base).map_err(|e| e.to_string())?),
+            Some(base) => Some(
+                backend
+                    .resolve_commit_oid(base)
+                    .map_err(|e| e.to_string())?,
+            ),
             None => backend
                 .parent_commit_oid(&commit_oid)
                 .map_err(|e| e.to_string())?,

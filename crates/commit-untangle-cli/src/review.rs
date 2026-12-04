@@ -1770,7 +1770,8 @@ fn resolve_code_quote_lines(
                     let mut out = Vec::with_capacity(end - start + 1);
                     for (idx, line) in lines[start - 1..end].iter().enumerate() {
                         let line_no = (start + idx) as u32;
-                        let in_span = line_no >= c.start_line && line_no <= c.end_line.max(c.start_line);
+                        let in_span =
+                            line_no >= c.start_line && line_no <= c.end_line.max(c.start_line);
                         out.push((line_no, (*line).to_owned(), in_span));
                     }
                     return out;
@@ -1783,7 +1784,13 @@ fn resolve_code_quote_lines(
         return excerpt
             .lines()
             .enumerate()
-            .map(|(idx, line)| (c.start_line.saturating_add(idx as u32), line.to_owned(), true))
+            .map(|(idx, line)| {
+                (
+                    c.start_line.saturating_add(idx as u32),
+                    line.to_owned(),
+                    true,
+                )
+            })
             .collect();
     }
 

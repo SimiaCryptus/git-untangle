@@ -91,7 +91,9 @@ fn write_http_json(stream: &mut std::net::TcpStream, body: &str) {
     let _ = stream.write_all(resp.as_bytes());
 }
 
-fn spawn_mock_anthropic_untangle_server(expected_requests: usize) -> (String, thread::JoinHandle<()>) {
+fn spawn_mock_anthropic_untangle_server(
+    expected_requests: usize,
+) -> (String, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = thread::spawn(move || {
@@ -238,9 +240,14 @@ fn untangle_outputs_cost_report_to_stdout_or_appends_jsonl_and_silent_with_no_ll
 
     let content = fs::read_to_string(&cost_file).expect("cost report file should exist");
     let lines: Vec<&str> = content.lines().collect();
-    assert_eq!(lines.len(), 2, "expected 2 appended JSONL lines, got: {content}");
+    assert_eq!(
+        lines.len(),
+        2,
+        "expected 2 appended JSONL lines, got: {content}"
+    );
     for line in lines {
-        let v: serde_json::Value = serde_json::from_str(line).expect("each line must be valid JSON");
+        let v: serde_json::Value =
+            serde_json::from_str(line).expect("each line must be valid JSON");
         assert_eq!(v["command"], "git-untangle");
         assert!(v["calls"].as_u64().unwrap() >= 1);
         assert!(v["input_tokens"].as_u64().unwrap() >= 1000);
@@ -370,7 +377,11 @@ fn git_chat_and_git_mcs_cost_reporting_stdout_and_jsonl() {
     fs::write(r.join("big.txt"), &big).unwrap();
     git(r, &["add", "big.txt"]);
     git(r, &["commit", "-m", "add big file"]);
-    fs::write(r.join("big.txt"), big.replace("old_token_name", "new_token_name")).unwrap();
+    fs::write(
+        r.join("big.txt"),
+        big.replace("old_token_name", "new_token_name"),
+    )
+    .unwrap();
     git(r, &["add", "big.txt"]);
     git(r, &["commit", "-m", "rename token"]);
 

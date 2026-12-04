@@ -2946,10 +2946,20 @@ fn test_git_chat_commit_prompt_and_review_rubric_config_and_cli_overrides() {
         .current_dir(r)
         .env("ANTHROPIC_API_KEY", "test-key")
         .env("ANTHROPIC_BASE_URL", format!("http://{addr}"))
-        .args(["--model", "anthropic::claude-sonnet-4-5", "commit", "--dry-run"])
+        .args([
+            "--model",
+            "anthropic::claude-sonnet-4-5",
+            "commit",
+            "--dry-run",
+        ])
         .output()
         .unwrap();
-    assert_eq!(out0.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out0.stderr));
+    assert_eq!(
+        out0.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out0.stderr)
+    );
     assert!(String::from_utf8_lossy(&out0.stdout).contains("[TEAM] bump app to v2"));
 
     // 2. Commit with subcommand `--commit-prompt` overrides git config and commits cleanly
@@ -2966,7 +2976,12 @@ fn test_git_chat_commit_prompt_and_review_rubric_config_and_cli_overrides() {
         ])
         .output()
         .unwrap();
-    assert_eq!(out1.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out1.stderr));
+    assert_eq!(
+        out1.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out1.stderr)
+    );
     assert_eq!(git(r, &["log", "-1", "--format=%s"]), "chore: v2 override");
 
     // 3. Review picks up git config review.rubric
@@ -2977,7 +2992,12 @@ fn test_git_chat_commit_prompt_and_review_rubric_config_and_cli_overrides() {
         .args(["--model", "anthropic::claude-sonnet-4-5", "review"])
         .output()
         .unwrap();
-    assert_eq!(out2.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out2.stderr));
+    assert_eq!(
+        out2.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out2.stderr)
+    );
     assert!(String::from_utf8_lossy(&out2.stdout).contains("Checked panic safety"));
 
     // 4. Review with `--rubric` overrides git config review.rubric
@@ -2995,7 +3015,12 @@ fn test_git_chat_commit_prompt_and_review_rubric_config_and_cli_overrides() {
         .output()
         .unwrap();
     let _ = server.join();
-    assert_eq!(out3.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out3.stderr));
+    assert_eq!(
+        out3.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out3.stderr)
+    );
     assert!(String::from_utf8_lossy(&out3.stdout).contains("Security-only rubric review complete."));
 }
 
@@ -3176,8 +3201,9 @@ fn test_git_chat_review_full_tree_mode() {
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert!(String::from_utf8_lossy(&out.stdout)
-        .contains("flagged 1 unwrap() panic risk in legacy.rs"));
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("flagged 1 unwrap() panic risk in legacy.rs")
+    );
 
     let note = git(
         r,
@@ -3202,13 +3228,22 @@ fn test_git_mcp_serve_bundle_readonly_tools_and_config() {
     let repo = init_repo();
     let r = repo.path();
 
-    fs::write(r.join("hello.rs"), "pub fn hi() -> &'static str { \"hi\" }\n").unwrap();
+    fs::write(
+        r.join("hello.rs"),
+        "pub fn hi() -> &'static str { \"hi\" }\n",
+    )
+    .unwrap();
     git(r, &["add", "hello.rs"]);
     git(r, &["commit", "-m", "feat: add hello"]);
     git(r, &["config", "--local", "review.rubric", "Check safety."]);
     git(
         r,
-        &["config", "--local", "untangle.commitPrompt", "Use concise subjects."],
+        &[
+            "config",
+            "--local",
+            "untangle.commitPrompt",
+            "Use concise subjects.",
+        ],
     );
 
     let bin_git_mcp = env!("CARGO_BIN_EXE_git-mcp");
@@ -3248,7 +3283,10 @@ fn test_git_mcp_serve_bundle_readonly_tools_and_config() {
         "git_list_conflicts",
         "git_run",
     ] {
-        assert!(seen.contains(expected), "missing expected tool `{expected}`");
+        assert!(
+            seen.contains(expected),
+            "missing expected tool `{expected}`"
+        );
     }
 
     // 2. `git mcp config --toolset review,log --read-only`

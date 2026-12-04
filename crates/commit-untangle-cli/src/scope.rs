@@ -1179,7 +1179,10 @@ impl ScopeRepo {
             return Err("Remote URL is required.".to_owned());
         }
         self.git(&["remote", "add", &name, url])?;
-        if let Some(push) = raw_push_url.map(str::trim).filter(|p| !p.is_empty() && *p != url) {
+        if let Some(push) = raw_push_url
+            .map(str::trim)
+            .filter(|p| !p.is_empty() && *p != url)
+        {
             self.git(&["remote", "set-url", "--push", &name, push])?;
         }
         self.list_remotes()
@@ -1198,7 +1201,10 @@ impl ScopeRepo {
         }
         self.git(&["remote", "set-url", &name, url])?;
         let push_key = format!("remote.{name}.pushurl");
-        if let Some(push) = raw_push_url.map(str::trim).filter(|p| !p.is_empty() && *p != url) {
+        if let Some(push) = raw_push_url
+            .map(str::trim)
+            .filter(|p| !p.is_empty() && *p != url)
+        {
             self.git(&["remote", "set-url", "--push", &name, push])?;
         } else {
             let _ = self.git(&["config", "--local", "--unset-all", &push_key]);

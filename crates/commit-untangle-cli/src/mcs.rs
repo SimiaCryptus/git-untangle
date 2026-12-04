@@ -849,9 +849,7 @@ async fn cmd_derive_inner(
         None
     } else if let Some(ref replay_path) = args.replay_llm {
         match ReplayModel::from_jsonl_file(replay_path) {
-            Ok(m) => Some(Box::new(
-                m.with_usage_tracker(Arc::clone(usage_tracker)),
-            )),
+            Ok(m) => Some(Box::new(m.with_usage_tracker(Arc::clone(usage_tracker)))),
             Err(e) => {
                 eprintln!("error: failed to load replay cassette: {e}");
                 return EXIT_USAGE_OR_CONFIG;

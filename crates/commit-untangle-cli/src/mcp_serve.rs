@@ -294,7 +294,8 @@ where
             }
         }
         McpCommand::Tools(args) => {
-            let toolset = build_mcp_bundle(&repo_dir, &args.toolsets, args.read_only, None, None, &[]);
+            let toolset =
+                build_mcp_bundle(&repo_dir, &args.toolsets, args.read_only, None, None, &[]);
             let schemas = toolset.tool_schemas();
             if args.json {
                 match serde_json::to_string_pretty(&schemas) {

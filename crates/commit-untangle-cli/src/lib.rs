@@ -322,7 +322,9 @@ where
                         .iter()
                         .map(|a| a.to_string_lossy().into_owned())
                         .collect();
-                    let all_flag = commit_args_strings.iter().any(|a| a == "-a" || a == "--all");
+                    let all_flag = commit_args_strings
+                        .iter()
+                        .any(|a| a == "-a" || a == "--all");
                     let dry_run = commit_args_strings.iter().any(|a| a == "--dry-run");
                     let diff_scope = mcp_diff::DiffScope {
                         command_display: if all_flag {

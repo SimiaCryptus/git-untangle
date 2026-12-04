@@ -362,12 +362,8 @@ fn load_git_config_layer(repo_dir: &Path, scope_flag: &str) -> Result<PartialCon
                 "commitprompt" | "commit-prompt" | "commit_prompt" => {
                     cfg.commit_prompt = Some(val.to_owned());
                 }
-                "reviewrubric"
-                | "review-rubric"
-                | "review_rubric"
-                | "reviewprompt"
-                | "review-prompt"
-                | "review_prompt" => {
+                "reviewrubric" | "review-rubric" | "review_rubric" | "reviewprompt"
+                | "review-prompt" | "review_prompt" => {
                     cfg.review_rubric = Some(val.to_owned());
                 }
                 _ => {}
@@ -377,23 +373,15 @@ fn load_git_config_layer(repo_dir: &Path, scope_flag: &str) -> Result<PartialCon
                 "commitprompt" | "commit-prompt" | "commit_prompt" => {
                     cfg.commit_prompt = Some(val.to_owned());
                 }
-                "reviewrubric"
-                | "review-rubric"
-                | "review_rubric"
-                | "reviewprompt"
-                | "review-prompt"
-                | "review_prompt" => {
+                "reviewrubric" | "review-rubric" | "review_rubric" | "reviewprompt"
+                | "review-prompt" | "review_prompt" => {
                     cfg.review_rubric = Some(val.to_owned());
                 }
                 _ => {}
             }
         } else if let Some(key) = full_key.strip_prefix("review.") {
             match key.to_ascii_lowercase().as_str() {
-                "rubric"
-                | "prompt"
-                | "focusrubric"
-                | "focus-rubric"
-                | "focus_rubric" => {
+                "rubric" | "prompt" | "focusrubric" | "focus-rubric" | "focus_rubric" => {
                     cfg.review_rubric = Some(val.to_owned());
                 }
                 _ => {}
