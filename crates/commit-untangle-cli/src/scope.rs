@@ -22,7 +22,7 @@ use crate::scope_chat::{
 use crate::scope_config::{
     ScopeConfigManager, SetConfigRequest, SetProviderConfigRequest, UnsetConfigRequest,
 };
-use crate::{EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
+use crate::{emit_cost_report, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 mod embedded_assets {
     include!(concat!(env!("OUT_DIR"), "/gitscope_assets.rs"));
@@ -64,6 +64,10 @@ pub struct ScopeCli {
     /// Initial commit limit for history snapshots
     #[arg(long, default_value_t = DEFAULT_COMMIT_LIMIT)]
     pub limit: usize,
+
+    /// Append JSONL AI cost report to <PATH> instead of printing to stdout on exit
+    #[arg(long = "cost-report", value_name = "PATH")]
+    pub cost_report: Option<PathBuf>,
 
     /// Print a troff manpage for git-scope and exit
     #[arg(long)]
@@ -155,7 +159,10 @@ where
             open_browser(&url);
         }
 
-        if let Err(e) = server.serve().await {
+        let usage_tracker = Arc::clone(server.chat().usage_tracker());
+        let res = server.serve().await;
+        emit_cost_report(&usage_tracker, "git-scope", cli.cost_report.as_deref());
+        if let Err(e) = res {
             eprintln!("error: server failed: {e}");
             return EXIT_PRECONDITION;
         }
@@ -364,6 +371,33 @@ pub struct GitHooksSnapshotDto {
     pub configured_hooks_path: Option<String>,
     pub is_custom_path: bool,
     pub hooks: Vec<GitHookInfoDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitRemoteBranchInfoDto {
+    pub name: String,
+    pub full_name: String,
+    pub oid: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitRemoteDetailDto {
+    pub name: String,
+    pub fetch_url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub push_url: Option<String>,
+    pub fetch_refspecs: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head_branch: Option<String>,
+    pub branches: Vec<GitRemoteBranchInfoDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitRemotesSnapshotDto {
+    pub remotes: Vec<GitRemoteDetailDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -703,7 +737,17 @@ impl ScopeRepo {
                 let input = args.first().unwrap_or(&empty);
                 Ok(serde_json::to_value(self.mcs(input)?).unwrap())
             }
-            "fetchRemote" => Ok(serde_json::to_value(self.fetch_remote()?).unwrap()),
+            "fetchRemote" => {
+                let remote = args
+                    .first()
+                    .and_then(|v| {
+                        v.as_str()
+                            .or_else(|| v.get("remote").and_then(|r| r.as_str()))
+                    })
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                Ok(serde_json::to_value(self.fetch_remote(remote)?).unwrap())
+            }
             "terminal" => {
                 let input = arg_str(args, 0, "input")?;
                 Ok(Value::String(self.terminal(input)?))
@@ -759,6 +803,23 @@ impl ScopeRepo {
             "setHooksPath" => {
                 let path = args.first().and_then(|v| v.as_str());
                 Ok(serde_json::to_value(self.set_hooks_path(path)?).unwrap())
+            }
+            "listRemotes" => Ok(serde_json::to_value(self.list_remotes()?).unwrap()),
+            "addRemote" => {
+                let name = arg_str(args, 0, "name")?;
+                let url = arg_str(args, 1, "url")?;
+                let push_url = args.get(2).and_then(|v| v.as_str());
+                Ok(serde_json::to_value(self.add_remote(name, url, push_url)?).unwrap())
+            }
+            "updateRemote" => {
+                let name = arg_str(args, 0, "name")?;
+                let url = arg_str(args, 1, "url")?;
+                let push_url = args.get(2).and_then(|v| v.as_str());
+                Ok(serde_json::to_value(self.update_remote(name, url, push_url)?).unwrap())
+            }
+            "deleteRemote" => {
+                let name = arg_str(args, 0, "name")?;
+                Ok(serde_json::to_value(self.delete_remote(name)?).unwrap())
             }
             other => Err(format!(
                 "Operation `{other}` is not supported in local server mode."
@@ -990,6 +1051,165 @@ impl ScopeRepo {
             self.git(&["config", "--local", "core.hooksPath", trimmed])?;
         }
         self.list_hooks()
+    }
+
+    fn validate_remote_name(raw: &str) -> Result<String, String> {
+        let name = raw.trim();
+        if name.is_empty() {
+            return Err("Remote name is required.".to_owned());
+        }
+        let valid_chars = name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+        let starts_ok = name
+            .chars()
+            .next()
+            .map(|c| c.is_ascii_alphanumeric())
+            .unwrap_or(false);
+        if !valid_chars || !starts_ok || name.contains("..") {
+            return Err(format!(
+                "Invalid remote name \"{name}\". Use letters, numbers, \".\", \"_\", or \"-\"."
+            ));
+        }
+        Ok(name.to_owned())
+    }
+
+    pub fn list_remotes(&self) -> Result<GitRemotesSnapshotDto, String> {
+        let names_out = self.git_string(&["remote"]).unwrap_or_default();
+        let mut names: Vec<String> = names_out
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect();
+
+        names.sort_by(|a, b| {
+            if a == "origin" {
+                std::cmp::Ordering::Less
+            } else if b == "origin" {
+                std::cmp::Ordering::Greater
+            } else {
+                a.cmp(b)
+            }
+        });
+
+        let mut remotes = Vec::with_capacity(names.len());
+        for name in names {
+            let fetch_url = self
+                .git_string(&["remote", "get-url", &name])
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+
+            let push_url = self
+                .git_string(&["remote", "get-url", "--push", &name])
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|u| !u.is_empty() && u != &fetch_url);
+
+            let fetch_key = format!("remote.{name}.fetch");
+            let fetch_refspecs: Vec<String> = self
+                .git_string(&["config", "--get-all", &fetch_key])
+                .unwrap_or_default()
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned)
+                .collect();
+
+            let head_ref_arg = format!("refs/remotes/{name}/HEAD");
+            let head_prefix = format!("refs/remotes/{name}/");
+            let head_branch = self
+                .git_string(&["symbolic-ref", "--quiet", &head_ref_arg])
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .and_then(|s| s.strip_prefix(&head_prefix).map(str::to_owned));
+
+            let refs_prefix = format!("refs/remotes/{name}/");
+            let refs_out = self
+                .git_string(&[
+                    "for-each-ref",
+                    "--format=%(refname)\t%(objectname)",
+                    &refs_prefix,
+                ])
+                .unwrap_or_default();
+
+            let mut branches = Vec::new();
+            for line in refs_out.lines() {
+                let mut parts = line.splitn(2, '\t');
+                let Some(refname) = parts.next() else {
+                    continue;
+                };
+                let Some(oid) = parts.next() else {
+                    continue;
+                };
+                if let Some(short) = refname.strip_prefix(&refs_prefix) {
+                    if short == "HEAD" || short.is_empty() {
+                        continue;
+                    }
+                    branches.push(GitRemoteBranchInfoDto {
+                        name: short.to_owned(),
+                        full_name: format!("{name}/{short}"),
+                        oid: oid.trim().to_owned(),
+                    });
+                }
+            }
+
+            remotes.push(GitRemoteDetailDto {
+                name,
+                fetch_url,
+                push_url,
+                fetch_refspecs,
+                head_branch,
+                branches,
+            });
+        }
+
+        Ok(GitRemotesSnapshotDto { remotes })
+    }
+
+    pub fn add_remote(
+        &self,
+        raw_name: &str,
+        raw_url: &str,
+        raw_push_url: Option<&str>,
+    ) -> Result<GitRemotesSnapshotDto, String> {
+        let name = Self::validate_remote_name(raw_name)?;
+        let url = raw_url.trim();
+        if url.is_empty() {
+            return Err("Remote URL is required.".to_owned());
+        }
+        self.git(&["remote", "add", &name, url])?;
+        if let Some(push) = raw_push_url.map(str::trim).filter(|p| !p.is_empty() && *p != url) {
+            self.git(&["remote", "set-url", "--push", &name, push])?;
+        }
+        self.list_remotes()
+    }
+
+    pub fn update_remote(
+        &self,
+        raw_name: &str,
+        raw_url: &str,
+        raw_push_url: Option<&str>,
+    ) -> Result<GitRemotesSnapshotDto, String> {
+        let name = Self::validate_remote_name(raw_name)?;
+        let url = raw_url.trim();
+        if url.is_empty() {
+            return Err("Remote URL is required.".to_owned());
+        }
+        self.git(&["remote", "set-url", &name, url])?;
+        let push_key = format!("remote.{name}.pushurl");
+        if let Some(push) = raw_push_url.map(str::trim).filter(|p| !p.is_empty() && *p != url) {
+            self.git(&["remote", "set-url", "--push", &name, push])?;
+        } else {
+            let _ = self.git(&["config", "--local", "--unset-all", &push_key]);
+        }
+        self.list_remotes()
+    }
+
+    pub fn delete_remote(&self, raw_name: &str) -> Result<GitRemotesSnapshotDto, String> {
+        let name = Self::validate_remote_name(raw_name)?;
+        self.git(&["remote", "remove", &name])?;
+        self.list_remotes()
     }
 
     pub fn snapshot(&self, limit_override: Option<usize>) -> Result<SnapshotDto, String> {
@@ -1552,8 +1772,9 @@ impl ScopeRepo {
         self.snapshot(None)
     }
 
-    pub fn fetch_remote(&self) -> Result<SnapshotDto, String> {
-        self.git(&["fetch", "origin"])?;
+    pub fn fetch_remote(&self, remote: Option<&str>) -> Result<SnapshotDto, String> {
+        let target = remote.unwrap_or("origin");
+        self.git(&["fetch", target])?;
         self.snapshot(None)
     }
 

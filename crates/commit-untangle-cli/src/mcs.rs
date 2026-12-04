@@ -3,6 +3,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::str::FromStr;
+use std::sync::Arc;
 
 use anyhow::{bail, Result};
 use clap::{Args, Parser, Subcommand};
@@ -17,12 +18,14 @@ use commit_untangle_git::notes::EMPTY_TREE_OID;
 use commit_untangle_git::{GitBackend, GitCliBackend, TargetSpec};
 use commit_untangle_llm::prompts::{build_mcs_iteration_prompt, McsPromptContext};
 use commit_untangle_llm::{
-    generate_typed, ProviderModel, RecordingModel, ReplayModel, SemanticModel,
+    generate_typed, ProviderModel, RecordingModel, ReplayModel, SemanticModel, UsageTracker,
 };
 
 use crate::config::resolve_mcs_defaults;
 use crate::packaging::{render_completions_mcs, render_manpage_mcs, ShellKind};
-use crate::{EXIT_INVARIANT_VIOLATION, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
+use crate::{
+    emit_cost_report, EXIT_INVARIANT_VIOLATION, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG,
+};
 
 const CONFIRM_COMMIT_THRESHOLD: usize = 10;
 
@@ -65,6 +68,10 @@ pub struct McsCli {
     /// Git notes reference [default: refs/notes/mcs]
     #[arg(long = "notes-ref", global = true, value_name = "REF")]
     pub notes_ref: Option<String>,
+
+    /// Append JSONL AI cost report to <PATH> instead of printing to stdout
+    #[arg(long = "cost-report", global = true, value_name = "PATH")]
+    pub cost_report: Option<PathBuf>,
 
     /// Generate shell completions (bash, zsh, fish, powershell) and exit
     #[arg(long = "generate-completions", value_name = "SHELL")]
@@ -391,15 +398,18 @@ fn normalize_mcs_argv(args: Vec<OsString>) -> Vec<OsString> {
         "--generate-manpage",
     ];
 
-    // Walk past leading global flags (-C / --repo / --notes-ref) to inspect the first subcommand token.
+    // Walk past leading global flags (-C / --repo / --notes-ref / --cost-report) to inspect the first subcommand token.
     let mut idx = 1usize;
     while idx < args.len() {
         let s = args[idx].to_string_lossy();
-        if s == "-C" || s == "--repo" || s == "--notes-ref" {
+        if s == "-C" || s == "--repo" || s == "--notes-ref" || s == "--cost-report" {
             idx += 2;
             continue;
         }
-        if s.starts_with("--repo=") || s.starts_with("--notes-ref=") {
+        if s.starts_with("--repo=")
+            || s.starts_with("--notes-ref=")
+            || s.starts_with("--cost-report=")
+        {
             idx += 1;
             continue;
         }
@@ -519,7 +529,13 @@ where
     });
 
     match cmd {
-        McsCommand::Derive(args) => rt.block_on(cmd_derive(&backend, &defaults, &notes_ref, *args)),
+        McsCommand::Derive(args) => rt.block_on(cmd_derive(
+            &backend,
+            &defaults,
+            &notes_ref,
+            *args,
+            cli.cost_report.as_deref(),
+        )),
         McsCommand::Show(args) => cmd_show(&backend, &notes_ref, args),
         McsCommand::Verify(args) => cmd_verify(&backend, &defaults, &notes_ref, args),
         McsCommand::Apply(args) => cmd_apply(&backend, &defaults, &notes_ref, args),
@@ -710,6 +726,34 @@ async fn cmd_derive(
     defaults: &crate::config::McsDefaults,
     notes_ref: &str,
     args: McsDeriveArgs,
+    cost_report_path: Option<&Path>,
+) -> i32 {
+    let usage_tracker = Arc::new(UsageTracker::new());
+    let mut json_embedded = false;
+    let code = cmd_derive_inner(
+        backend,
+        defaults,
+        notes_ref,
+        args,
+        &usage_tracker,
+        cost_report_path,
+        &mut json_embedded,
+    )
+    .await;
+    if !json_embedded {
+        emit_cost_report(&usage_tracker, "git-mcs", cost_report_path);
+    }
+    code
+}
+
+async fn cmd_derive_inner(
+    backend: &GitCliBackend,
+    defaults: &crate::config::McsDefaults,
+    notes_ref: &str,
+    args: McsDeriveArgs,
+    usage_tracker: &Arc<UsageTracker>,
+    cost_report_path: Option<&Path>,
+    json_embedded: &mut bool,
 ) -> i32 {
     if args.split {
         return cmd_split(
@@ -805,7 +849,9 @@ async fn cmd_derive(
         None
     } else if let Some(ref replay_path) = args.replay_llm {
         match ReplayModel::from_jsonl_file(replay_path) {
-            Ok(m) => Some(Box::new(m)),
+            Ok(m) => Some(Box::new(
+                m.with_usage_tracker(Arc::clone(usage_tracker)),
+            )),
             Err(e) => {
                 eprintln!("error: failed to load replay cassette: {e}");
                 return EXIT_USAGE_OR_CONFIG;
@@ -814,6 +860,7 @@ async fn cmd_derive(
     } else if let Some(ref spec) = model_name {
         match ProviderModel::from_env(spec) {
             Ok(provider) => {
+                let provider = provider.with_usage_tracker(Arc::clone(usage_tracker));
                 if let Some(ref rec_path) = args.record_llm {
                     Some(Box::new(RecordingModel::new(provider, rec_path)))
                 } else {
@@ -1098,11 +1145,21 @@ async fn cmd_derive(
             eprintln!("[git-mcs] {}: rejected ({reason})", target.short_id);
         }
         if args.json_stdout {
-            let payload = serde_json::json!({
+            let mut payload = serde_json::json!({
                 "accepted": false,
                 "rejection_reason": reason,
                 "report": out.report,
             });
+            if cost_report_path.is_none() {
+                if let Some(report) = usage_tracker.build_report("git-mcs") {
+                    if let (Some(obj), Ok(rep_val)) =
+                        (payload.as_object_mut(), serde_json::to_value(&report))
+                    {
+                        obj.insert("cost_report".to_owned(), rep_val);
+                        *json_embedded = true;
+                    }
+                }
+            }
             let _ = writeln!(
                 std::io::stdout(),
                 "{}",
@@ -1144,7 +1201,27 @@ async fn cmd_derive(
     }
 
     if args.json_stdout {
-        match serde_json::to_string_pretty(&out.report) {
+        let mut rendered_json = None;
+        if cost_report_path.is_none() {
+            if let Some(report) = usage_tracker.build_report("git-mcs") {
+                if let Ok(mut val) = serde_json::to_value(&out.report) {
+                    if let (Some(obj), Ok(rep_val)) =
+                        (val.as_object_mut(), serde_json::to_value(&report))
+                    {
+                        obj.insert("cost_report".to_owned(), rep_val);
+                        if let Ok(s) = serde_json::to_string_pretty(&val) {
+                            rendered_json = Some(s);
+                            *json_embedded = true;
+                        }
+                    }
+                }
+            }
+        }
+        let s = match rendered_json {
+            Some(s) => Ok(s),
+            None => serde_json::to_string_pretty(&out.report),
+        };
+        match s {
             Ok(s) => {
                 let _ = std::io::stdout().write_all(s.as_bytes());
                 let _ = std::io::stdout().write_all(b"\n");

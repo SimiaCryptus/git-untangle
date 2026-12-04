@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -6,6 +7,7 @@ use reqwest::Client;
 use serde_json::{json, Value};
 use tracing::debug;
 
+use crate::usage::{extract_provider_usage, UsageTracker};
 use crate::{
     ChatMessage, ChatModel, ChatRequest, ChatRole, LlmError, SemanticModel, StructuredRequest,
     ToolCall, ToolChatMessage, ToolChatRequest, ToolChatResponse, ToolDefinition,
@@ -18,6 +20,18 @@ pub enum ProviderKind {
     OpenAi,
     OpenRouter,
     Ollama,
+}
+
+impl ProviderKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProviderKind::Anthropic => "anthropic",
+            ProviderKind::Gemini => "gemini",
+            ProviderKind::OpenAi => "openai",
+            ProviderKind::OpenRouter => "openrouter",
+            ProviderKind::Ollama => "ollama",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +99,7 @@ pub struct ProviderModel {
     base_url: String,
     max_repair_retries: usize,
     omit_temperature: AtomicBool,
+    usage_tracker: Option<Arc<UsageTracker>>,
 }
 
 fn is_temperature_unsupported_error(status: u16, body: &str) -> bool {
@@ -178,7 +193,20 @@ impl ProviderModel {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             max_repair_retries: 1,
             omit_temperature: AtomicBool::new(false),
+            usage_tracker: None,
         })
+    }
+
+    pub fn with_usage_tracker(mut self, tracker: Arc<UsageTracker>) -> Self {
+        self.usage_tracker = Some(tracker);
+        self
+    }
+
+    fn record_usage(&self, val: &Value) {
+        if let Some(ref tracker) = self.usage_tracker {
+            let usage = extract_provider_usage(self.spec.provider, val);
+            tracker.record(self.spec.provider.as_str(), &self.spec.model, usage);
+        }
     }
 
     async fn call_raw_with_backoff(
@@ -285,6 +313,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         let truncated = val.get("stop_reason").and_then(Value::as_str) == Some("max_tokens");
         let mut text = String::new();
@@ -352,6 +381,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         val.pointer("/candidates/0/content/parts/0/text")
             .and_then(Value::as_str)
@@ -401,6 +431,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         val.pointer("/choices/0/message/content")
             .and_then(Value::as_str)
@@ -449,6 +480,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         val.pointer("/message/content")
             .and_then(Value::as_str)
@@ -602,6 +634,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         let mut text = String::new();
         if let Some(arr) = val.get("content").and_then(Value::as_array) {
@@ -681,6 +714,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         val.pointer("/candidates/0/content/parts/0/text")
             .and_then(Value::as_str)
@@ -741,6 +775,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         val.pointer("/choices/0/message/content")
             .and_then(Value::as_str)
@@ -798,6 +833,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         val.pointer("/message/content")
             .and_then(Value::as_str)
@@ -920,6 +956,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         let mut content = String::new();
         let mut tool_calls = Vec::new();
@@ -1070,6 +1107,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         let msg = val.pointer("/choices/0/message").ok_or_else(|| {
             LlmError::InvalidOutput(
@@ -1235,6 +1273,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         let parts = val
             .pointer("/candidates/0/content/parts")
@@ -1362,6 +1401,7 @@ impl ProviderModel {
                 body: val.to_string(),
             });
         }
+        self.record_usage(&val);
 
         let msg = val.get("message").ok_or_else(|| {
             LlmError::InvalidOutput("Ollama tool-chat response missing message".to_owned())

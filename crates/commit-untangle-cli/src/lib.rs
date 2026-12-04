@@ -48,6 +48,7 @@ use commit_untangle_llm::prompts::{
 };
 use commit_untangle_llm::{
     generate_typed, LlmError, ProviderModel, RecordingModel, ReplayModel, SemanticModel,
+    UsageTracker,
 };
 use indexmap::IndexMap;
 use tokio::sync::Semaphore;
@@ -238,7 +239,8 @@ where
                  --one-shot               Exit after answering --prompt\n      \
                  --no-chat                Run <git-command> directly without starting chat\n      \
                  --record-llm <PATH>      Record chat turns to a JSONL cassette\n      \
-                 --replay-llm <PATH>      Replay chat turns from a JSONL cassette\n",
+                 --replay-llm <PATH>      Replay chat turns from a JSONL cassette\n      \
+                 --cost-report <PATH>     Append JSONL AI cost report to <PATH> instead of stdout\n",
             );
             EXIT_OK
         }
@@ -419,14 +421,41 @@ fn print_fatal_llm_error(err: &LlmError) {
     }
 }
 
-fn build_semantic_model(cfg: &ResolvedConfig) -> Result<Option<Arc<dyn SemanticModel>>, String> {
+/// Emits the AI cost report at the end of a run if any AI calls were made.
+/// - If `cost_report_path` is `Some(path)`, appends a single JSONL line to `path`.
+/// - Otherwise, prints the human-readable cost report to stdout.
+pub(crate) fn emit_cost_report(
+    tracker: &UsageTracker,
+    command: &str,
+    cost_report_path: Option<&std::path::Path>,
+) {
+    let Some(report) = tracker.build_report(command) else {
+        return;
+    };
+    if let Some(path) = cost_report_path {
+        if let Err(e) = report.append_jsonl(path) {
+            eprintln!(
+                "warning: failed to write cost report to '{}': {e}",
+                path.display()
+            );
+        }
+    } else {
+        let _ = write_stdout(&report.format_human());
+    }
+}
+
+fn build_semantic_model(
+    cfg: &ResolvedConfig,
+    usage_tracker: &Arc<UsageTracker>,
+) -> Result<Option<Arc<dyn SemanticModel>>, String> {
     if !cfg.use_llm {
         return Ok(None);
     }
 
     if let Some(ref replay_path) = cfg.replay_llm {
         let model = ReplayModel::from_jsonl_file(replay_path)
-            .map_err(|e| format!("failed to load cassette '{}': {e}", replay_path.display()))?;
+            .map_err(|e| format!("failed to load cassette '{}': {e}", replay_path.display()))?
+            .with_usage_tracker(Arc::clone(usage_tracker));
         return if let Some(ref rec_path) = cfg.record_llm {
             Ok(Some(Arc::new(RecordingModel::new(model, rec_path))))
         } else {
@@ -438,7 +467,9 @@ fn build_semantic_model(cfg: &ResolvedConfig) -> Result<Option<Arc<dyn SemanticM
         .model
         .as_deref()
         .ok_or_else(|| "LLM mode enabled without --model or untangle.model (pass --no-llm for deterministic mode)".to_owned())?;
-    let live = ProviderModel::from_env(model_spec).map_err(|e| e.to_string())?;
+    let live = ProviderModel::from_env(model_spec)
+        .map_err(|e| e.to_string())?
+        .with_usage_tracker(Arc::clone(usage_tracker));
     if let Some(ref rec_path) = cfg.record_llm {
         Ok(Some(Arc::new(RecordingModel::new(live, rec_path))))
     } else {
@@ -457,7 +488,8 @@ struct SingleUntangleOutcome {
 }
 
 pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
-    let semantic_model = match build_semantic_model(&cfg) {
+    let usage_tracker = Arc::new(UsageTracker::new());
+    let semantic_model = match build_semantic_model(&cfg, &usage_tracker) {
         Ok(m) => m,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -493,14 +525,21 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
     };
 
     if cfg.per_commit && target.is_range {
-        return run_untangle_per_commit(
+        let mut json_embedded = false;
+        let code = run_untangle_per_commit(
             &backend,
             &repo_info,
             &target,
             &cfg,
             semantic_model.as_ref(),
+            &usage_tracker,
+            &mut json_embedded,
         )
         .await;
+        if !json_embedded {
+            emit_cost_report(&usage_tracker, "git-untangle", cfg.cost_report.as_deref());
+        }
+        return code;
     }
 
     let emit_branch = cfg.emit_targets.contains(&EmitTarget::Branch) && !cfg.dry_run;
@@ -510,12 +549,15 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
         .clone()
         .unwrap_or_else(|| repo_info.git_dir.join("untangle").join(&target.short_id));
 
-    match untangle_single_target(
+    let mut json_embedded = false;
+    let code = match untangle_single_target(
         &backend,
         &repo_info,
         &target,
         &cfg,
         semantic_model.as_ref(),
+        Some(&usage_tracker),
+        &mut json_embedded,
         None,
         emit_branch,
         emit_replace,
@@ -527,15 +569,20 @@ pub async fn run_untangle(cfg: ResolvedConfig) -> i32 {
         Ok(outcome) => {
             if !outcome.exact_reconstruction || outcome.tree_matches == Some(false) {
                 eprintln!("error: reconstruction invariant check failed");
-                return EXIT_INVARIANT_VIOLATION;
+                EXIT_INVARIANT_VIOLATION
+            } else if outcome.verify_exhausted {
+                EXIT_VERIFY_EXHAUSTED
+            } else {
+                EXIT_OK
             }
-            if outcome.verify_exhausted {
-                return EXIT_VERIFY_EXHAUSTED;
-            }
-            EXIT_OK
         }
         Err(code) => code,
+    };
+
+    if !json_embedded {
+        emit_cost_report(&usage_tracker, "git-untangle", cfg.cost_report.as_deref());
     }
+    code
 }
 
 async fn run_untangle_per_commit(
@@ -544,6 +591,8 @@ async fn run_untangle_per_commit(
     range_target: &ResolvedTarget,
     cfg: &ResolvedConfig,
     semantic_model: Option<&Arc<dyn SemanticModel>>,
+    usage_tracker: &UsageTracker,
+    json_embedded: &mut bool,
 ) -> i32 {
     let status = |msg: &str| {
         if !cfg.quiet && !cfg.json_stdout {
@@ -625,12 +674,15 @@ async fn run_untangle_per_commit(
         let commit_out_dir =
             base_out_dir.join(format!("{:03}-{}", idx + 1, commit_target.short_id));
 
+        let mut unused_embedded = false;
         let outcome = match untangle_single_target(
             backend,
             repo_info,
             &commit_target,
             cfg,
             semantic_model,
+            None,
+            &mut unused_embedded,
             parent_override.clone(),
             false,
             emit_replace,
@@ -746,7 +798,7 @@ async fn run_untangle_per_commit(
     }
 
     if cfg.json_stdout {
-        let summary = serde_json::json!({
+        let mut summary = serde_json::json!({
             "mode": "per-commit",
             "range": range_target.to_range_artifact(),
             "head": final_head,
@@ -756,6 +808,16 @@ async fn run_untangle_per_commit(
             "exact_reconstruction": all_exact,
             "commits": commit_artifacts,
         });
+        if cfg.cost_report.is_none() {
+            if let Some(report) = usage_tracker.build_report("git-untangle") {
+                if let Some(obj) = summary.as_object_mut() {
+                    if let Ok(val) = serde_json::to_value(&report) {
+                        obj.insert("cost_report".to_owned(), val);
+                        *json_embedded = true;
+                    }
+                }
+            }
+        }
         if let Ok(rendered) = serde_json::to_string_pretty(&summary) {
             let _ = write_stdout(&format!("{rendered}\n"));
         }
@@ -778,6 +840,8 @@ async fn untangle_single_target(
     target: &ResolvedTarget,
     cfg: &ResolvedConfig,
     semantic_model: Option<&Arc<dyn SemanticModel>>,
+    usage_tracker: Option<&UsageTracker>,
+    json_embedded: &mut bool,
     parent_override: Option<String>,
     emit_branch: bool,
     emit_replace: bool,
@@ -1176,7 +1240,24 @@ async fn untangle_single_target(
     }
 
     if print_stdout_json {
-        let _ = write_stdout(&format!("{graph_json}\n"));
+        if cfg.cost_report.is_none() {
+            if let Some(report) = usage_tracker.and_then(|t| t.build_report("git-untangle")) {
+                if let Ok(mut val) = serde_json::to_value(&artifact) {
+                    if let (Some(obj), Ok(rep_val)) =
+                        (val.as_object_mut(), serde_json::to_value(&report))
+                    {
+                        obj.insert("cost_report".to_owned(), rep_val);
+                        if let Ok(rendered) = serde_json::to_string_pretty(&val) {
+                            let _ = write_stdout(&format!("{rendered}\n"));
+                            *json_embedded = true;
+                        }
+                    }
+                }
+            }
+        }
+        if !*json_embedded {
+            let _ = write_stdout(&format!("{graph_json}\n"));
+        }
     }
 
     Ok(SingleUntangleOutcome {

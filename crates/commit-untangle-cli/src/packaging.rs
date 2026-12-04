@@ -229,7 +229,7 @@ pub fn render_manpage_chat() -> String {
 /// Generates shell completion scripts for `git-mcs`.
 pub fn render_completions_mcs(shell: ShellKind) -> String {
     let subcommands = "derive show verify apply list split rm";
-    let flags = "-C --repo --notes-ref -n --max-count --all -y --yes --verify --prune --split --base --min-savings-bytes --min-compression-percent -m --model --no-llm --allow-tool --tools --no-default-tools --shell --metric --max-iterations --max-stalls --timeout --no-note -o --output -f --force --check-determinism --record-llm --replay-llm --json --body-only --residual-only --stats --allow-dirty --dry-run -q --quiet --generate-completions --generate-manpage";
+    let flags = "-C --repo --notes-ref --cost-report -n --max-count --all -y --yes --verify --prune --split --base --min-savings-bytes --min-compression-percent -m --model --no-llm --allow-tool --tools --no-default-tools --shell --metric --max-iterations --max-stalls --timeout --no-note -o --output -f --force --check-determinism --record-llm --replay-llm --json --body-only --residual-only --stats --allow-dirty --dry-run -q --quiet --generate-completions --generate-manpage";
     match shell {
         ShellKind::Bash => format!(
             "# Bash completion for git-mcs\n\

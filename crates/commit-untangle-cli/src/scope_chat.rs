@@ -11,7 +11,7 @@ use commit_untangle_llm::prompts::{
 };
 use commit_untangle_llm::{
     generate_typed, ChatMessage, ChatModel, ChatRequest, ChatRole, RecordingModel, ReplayModel,
-    SemanticModel, ToolChatMessage, ToolChatRequest, ToolDefinition,
+    SemanticModel, ToolChatMessage, ToolChatRequest, ToolDefinition, UsageTracker,
 };
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -467,6 +467,7 @@ pub struct ChatSessionManager {
     config: Arc<ScopeConfigManager>,
     sessions: RwLock<IndexMap<String, Arc<ChatSession>>>,
     counter: AtomicU64,
+    usage_tracker: Arc<UsageTracker>,
 }
 
 impl ChatSessionManager {
@@ -476,7 +477,12 @@ impl ChatSessionManager {
             config,
             sessions: RwLock::new(IndexMap::new()),
             counter: AtomicU64::new(1),
+            usage_tracker: Arc::new(UsageTracker::new()),
         }
+    }
+
+    pub fn usage_tracker(&self) -> &Arc<UsageTracker> {
+        &self.usage_tracker
     }
 
     pub fn config(&self) -> ChatConfigDto {
@@ -572,6 +578,7 @@ impl ChatSessionManager {
             defaults.model.as_deref(),
             replay_path.as_deref(),
             record_path.as_deref(),
+            &self.usage_tracker,
         )?;
 
         let id = format!("chat-{}", self.counter.fetch_add(1, Ordering::Relaxed));
@@ -2204,10 +2211,12 @@ fn build_models(
     default_model: Option<&str>,
     replay_path: Option<&Path>,
     record_path: Option<&Path>,
+    usage_tracker: &Arc<UsageTracker>,
 ) -> Result<(String, Arc<dyn ChatModel>, Option<Arc<dyn SemanticModel>>), String> {
     if let Some(rp) = replay_path {
         let replay = ReplayModel::from_jsonl_file(rp)
-            .map_err(|e| format!("failed to load replay cassette '{}': {e}", rp.display()))?;
+            .map_err(|e| format!("failed to load replay cassette '{}': {e}", rp.display()))?
+            .with_usage_tracker(Arc::clone(usage_tracker));
         let label = format!("replay::{}", rp.display());
         if let Some(rec) = record_path {
             let m = Arc::new(RecordingModel::new(replay, rec));
@@ -2224,7 +2233,8 @@ fn build_models(
 
     let live = config
         .build_provider_model(chosen)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+        .with_usage_tracker(Arc::clone(usage_tracker));
     if let Some(rec) = record_path {
         let m = Arc::new(RecordingModel::new(live, rec));
         Ok((chosen.to_owned(), m.clone(), Some(m)))

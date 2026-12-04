@@ -1,12 +1,13 @@
 pub mod prompts;
 pub mod provider;
 pub mod schemas;
+pub mod usage;
 
 use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
@@ -15,6 +16,7 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 pub use crate::provider::{extract_json_value, ModelSpec, ProviderKind, ProviderModel};
+pub use crate::usage::{CallUsage, CostReport, ModelCostSummary, TokenUsage, UsageTracker};
 
 #[derive(Debug, Error)]
 pub enum LlmError {
@@ -277,6 +279,7 @@ pub struct CassetteEntry {
 /// Offline cassette replay model for deterministic testing and CI reproduction.
 pub struct ReplayModel {
     entries: HashMap<String, serde_json::Value>,
+    usage_tracker: Option<Arc<UsageTracker>>,
 }
 
 impl ReplayModel {
@@ -292,7 +295,28 @@ impl ReplayModel {
             let entry: CassetteEntry = serde_json::from_str(&line)?;
             entries.insert(entry.key, entry.response);
         }
-        Ok(Self { entries })
+        Ok(Self {
+            entries,
+            usage_tracker: None,
+        })
+    }
+
+    pub fn with_usage_tracker(mut self, tracker: Arc<UsageTracker>) -> Self {
+        self.usage_tracker = Some(tracker);
+        self
+    }
+
+    fn record_replay_call(&self) {
+        if let Some(ref tracker) = self.usage_tracker {
+            tracker.record(
+                "replay",
+                "cassette",
+                TokenUsage {
+                    provider_cost_usd: Some(0.0),
+                    ..Default::default()
+                },
+            );
+        }
     }
 }
 
@@ -303,13 +327,16 @@ impl SemanticModel for ReplayModel {
         request: StructuredRequest,
     ) -> Result<serde_json::Value, LlmError> {
         let key = request.cache_key();
-        self.entries
+        let val = self
+            .entries
             .get(&key)
             .cloned()
             .ok_or(LlmError::CassetteMiss {
                 task: request.task,
                 key,
-            })
+            })?;
+        self.record_replay_call();
+        Ok(val)
     }
 }
 
@@ -321,14 +348,17 @@ impl ChatModel for ReplayModel {
             task: SemanticTask::InteractiveChat,
             key,
         })?;
-        val.as_str()
+        let reply = val
+            .as_str()
             .map(str::to_owned)
             .or_else(|| val.get("reply").and_then(|v| v.as_str()).map(str::to_owned))
             .ok_or_else(|| {
                 LlmError::InvalidOutput(
                     "chat cassette entry must be a string or {reply}".to_owned(),
                 )
-            })
+            })?;
+        self.record_replay_call();
+        Ok(reply)
     }
 
     async fn chat_with_tools(
@@ -341,12 +371,14 @@ impl ChatModel for ReplayModel {
             key,
         })?;
         if let Ok(resp) = serde_json::from_value::<ToolChatResponse>(val.clone()) {
+            self.record_replay_call();
             return Ok(resp);
         }
         if let Some(reply) = val
             .as_str()
             .or_else(|| val.get("reply").and_then(|v| v.as_str()))
         {
+            self.record_replay_call();
             return Ok(ToolChatResponse {
                 content: reply.to_owned(),
                 tool_calls: Vec::new(),

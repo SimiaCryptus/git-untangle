@@ -123,6 +123,10 @@ pub struct CliArgs {
     #[arg(long = "replay-llm", value_name = "PATH")]
     pub replay_llm: Option<PathBuf>,
 
+    /// Append JSONL AI cost report to <PATH> instead of printing to stdout
+    #[arg(long = "cost-report", value_name = "PATH")]
+    pub cost_report: Option<PathBuf>,
+
     /// Print machine-readable JSON summary to stdout
     #[arg(long = "json")]
     pub json_stdout: bool,
@@ -172,6 +176,7 @@ pub struct ResolvedConfig {
     pub max_llm_ops: usize,
     pub record_llm: Option<PathBuf>,
     pub replay_llm: Option<PathBuf>,
+    pub cost_report: Option<PathBuf>,
     pub json_stdout: bool,
     pub quiet: bool,
     pub verbose: u8,
@@ -1004,6 +1009,7 @@ pub fn resolve_config(cli: CliArgs) -> Result<ResolvedConfig, String> {
             .min(2000),
         record_llm: cli.record_llm,
         replay_llm: cli.replay_llm,
+        cost_report: cli.cost_report,
         json_stdout: cli.json_stdout,
         quiet: cli.quiet,
         verbose: cli.verbose,

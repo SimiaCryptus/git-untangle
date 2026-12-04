@@ -2,11 +2,12 @@ use std::ffi::OsString;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 
 use commit_untangle_git::tempdir::TempDir;
 use commit_untangle_llm::{
     ChatMessage, ChatModel, ChatRequest, ChatRole, LlmError, ProviderModel, RecordingModel,
-    ReplayModel, ToolChatMessage, ToolChatRequest, ToolDefinition,
+    ReplayModel, ToolChatMessage, ToolChatRequest, ToolDefinition, UsageTracker,
 };
 
 use crate::config::{resolve_chat_defaults, MAX_CHAT_MAX_BYTES, MIN_CHAT_MAX_BYTES};
@@ -17,7 +18,7 @@ use crate::mcp_mergetool::{build_conflict_summary, list_unmerged_files};
 use crate::mcp_review::{
     count_review_session_comments, init_new_review_session, AutoReviewScope,
 };
-use crate::{write_stdout, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
+use crate::{emit_cost_report, write_stdout, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 const MAX_MCP_TOOL_ROUNDS: usize = 12;
 const MAX_COMMIT_MCP_TOOL_ROUNDS: usize = 32;
@@ -36,6 +37,7 @@ pub struct ChatInvocation {
     pub no_chat: bool,
     pub replay_llm: Option<PathBuf>,
     pub record_llm: Option<PathBuf>,
+    pub cost_report: Option<PathBuf>,
     pub git_args: Vec<OsString>,
 }
 
@@ -60,6 +62,7 @@ pub fn parse_chat_invocation(args: &[OsString]) -> Result<ChatInvocation, String
     let mut no_chat = false;
     let mut replay_llm = None;
     let mut record_llm = None;
+    let mut cost_report = None;
 
     let mut i = 1usize; // skip argv[0]
     while i < args.len() {
@@ -124,6 +127,13 @@ pub fn parse_chat_invocation(args: &[OsString]) -> Result<ChatInvocation, String
                     .ok_or_else(|| "missing value for --record-llm".to_owned())?;
                 record_llm = Some(PathBuf::from(val));
             }
+            "--cost-report" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| "missing value for --cost-report".to_owned())?;
+                cost_report = Some(PathBuf::from(val));
+            }
             "--" => {
                 i += 1;
                 break;
@@ -160,6 +170,9 @@ pub fn parse_chat_invocation(args: &[OsString]) -> Result<ChatInvocation, String
             other if other.starts_with("--record-llm=") => {
                 record_llm = Some(PathBuf::from(other.trim_start_matches("--record-llm=")));
             }
+            other if other.starts_with("--cost-report=") => {
+                cost_report = Some(PathBuf::from(other.trim_start_matches("--cost-report=")));
+            }
             _ => break,
         }
         i += 1;
@@ -175,6 +188,7 @@ pub fn parse_chat_invocation(args: &[OsString]) -> Result<ChatInvocation, String
         no_chat,
         replay_llm,
         record_llm,
+        cost_report,
         git_args: args[i..].to_vec(),
     })
 }
@@ -297,13 +311,15 @@ pub fn trim_chat_history(messages: &mut Vec<ChatMessage>, max_history_bytes: usi
 fn build_chat_model(
     inv: &ChatInvocation,
     default_model: Option<&str>,
+    usage_tracker: &Arc<UsageTracker>,
 ) -> Result<Option<Box<dyn ChatModel>>, String> {
     if inv.no_chat {
         return Ok(None);
     }
     if let Some(ref replay_path) = inv.replay_llm {
         let replay = ReplayModel::from_jsonl_file(replay_path)
-            .map_err(|e| format!("failed to load cassette '{}': {e}", replay_path.display()))?;
+            .map_err(|e| format!("failed to load cassette '{}': {e}", replay_path.display()))?
+            .with_usage_tracker(Arc::clone(usage_tracker));
         return if let Some(ref rec_path) = inv.record_llm {
             Ok(Some(Box::new(RecordingModel::new(replay, rec_path))))
         } else {
@@ -315,7 +331,9 @@ fn build_chat_model(
     let Some(spec) = chosen else {
         return Ok(None);
     };
-    let live = ProviderModel::from_env(spec).map_err(|e| e.to_string())?;
+    let live = ProviderModel::from_env(spec)
+        .map_err(|e| e.to_string())?
+        .with_usage_tracker(Arc::clone(usage_tracker));
     if let Some(ref rec_path) = inv.record_llm {
         Ok(Some(Box::new(RecordingModel::new(live, rec_path))))
     } else {
@@ -340,6 +358,25 @@ fn run_git_passthrough(git_args: &[OsString]) -> i32 {
 }
 
 pub fn run_chat_command(inv: ChatInvocation) -> i32 {
+    let usage_tracker = Arc::new(UsageTracker::new());
+    let subcmd_owned = inv
+        .git_args
+        .first()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_owned();
+    let command_label = if subcmd_owned.is_empty() {
+        "git-chat".to_owned()
+    } else {
+        format!("git-chat {subcmd_owned}")
+    };
+
+    let code = run_chat_command_inner(&inv, &usage_tracker);
+    emit_cost_report(&usage_tracker, &command_label, inv.cost_report.as_deref());
+    code
+}
+
+fn run_chat_command_inner(inv: &ChatInvocation, usage_tracker: &Arc<UsageTracker>) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let defaults = match resolve_chat_defaults(&cwd) {
         Ok(d) => d,
@@ -353,44 +390,46 @@ pub fn run_chat_command(inv: ChatInvocation) -> i32 {
 
     // Bare `git chat [CHAT_OPTIONS]` with no subcommand: open general MCP Git-dispatch chat.
     if inv.git_args.is_empty() {
-        return run_chat_general(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+        return run_chat_general(inv, &cwd, defaults.model.as_deref(), max_bytes, usage_tracker);
     }
 
     let subcmd = inv.git_args.first().and_then(|s| s.to_str()).unwrap_or("");
 
     if subcmd == "commit" {
         return run_chat_commit(
-            &inv,
+            inv,
             &cwd,
             defaults.model.as_deref(),
             defaults.commit_prompt.as_deref(),
             max_bytes,
+            usage_tracker,
         );
     }
 
     if subcmd == "log" {
-        return run_chat_log(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+        return run_chat_log(inv, &cwd, defaults.model.as_deref(), max_bytes, usage_tracker);
     }
 
     if subcmd == "diff" {
-        return run_chat_diff(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+        return run_chat_diff(inv, &cwd, defaults.model.as_deref(), max_bytes, usage_tracker);
     }
 
     if subcmd == "mergetool" {
-        return run_chat_mergetool(&inv, &cwd, defaults.model.as_deref(), max_bytes);
+        return run_chat_mergetool(inv, &cwd, defaults.model.as_deref(), max_bytes, usage_tracker);
     }
 
     if subcmd == "review" {
         return run_chat_review(
-            &inv,
+            inv,
             &cwd,
             defaults.model.as_deref(),
             defaults.review_rubric.as_deref(),
             max_bytes,
+            usage_tracker,
         );
     }
 
-    let model_opt = match build_chat_model(&inv, defaults.model.as_deref()) {
+    let model_opt = match build_chat_model(inv, defaults.model.as_deref(), usage_tracker) {
         Ok(m) => m,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -434,7 +473,7 @@ pub fn run_chat_command(inv: ChatInvocation) -> i32 {
         }
     };
 
-    rt.block_on(run_chat_loop(model.as_ref(), captured, max_bytes, &inv))
+    rt.block_on(run_chat_loop(model.as_ref(), captured, max_bytes, inv))
 }
 
 #[derive(Debug, Default)]
@@ -785,6 +824,7 @@ fn run_chat_commit(
     default_model: Option<&str>,
     default_commit_prompt: Option<&str>,
     max_bytes: usize,
+    usage_tracker: &Arc<UsageTracker>,
 ) -> i32 {
     let (subcmd_commit_prompt, commit_args) = match strip_commit_prompt_arg(&inv.git_args[1..]) {
         Ok(v) => v,
@@ -808,7 +848,7 @@ fn run_chat_commit(
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
 
-    let model_opt = match build_chat_model(inv, default_model) {
+    let model_opt = match build_chat_model(inv, default_model, usage_tracker) {
         Ok(m) => m,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -1023,8 +1063,9 @@ fn run_chat_log(
     cwd: &Path,
     default_model: Option<&str>,
     max_bytes: usize,
+    usage_tracker: &Arc<UsageTracker>,
 ) -> i32 {
-    let model_opt = match build_chat_model(inv, default_model) {
+    let model_opt = match build_chat_model(inv, default_model, usage_tracker) {
         Ok(m) => m,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -1204,8 +1245,9 @@ fn run_chat_diff(
     cwd: &Path,
     default_model: Option<&str>,
     max_bytes: usize,
+    usage_tracker: &Arc<UsageTracker>,
 ) -> i32 {
-    let model_opt = match build_chat_model(inv, default_model) {
+    let model_opt = match build_chat_model(inv, default_model, usage_tracker) {
         Ok(m) => m,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -1428,6 +1470,7 @@ fn run_chat_general(
     cwd: &Path,
     default_model: Option<&str>,
     max_bytes: usize,
+    usage_tracker: &Arc<UsageTracker>,
 ) -> i32 {
     if inv.no_chat {
         eprintln!(
@@ -1436,7 +1479,7 @@ fn run_chat_general(
         return EXIT_USAGE_OR_CONFIG;
     }
 
-    let model_opt = match build_chat_model(inv, default_model) {
+    let model_opt = match build_chat_model(inv, default_model, usage_tracker) {
         Ok(m) => m,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -1502,8 +1545,9 @@ fn run_chat_mergetool(
     cwd: &Path,
     default_model: Option<&str>,
     max_bytes: usize,
+    usage_tracker: &Arc<UsageTracker>,
 ) -> i32 {
-    let model_opt = match build_chat_model(inv, default_model) {
+    let model_opt = match build_chat_model(inv, default_model, usage_tracker) {
         Ok(m) => m,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -2048,6 +2092,7 @@ fn run_chat_review(
     default_model: Option<&str>,
     default_review_rubric: Option<&str>,
     max_bytes: usize,
+    usage_tracker: &Arc<UsageTracker>,
 ) -> i32 {
     let parsed = match parse_chat_review_args(&inv.git_args[1..]) {
         Ok(p) => p,
@@ -2290,7 +2335,7 @@ fn run_chat_review(
         return EXIT_OK;
     }
 
-    let model_opt = match build_chat_model(inv, default_model) {
+    let model_opt = match build_chat_model(inv, default_model, usage_tracker) {
         Ok(m) => m,
         Err(msg) => {
             eprintln!("error: {msg}");
