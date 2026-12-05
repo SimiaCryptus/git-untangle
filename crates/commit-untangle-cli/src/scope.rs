@@ -509,20 +509,144 @@ pub struct ReviewDataDto {
     pub comments: Vec<ReviewCommentDto>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmoduleAncestorInfoDto {
+    pub name: String,
+    pub repo_path: String,
+    pub relative_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorded_oid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_url: Option<String>,
+    pub depth: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitSubmoduleInfoDto {
+    pub name: String,
+    pub path: String,
+    pub full_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_path: Option<String>,
+    pub depth: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo_path: Option<String>,
+    pub url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shallow: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ignore: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorded_oid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked_out_oid: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked_out_branch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked_out_message: Option<String>,
+    pub configured: bool,
+    pub initialized: bool,
+    pub dirty: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gitdir: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nested_count: Option<usize>,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitSubmodulesSnapshotDto {
+    pub has_gitmodules: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_remote_url: Option<String>,
+    pub ancestors: Vec<SubmoduleAncestorInfoDto>,
+    pub submodules: Vec<GitSubmoduleInfoDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmoduleLogSnapshotDto {
+    pub name: String,
+    pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    pub commits: Vec<CommitDto>,
+}
+
+#[derive(Debug, Clone)]
+struct GitmoduleParsedEntry {
+    name: String,
+    path: String,
+    url: String,
+    branch: Option<String>,
+    update: Option<String>,
+    shallow: Option<bool>,
+    ignore: Option<String>,
+}
+
+fn parse_git_config_val(raw: &str) -> String {
+    let mut out = String::new();
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for ch in raw.chars() {
+        if escaped {
+            match ch {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                'b' => out.push('\x08'),
+                other => out.push(other),
+            }
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' {
+            escaped = true;
+            continue;
+        }
+        if ch == '"' {
+            in_quotes = !in_quotes;
+            continue;
+        }
+        if !in_quotes && (ch == '#' || ch == ';') {
+            break;
+        }
+        out.push(ch);
+    }
+    out.trim().to_owned()
+}
+
 // ---------------------------------------------------------------------------
 // Native Accelerated Git Engine
 // ---------------------------------------------------------------------------
 
 pub struct ScopeRepo {
-    toplevel: PathBuf,
+    initial_toplevel: PathBuf,
+    active_toplevel: Mutex<PathBuf>,
     commit_limit: Mutex<usize>,
     tool_bins: HashMap<String, PathBuf>,
 }
 
 impl ScopeRepo {
     pub fn new(toplevel: PathBuf, commit_limit: usize) -> Self {
+        let canonical = std::fs::canonicalize(&toplevel).unwrap_or(toplevel);
         Self {
-            toplevel,
+            initial_toplevel: canonical.clone(),
+            active_toplevel: Mutex::new(canonical),
             commit_limit: Mutex::new(commit_limit.max(1)),
             tool_bins: HashMap::new(),
         }
@@ -533,12 +657,12 @@ impl ScopeRepo {
         self
     }
 
-    pub fn toplevel(&self) -> &Path {
-        &self.toplevel
+    pub fn toplevel(&self) -> PathBuf {
+        self.active_toplevel.lock().unwrap().clone()
     }
 
     pub fn repo_name(&self) -> String {
-        self.toplevel
+        self.toplevel()
             .file_name()
             .and_then(|s| s.to_str())
             .filter(|s| !s.is_empty())
@@ -546,10 +670,10 @@ impl ScopeRepo {
             .to_owned()
     }
 
-    fn git(&self, args: &[&str]) -> Result<Vec<u8>, String> {
+    fn git_in(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
         let out = Command::new("git")
             .arg("-C")
-            .arg(&self.toplevel)
+            .arg(dir)
             .args(args)
             .output()
             .map_err(|e| format!("failed to run git: {e}"))?;
@@ -568,10 +692,21 @@ impl ScopeRepo {
         Ok(out.stdout)
     }
 
+    fn git_string_in(dir: &Path, args: &[&str]) -> Result<String, String> {
+        let bytes = Self::git_in(dir, args)?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn git(&self, args: &[&str]) -> Result<Vec<u8>, String> {
+        let dir = self.toplevel();
+        Self::git_in(&dir, args)
+    }
+
     fn git_with_stdin(&self, args: &[&str], stdin_bytes: &[u8]) -> Result<Vec<u8>, String> {
+        let dir = self.toplevel();
         let mut child = Command::new("git")
             .arg("-C")
-            .arg(&self.toplevel)
+            .arg(&dir)
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -828,6 +963,70 @@ impl ScopeRepo {
                 let name = arg_str(args, 0, "name")?;
                 Ok(serde_json::to_value(self.delete_remote(name)?).unwrap())
             }
+            "listSubmodules" => Ok(serde_json::to_value(self.list_submodules()?).unwrap()),
+            "submoduleLog" => {
+                let target = arg_str(args, 0, "nameOrPath")?;
+                let limit = args
+                    .get(1)
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n as usize)
+                    .unwrap_or(25);
+                Ok(serde_json::to_value(self.submodule_log(target, limit)?).unwrap())
+            }
+            "addSubmodule" => {
+                let input = args
+                    .first()
+                    .ok_or_else(|| "Missing addSubmodule payload.".to_owned())?;
+                Ok(serde_json::to_value(self.add_submodule(input)?).unwrap())
+            }
+            "initSubmodule" => {
+                let target = args
+                    .first()
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty());
+                let recursive = args
+                    .get(1)
+                    .and_then(|v| v.get("recursive"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                Ok(serde_json::to_value(self.init_submodule(target, recursive)?).unwrap())
+            }
+            "syncSubmodule" => {
+                let target = args
+                    .first()
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty());
+                let recursive = args
+                    .get(1)
+                    .and_then(|v| v.get("recursive"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                Ok(serde_json::to_value(self.sync_submodule(target, recursive)?).unwrap())
+            }
+            "updateSubmodule" => {
+                let empty = json!({});
+                let input = args.first().unwrap_or(&empty);
+                Ok(serde_json::to_value(self.update_submodule(input)?).unwrap())
+            }
+            "editSubmodule" => {
+                let input = args
+                    .first()
+                    .ok_or_else(|| "Missing editSubmodule payload.".to_owned())?;
+                Ok(serde_json::to_value(self.edit_submodule(input)?).unwrap())
+            }
+            "removeSubmodule" => {
+                let target = arg_str(args, 0, "nameOrPath")?;
+                let remove_files = args
+                    .get(1)
+                    .and_then(|v| v.get("removeFiles"))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                Ok(serde_json::to_value(self.remove_submodule(target, remove_files)?).unwrap())
+            }
+            "switchRepo" => {
+                let repo_path = arg_str(args, 0, "repoPath")?;
+                Ok(serde_json::to_value(self.switch_repo(repo_path)?).unwrap())
+            }
             other => Err(format!(
                 "Operation `{other}` is not supported in local server mode."
             )),
@@ -842,11 +1041,12 @@ impl ScopeRepo {
             lab: false,
             permission_mode: "readwrite".to_owned(),
             remote: self.remote_info(),
-            repo_path: Some(self.toplevel.display().to_string()),
+            repo_path: Some(self.toplevel().display().to_string()),
         }]
     }
 
     fn resolve_hooks_dir(&self) -> Result<(PathBuf, String, Option<String>, bool), String> {
+        let toplevel = self.toplevel();
         let configured = self
             .git_string(&["config", "--get", "core.hooksPath"])
             .ok()
@@ -857,7 +1057,7 @@ impl ScopeRepo {
             let abs = if p.is_absolute() {
                 p
             } else {
-                self.toplevel.join(&p)
+                toplevel.join(&p)
             };
             return Ok((abs, cfg.clone(), Some(cfg), true));
         }
@@ -869,7 +1069,7 @@ impl ScopeRepo {
         let abs = if p.is_absolute() {
             p
         } else {
-            self.toplevel.join(&p)
+            toplevel.join(&p)
         };
         Ok((abs, default_rel, None, false))
     }
@@ -1225,6 +1425,1006 @@ impl ScopeRepo {
         self.list_remotes()
     }
 
+    // -----------------------------------------------------------------------
+    // Submodules (recursive nesting + upward superproject ancestor chain)
+    // -----------------------------------------------------------------------
+
+    fn normalize_submodule_path(raw: &str) -> String {
+        let mut s = raw.trim().replace('\\', "/");
+        while let Some(stripped) = s.strip_prefix("./") {
+            s = stripped.to_owned();
+        }
+        while s.ends_with('/') {
+            s.pop();
+        }
+        s
+    }
+
+    fn validate_submodule_path(raw: &str) -> Result<String, String> {
+        let norm = Self::normalize_submodule_path(raw);
+        if norm.is_empty() {
+            return Err("Submodule path is required.".to_owned());
+        }
+        if norm.starts_with('/') || norm.contains('\0') {
+            return Err("Submodule path must be relative to the repository root.".to_owned());
+        }
+        for part in norm.split('/') {
+            if part.is_empty() || part == "." || part == ".." || part == ".git" {
+                return Err(format!("Invalid submodule path \"{raw}\"."));
+            }
+        }
+        Ok(norm)
+    }
+
+    fn validate_submodule_name(raw: &str) -> Result<String, String> {
+        let name = raw.trim();
+        if name.is_empty()
+            || name.contains('\0')
+            || name.contains('\n')
+            || name.contains('\r')
+            || name.contains("..")
+        {
+            return Err(format!("Invalid submodule name \"{raw}\"."));
+        }
+        Ok(name.to_owned())
+    }
+
+    fn derive_submodule_path_from_url(url: &str) -> String {
+        let cleaned = url.trim().trim_end_matches('/');
+        if cleaned.is_empty() {
+            return String::new();
+        }
+        let pos = cleaned
+            .rfind('/')
+            .into_iter()
+            .chain(cleaned.rfind(':'))
+            .max();
+        let seg = match pos {
+            Some(i) => &cleaned[i + 1..],
+            None => cleaned,
+        };
+        seg.strip_suffix(".git")
+            .or_else(|| seg.strip_suffix(".GIT"))
+            .unwrap_or(seg)
+            .trim()
+            .to_owned()
+    }
+
+    fn resolve_submodule_url_str(submodule_url: &str, parent_remote_url: Option<&str>) -> String {
+        let raw = submodule_url.trim();
+        if raw.is_empty() || (!raw.starts_with("./") && !raw.starts_with("../")) {
+            return raw.to_owned();
+        }
+        let Some(parent_raw) = parent_remote_url.map(|s| s.trim().trim_end_matches('/')) else {
+            return raw.to_owned();
+        };
+        if parent_raw.is_empty() {
+            return raw.to_owned();
+        }
+
+        // Standard scheme://host/path URLs
+        if let Some(scheme_idx) = parent_raw.find("://") {
+            let after_scheme = &parent_raw[scheme_idx + 3..];
+            let (authority, path_part) = match after_scheme.find('/') {
+                Some(idx) => (&after_scheme[..idx], &after_scheme[idx + 1..]),
+                None => (after_scheme, ""),
+            };
+            let mut parts: Vec<String> = path_part
+                .split('/')
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+                .collect();
+            for seg in raw.split('/') {
+                if seg.is_empty() || seg == "." {
+                    continue;
+                }
+                if seg == ".." {
+                    parts.pop();
+                } else {
+                    parts.push(seg.to_owned());
+                }
+            }
+            return format!(
+                "{}://{}/{}",
+                &parent_raw[..scheme_idx],
+                authority,
+                parts.join("/")
+            );
+        }
+
+        // SCP-style git@host:org/repo.git
+        if let Some((prefix, rest)) = parent_raw.split_once(':') {
+            if prefix.contains('@') {
+                let mut parts: Vec<String> = rest
+                    .trim_start_matches('/')
+                    .split('/')
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned)
+                    .collect();
+                for seg in raw.split('/') {
+                    if seg.is_empty() || seg == "." {
+                        continue;
+                    }
+                    if seg == ".." {
+                        parts.pop();
+                    } else {
+                        parts.push(seg.to_owned());
+                    }
+                }
+                return format!("{prefix}:{}", parts.join("/"));
+            }
+        }
+
+        raw.to_owned()
+    }
+
+    fn parse_gitmodules_entries(content: &str) -> Vec<GitmoduleParsedEntry> {
+        let mut entries: Vec<GitmoduleParsedEntry> = Vec::new();
+        let mut by_name: HashMap<String, usize> = HashMap::new();
+        let mut current: Option<usize> = None;
+
+        for raw_line in content.replace("\r\n", "\n").lines() {
+            let trimmed = raw_line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+                continue;
+            }
+            if trimmed.starts_with('[') && trimmed.ends_with(']') {
+                let inner = &trimmed[1..trimmed.len() - 1];
+                let lower = inner.to_ascii_lowercase();
+                if lower.starts_with("submodule") {
+                    if let (Some(q1), Some(q2)) = (inner.find('"'), inner.rfind('"')) {
+                        if q2 > q1 {
+                            let name = inner[q1 + 1..q2]
+                                .replace("\\\"", "\"")
+                                .replace("\\\\", "\\");
+                            let idx = *by_name.entry(name.clone()).or_insert_with(|| {
+                                let i = entries.len();
+                                entries.push(GitmoduleParsedEntry {
+                                    name,
+                                    path: String::new(),
+                                    url: String::new(),
+                                    branch: None,
+                                    update: None,
+                                    shallow: None,
+                                    ignore: None,
+                                });
+                                i
+                            });
+                            current = Some(idx);
+                            continue;
+                        }
+                    }
+                }
+                current = None;
+                continue;
+            }
+
+            let Some(idx) = current else {
+                continue;
+            };
+            let Some((raw_key, raw_val)) = trimmed.split_once('=') else {
+                continue;
+            };
+            let key = raw_key.trim().to_ascii_lowercase();
+            let val = parse_git_config_val(raw_val);
+            let entry = &mut entries[idx];
+            match key.as_str() {
+                "path" => entry.path = Self::normalize_submodule_path(&val),
+                "url" => entry.url = val,
+                "branch" => {
+                    if !val.is_empty() {
+                        entry.branch = Some(val);
+                    }
+                }
+                "update" => {
+                    if !val.is_empty() {
+                        entry.update = Some(val);
+                    }
+                }
+                "shallow" => {
+                    entry.shallow = Some(val.eq_ignore_ascii_case("true") || val == "1");
+                }
+                "ignore" => {
+                    if !val.is_empty() {
+                        entry.ignore = Some(val);
+                    }
+                }
+                _ => {}
+            }
+        }
+        entries.into_iter().filter(|e| !e.name.is_empty()).collect()
+    }
+
+    fn read_gitmodules_in(dir: &Path) -> Option<String> {
+        let working = dir.join(".gitmodules");
+        if let Ok(text) = std::fs::read_to_string(&working) {
+            return Some(text);
+        }
+        Self::git_string_in(dir, &["show", "HEAD:.gitmodules"]).ok()
+    }
+
+    fn read_head_gitlinks_in(dir: &Path) -> HashMap<String, String> {
+        let mut links = HashMap::new();
+        let Ok(out) = Self::git_string_in(dir, &["ls-tree", "-r", "HEAD"]) else {
+            return links;
+        };
+        for line in out.lines() {
+            let Some((meta, path)) = line.split_once('\t') else {
+                continue;
+            };
+            let mut parts = meta.split_whitespace();
+            let mode = parts.next().unwrap_or("");
+            let kind = parts.next().unwrap_or("");
+            let oid = parts.next().unwrap_or("");
+            if (mode == "160000" || kind == "commit") && !oid.is_empty() {
+                let norm = Self::normalize_submodule_path(path);
+                if !norm.is_empty() {
+                    links.insert(norm, oid.to_owned());
+                }
+            }
+        }
+        links
+    }
+
+    fn remote_origin_url_in(dir: &Path) -> Option<String> {
+        if let Ok(url) = Self::git_string_in(dir, &["config", "--get", "remote.origin.url"]) {
+            let trimmed = url.trim().to_owned();
+            if !trimmed.is_empty() {
+                return Some(trimmed);
+            }
+        }
+        let remotes = Self::git_string_in(dir, &["remote"]).ok()?;
+        let first = remotes.lines().map(str::trim).find(|l| !l.is_empty())?;
+        let key = format!("remote.{first}.url");
+        let url = Self::git_string_in(dir, &["config", "--get", &key]).ok()?;
+        let trimmed = url.trim().to_owned();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        }
+    }
+
+    fn path_relative_posix(base: &Path, child: &Path) -> Option<String> {
+        let rel = child.strip_prefix(base).ok()?;
+        let joined = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
+        if joined.is_empty() {
+            None
+        } else {
+            Some(joined)
+        }
+    }
+
+    fn discover_ancestors(start_dir: &Path) -> Vec<SubmoduleAncestorInfoDto> {
+        let mut ancestors = Vec::new();
+        let start_canon =
+            std::fs::canonicalize(start_dir).unwrap_or_else(|_| start_dir.to_path_buf());
+        let mut current = start_canon.clone();
+        let mut seen: HashSet<PathBuf> = HashSet::new();
+        seen.insert(current.clone());
+
+        for depth in 1..=16usize {
+            let Ok(super_out) =
+                Self::git_string_in(&current, &["rev-parse", "--show-superproject-working-tree"])
+            else {
+                break;
+            };
+            let super_trimmed = super_out.trim();
+            if super_trimmed.is_empty() {
+                break;
+            }
+            let super_path = PathBuf::from(super_trimmed);
+            let super_canon = std::fs::canonicalize(&super_path).unwrap_or(super_path);
+            if !seen.insert(super_canon.clone()) {
+                break;
+            }
+
+            let name = super_canon
+                .file_name()
+                .and_then(|s| s.to_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("superproject")
+                .to_owned();
+            let relative_path = Self::path_relative_posix(&super_canon, &start_canon)
+                .unwrap_or_else(|| start_canon.display().to_string());
+            let immediate_child_rel = Self::path_relative_posix(&super_canon, &current);
+
+            let head = Self::git_string_in(&super_canon, &["rev-parse", "--verify", "HEAD"])
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let branch = Self::git_string_in(&super_canon, &["symbolic-ref", "--short", "HEAD"])
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let recorded_oid = immediate_child_rel.and_then(|rel| {
+                let out =
+                    Self::git_string_in(&super_canon, &["ls-tree", "HEAD", "--", &rel]).ok()?;
+                for line in out.lines() {
+                    let (meta, _) = line.split_once('\t')?;
+                    let mut parts = meta.split_whitespace();
+                    let mode = parts.next().unwrap_or("");
+                    let kind = parts.next().unwrap_or("");
+                    let oid = parts.next().unwrap_or("");
+                    if (mode == "160000" || kind == "commit") && !oid.is_empty() {
+                        return Some(oid.to_owned());
+                    }
+                }
+                None
+            });
+            let remote_url = Self::remote_origin_url_in(&super_canon);
+
+            ancestors.push(SubmoduleAncestorInfoDto {
+                name,
+                repo_path: super_canon.display().to_string(),
+                relative_path,
+                branch,
+                head,
+                recorded_oid,
+                remote_url,
+                depth,
+            });
+
+            current = super_canon;
+        }
+        ancestors
+    }
+
+    fn collect_submodules_recursive(
+        root_dir: &Path,
+        parent_dir: &Path,
+        parent_full_path: Option<&str>,
+        depth: usize,
+        visited_dirs: &mut HashSet<PathBuf>,
+        out: &mut Vec<GitSubmoduleInfoDto>,
+    ) -> usize {
+        if depth > 10 {
+            return 0;
+        }
+        let raw_gitmodules = Self::read_gitmodules_in(parent_dir);
+        let parsed = raw_gitmodules
+            .as_deref()
+            .map(Self::parse_gitmodules_entries)
+            .unwrap_or_default();
+        let head_gitlinks = Self::read_head_gitlinks_in(parent_dir);
+        let parent_remote_url = Self::remote_origin_url_in(parent_dir);
+
+        let mut by_path: HashMap<String, GitmoduleParsedEntry> = HashMap::new();
+        for entry in parsed {
+            let key = if entry.path.is_empty() {
+                entry.name.clone()
+            } else {
+                entry.path.clone()
+            };
+            by_path.insert(key, entry);
+        }
+
+        let mut all_keys: BTreeSet<String> = BTreeSet::new();
+        all_keys.extend(by_path.keys().cloned());
+        all_keys.extend(head_gitlinks.keys().cloned());
+
+        let mut direct_count = 0usize;
+        for key in all_keys {
+            let entry = by_path.get(&key);
+            let in_gitmodules = entry.is_some();
+            let name = entry.map(|e| e.name.clone()).unwrap_or_else(|| key.clone());
+            let rel_path = entry
+                .filter(|e| !e.path.is_empty())
+                .map(|e| e.path.clone())
+                .unwrap_or_else(|| key.clone());
+            let full_path = match parent_full_path {
+                Some(p) => format!("{p}/{rel_path}"),
+                None => rel_path.clone(),
+            };
+            let url = entry.map(|e| e.url.clone()).unwrap_or_default();
+            let resolved_url = if url.is_empty() {
+                None
+            } else {
+                let r = Self::resolve_submodule_url_str(&url, parent_remote_url.as_deref());
+                if r != url {
+                    Some(r)
+                } else {
+                    None
+                }
+            };
+            let recorded_oid = head_gitlinks.get(&rel_path).cloned();
+
+            let cfg_key = format!("submodule.{name}.url");
+            let configured = Self::git_string_in(parent_dir, &["config", "--get", &cfg_key])
+                .ok()
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
+
+            let sub_dir = parent_dir.join(&rel_path);
+            let dot_git = sub_dir.join(".git");
+            let initialized = dot_git.exists()
+                && Self::git_string_in(&sub_dir, &["rev-parse", "--git-dir"]).is_ok();
+
+            let mut checked_out_oid = None;
+            let mut checked_out_branch = None;
+            let mut checked_out_message = None;
+            let mut dirty = false;
+            let mut gitdir = None;
+            let mut sub_canon_opt = None;
+
+            if initialized {
+                let sub_canon =
+                    std::fs::canonicalize(&sub_dir).unwrap_or_else(|_| sub_dir.clone());
+                sub_canon_opt = Some(sub_canon.clone());
+                checked_out_oid =
+                    Self::git_string_in(&sub_canon, &["rev-parse", "--verify", "HEAD"])
+                        .ok()
+                        .map(|s| s.trim().to_owned())
+                        .filter(|s| !s.is_empty());
+                checked_out_branch =
+                    Self::git_string_in(&sub_canon, &["symbolic-ref", "--short", "HEAD"])
+                        .ok()
+                        .map(|s| s.trim().to_owned())
+                        .filter(|s| !s.is_empty());
+                checked_out_message = Self::git_string_in(&sub_canon, &["log", "-1", "--format=%s"])
+                    .ok()
+                    .map(|s| s.trim().to_owned())
+                    .filter(|s| !s.is_empty());
+                dirty = Self::git_string_in(&sub_canon, &["status", "--porcelain"])
+                    .ok()
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
+                if let Ok(gd) = Self::git_string_in(&sub_canon, &["rev-parse", "--git-dir"]) {
+                    let gd_trimmed = gd.trim();
+                    let gd_path = PathBuf::from(gd_trimmed);
+                    let gd_abs = if gd_path.is_absolute() {
+                        gd_path
+                    } else {
+                        sub_canon.join(gd_path)
+                    };
+                    let gd_canon = std::fs::canonicalize(&gd_abs).unwrap_or(gd_abs);
+                    gitdir = Self::path_relative_posix(root_dir, &gd_canon)
+                        .or_else(|| Some(gd_trimmed.to_owned()));
+                }
+            }
+
+            let status = if !in_gitmodules && recorded_oid.is_some() {
+                "untracked-gitlink"
+            } else if recorded_oid.is_none() {
+                "missing-gitlink"
+            } else if !initialized {
+                "uninitialized"
+            } else if dirty {
+                "dirty"
+            } else if checked_out_oid.is_some() && checked_out_oid != recorded_oid {
+                "modified"
+            } else {
+                "clean"
+            }
+            .to_owned();
+
+            let out_idx = out.len();
+            out.push(GitSubmoduleInfoDto {
+                name,
+                path: rel_path,
+                full_path: full_path.clone(),
+                parent_path: parent_full_path.map(ToOwned::to_owned),
+                depth,
+                repo_path: sub_canon_opt.as_ref().map(|p| p.display().to_string()),
+                url,
+                resolved_url,
+                branch: entry.and_then(|e| e.branch.clone()),
+                update: entry.and_then(|e| e.update.clone()),
+                shallow: entry.and_then(|e| e.shallow),
+                ignore: entry.and_then(|e| e.ignore.clone()),
+                recorded_oid,
+                checked_out_oid,
+                checked_out_branch,
+                checked_out_message,
+                configured,
+                initialized,
+                dirty,
+                gitdir,
+                nested_count: None,
+                status,
+            });
+            direct_count += 1;
+
+            if let Some(sub_canon) = sub_canon_opt {
+                if visited_dirs.insert(sub_canon.clone()) {
+                    let child_count = Self::collect_submodules_recursive(
+                        root_dir,
+                        &sub_canon,
+                        Some(&full_path),
+                        depth + 1,
+                        visited_dirs,
+                        out,
+                    );
+                    if child_count > 0 {
+                        out[out_idx].nested_count = Some(child_count);
+                    }
+                }
+            }
+        }
+        direct_count
+    }
+
+    fn match_submodule<'a>(
+        submodules: &'a [GitSubmoduleInfoDto],
+        name_or_path: &str,
+    ) -> Option<&'a GitSubmoduleInfoDto> {
+        let norm = Self::normalize_submodule_path(name_or_path);
+        submodules
+            .iter()
+            .find(|s| s.full_path == norm)
+            .or_else(|| {
+                submodules
+                    .iter()
+                    .find(|s| s.path == norm || s.name == name_or_path || s.name == norm)
+            })
+    }
+
+    fn parent_dir_for(&self, parent_path: Option<&str>) -> Result<PathBuf, String> {
+        let root = self.toplevel();
+        match parent_path.filter(|p| !p.trim().is_empty()) {
+            None => Ok(root),
+            Some(p) => {
+                let norm = Self::validate_submodule_path(p)?;
+                let dir = root.join(norm);
+                if !dir.join(".git").exists() {
+                    return Err(format!("Parent submodule \"{p}\" is not initialized."));
+                }
+                Ok(dir)
+            }
+        }
+    }
+
+    pub fn list_submodules(&self) -> Result<GitSubmodulesSnapshotDto, String> {
+        let root = self.toplevel();
+        let has_gitmodules = Self::read_gitmodules_in(&root).is_some();
+        let parent_remote_url = Self::remote_origin_url_in(&root);
+        let ancestors = Self::discover_ancestors(&root);
+
+        let mut submodules = Vec::new();
+        let mut visited = HashSet::new();
+        visited.insert(std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone()));
+        Self::collect_submodules_recursive(&root, &root, None, 0, &mut visited, &mut submodules);
+
+        Ok(GitSubmodulesSnapshotDto {
+            has_gitmodules,
+            parent_remote_url,
+            ancestors,
+            submodules,
+        })
+    }
+
+    pub fn submodule_log(
+        &self,
+        name_or_path: &str,
+        limit: usize,
+    ) -> Result<SubmoduleLogSnapshotDto, String> {
+        let snap = self.list_submodules()?;
+        let target = Self::match_submodule(&snap.submodules, name_or_path)
+            .ok_or_else(|| format!("Submodule \"{name_or_path}\" not found."))?;
+        let Some(ref repo_path) = target.repo_path else {
+            return Ok(SubmoduleLogSnapshotDto {
+                name: target.name.clone(),
+                path: target.full_path.clone(),
+                head: None,
+                branch: None,
+                commits: Vec::new(),
+            });
+        };
+        let sub_dir = PathBuf::from(repo_path);
+        let max_n = limit.max(1).to_string();
+        let fmt = "%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e";
+        let out = Self::git_string_in(
+            &sub_dir,
+            &["log", "-n", &max_n, &format!("--format={fmt}")],
+        )
+        .unwrap_or_default();
+        let mut commits = Vec::new();
+        for rec in out.split('\x1e') {
+            let trimmed = rec.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let parts: Vec<&str> = trimmed.split('\x1f').collect();
+            if parts.len() < 5 {
+                continue;
+            }
+            let oid = parts[0].trim().to_owned();
+            let parents: Vec<String> = parts[1]
+                .split_whitespace()
+                .map(ToOwned::to_owned)
+                .collect();
+            let author = parts[2].trim().to_owned();
+            let time = parts[3].trim().parse::<i64>().unwrap_or(0);
+            let message = parts[4].trim().to_owned();
+            commits.push(CommitDto {
+                oid,
+                message,
+                parents,
+                author,
+                time,
+                mcs: None,
+            });
+        }
+        Ok(SubmoduleLogSnapshotDto {
+            name: target.name.clone(),
+            path: target.full_path.clone(),
+            head: target.checked_out_oid.clone(),
+            branch: target.checked_out_branch.clone(),
+            commits,
+        })
+    }
+
+    pub fn add_submodule(&self, input: &Value) -> Result<GitSubmodulesSnapshotDto, String> {
+        let url = input
+            .get("url")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "Submodule URL is required.".to_owned())?;
+        let raw_path = input
+            .get("path")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| Self::derive_submodule_path_from_url(url));
+        let path = Self::validate_submodule_path(&raw_path)?;
+        let name = match input
+            .get("name")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(n) => Self::validate_submodule_name(n)?,
+            None => Self::validate_submodule_name(&path)?,
+        };
+        let branch = input
+            .get("branch")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let shallow = input
+            .get("shallow")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let clone_now = input.get("clone").and_then(|v| v.as_bool()).unwrap_or(true);
+        let parent_path = input.get("parentPath").and_then(|v| v.as_str());
+        let parent_dir = self.parent_dir_for(parent_path)?;
+
+        if clone_now {
+            let mut args: Vec<String> = vec!["submodule".to_owned(), "add".to_owned()];
+            if let Some(b) = branch {
+                args.push("-b".to_owned());
+                args.push(b.to_owned());
+            }
+            if shallow {
+                args.push("--depth".to_owned());
+                args.push("1".to_owned());
+            }
+            if name != path {
+                args.push("--name".to_owned());
+                args.push(name.clone());
+            }
+            args.push("--".to_owned());
+            args.push(url.to_owned());
+            args.push(path.clone());
+            let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            Self::git_in(&parent_dir, &arg_refs)?;
+        } else {
+            let gm_path = parent_dir.join(".gitmodules");
+            let gm_str = gm_path.to_string_lossy().into_owned();
+            let path_key = format!("submodule.{name}.path");
+            let url_key = format!("submodule.{name}.url");
+            Self::git_in(&parent_dir, &["config", "-f", &gm_str, &path_key, &path])?;
+            Self::git_in(&parent_dir, &["config", "-f", &gm_str, &url_key, url])?;
+            if let Some(b) = branch {
+                let key = format!("submodule.{name}.branch");
+                Self::git_in(&parent_dir, &["config", "-f", &gm_str, &key, b])?;
+            }
+            if shallow {
+                let key = format!("submodule.{name}.shallow");
+                Self::git_in(&parent_dir, &["config", "-f", &gm_str, &key, "true"])?;
+            }
+            let parent_remote = Self::remote_origin_url_in(&parent_dir);
+            let resolved = Self::resolve_submodule_url_str(url, parent_remote.as_deref());
+            Self::git_in(&parent_dir, &["config", "--local", &url_key, &resolved])?;
+            let active_key = format!("submodule.{name}.active");
+            Self::git_in(&parent_dir, &["config", "--local", &active_key, "true"])?;
+        }
+
+        self.list_submodules()
+    }
+
+    pub fn init_submodule(
+        &self,
+        name_or_path: Option<&str>,
+        recursive: bool,
+    ) -> Result<GitSubmodulesSnapshotDto, String> {
+        let root = self.toplevel();
+        if let Some(target_arg) = name_or_path {
+            let snap = self.list_submodules()?;
+            let target = Self::match_submodule(&snap.submodules, target_arg)
+                .ok_or_else(|| format!("Submodule \"{target_arg}\" not found."))?;
+            let parent_dir = self.parent_dir_for(target.parent_path.as_deref())?;
+            Self::git_in(&parent_dir, &["submodule", "init", "--", &target.path])?;
+            if recursive && target.initialized {
+                if let Some(ref sub_repo) = target.repo_path {
+                    let _ = Self::git_in(Path::new(sub_repo), &["submodule", "init"]);
+                }
+            }
+        } else {
+            Self::git_in(&root, &["submodule", "init"])?;
+            if recursive {
+                let snap = self.list_submodules()?;
+                for sm in &snap.submodules {
+                    if sm.initialized {
+                        if let Some(ref sub_repo) = sm.repo_path {
+                            let _ = Self::git_in(Path::new(sub_repo), &["submodule", "init"]);
+                        }
+                    }
+                }
+            }
+        }
+        self.list_submodules()
+    }
+
+    pub fn sync_submodule(
+        &self,
+        name_or_path: Option<&str>,
+        recursive: bool,
+    ) -> Result<GitSubmodulesSnapshotDto, String> {
+        let root = self.toplevel();
+        if let Some(target_arg) = name_or_path {
+            let snap = self.list_submodules()?;
+            let target = Self::match_submodule(&snap.submodules, target_arg)
+                .ok_or_else(|| format!("Submodule \"{target_arg}\" not found."))?;
+            let parent_dir = self.parent_dir_for(target.parent_path.as_deref())?;
+            let mut args = vec!["submodule", "sync"];
+            if recursive {
+                args.push("--recursive");
+            }
+            args.push("--");
+            args.push(&target.path);
+            Self::git_in(&parent_dir, &args)?;
+        } else {
+            let mut args = vec!["submodule", "sync"];
+            if recursive {
+                args.push("--recursive");
+            }
+            Self::git_in(&root, &args)?;
+        }
+        self.list_submodules()
+    }
+
+    pub fn update_submodule(&self, input: &Value) -> Result<GitSubmodulesSnapshotDto, String> {
+        let root = self.toplevel();
+        let name_or_path = input
+            .get("nameOrPath")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let init = input.get("init").and_then(|v| v.as_bool()).unwrap_or(true);
+        let remote = input
+            .get("remote")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let recursive = input
+            .get("recursive")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        let depth = input.get("depth").and_then(|v| v.as_u64());
+
+        let mut args: Vec<String> = vec!["submodule".to_owned(), "update".to_owned()];
+        if init {
+            args.push("--init".to_owned());
+        }
+        if remote {
+            args.push("--remote".to_owned());
+        }
+        if recursive {
+            args.push("--recursive".to_owned());
+        }
+        if let Some(d) = depth {
+            args.push("--depth".to_owned());
+            args.push(d.max(1).to_string());
+        }
+
+        if let Some(target_arg) = name_or_path {
+            let snap = self.list_submodules()?;
+            let target = Self::match_submodule(&snap.submodules, target_arg)
+                .ok_or_else(|| format!("Submodule \"{target_arg}\" not found."))?;
+            let parent_dir = self.parent_dir_for(target.parent_path.as_deref())?;
+            args.push("--".to_owned());
+            args.push(target.path.clone());
+            let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            Self::git_in(&parent_dir, &arg_refs)?;
+        } else {
+            let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            Self::git_in(&root, &arg_refs)?;
+        }
+        self.list_submodules()
+    }
+
+    pub fn edit_submodule(&self, input: &Value) -> Result<GitSubmodulesSnapshotDto, String> {
+        let raw_name = input
+            .get("name")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Submodule name is required.".to_owned())?;
+        let name = Self::validate_submodule_name(raw_name)?;
+        let url = input
+            .get("url")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "Submodule URL is required.".to_owned())?;
+
+        let full_path = input.get("fullPath").and_then(|v| v.as_str());
+        let parent_path_opt = input
+            .get("parentPath")
+            .and_then(|v| v.as_str())
+            .map(ToOwned::to_owned)
+            .or_else(|| {
+                full_path.and_then(|fp| {
+                    self.list_submodules().ok().and_then(|snap| {
+                        Self::match_submodule(&snap.submodules, fp)
+                            .and_then(|sm| sm.parent_path.clone())
+                    })
+                })
+            });
+        let parent_dir = self.parent_dir_for(parent_path_opt.as_deref())?;
+        let gm_path = parent_dir.join(".gitmodules");
+        let gm_str = gm_path.to_string_lossy().into_owned();
+
+        let url_key = format!("submodule.{name}.url");
+        Self::git_in(&parent_dir, &["config", "-f", &gm_str, &url_key, url])?;
+
+        for (field, key_suffix) in [
+            ("branch", "branch"),
+            ("update", "update"),
+            ("ignore", "ignore"),
+        ] {
+            let key = format!("submodule.{name}.{key_suffix}");
+            match input
+                .get(field)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                Some(val) => {
+                    Self::git_in(&parent_dir, &["config", "-f", &gm_str, &key, val])?;
+                }
+                None => {
+                    let _ = Self::git_in(&parent_dir, &["config", "-f", &gm_str, "--unset", &key]);
+                }
+            }
+        }
+        let shallow_key = format!("submodule.{name}.shallow");
+        if let Some(sh) = input.get("shallow").and_then(|v| v.as_bool()) {
+            Self::git_in(
+                &parent_dir,
+                &[
+                    "config",
+                    "-f",
+                    &gm_str,
+                    &shallow_key,
+                    if sh { "true" } else { "false" },
+                ],
+            )?;
+        }
+
+        let sync_cfg = input
+            .get("syncConfig")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
+        if sync_cfg {
+            let target = full_path.unwrap_or(&name);
+            let _ = self.sync_submodule(Some(target), false);
+        }
+        self.list_submodules()
+    }
+
+    pub fn remove_submodule(
+        &self,
+        name_or_path: &str,
+        remove_files: bool,
+    ) -> Result<GitSubmodulesSnapshotDto, String> {
+        let snap = self.list_submodules()?;
+        let target = Self::match_submodule(&snap.submodules, name_or_path)
+            .ok_or_else(|| format!("Submodule \"{name_or_path}\" not found."))?;
+        let parent_dir = self.parent_dir_for(target.parent_path.as_deref())?;
+
+        let _ = Self::git_in(
+            &parent_dir,
+            &["submodule", "deinit", "-f", "--", &target.path],
+        );
+
+        let gm_path = parent_dir.join(".gitmodules");
+        if gm_path.is_file() {
+            let gm_str = gm_path.to_string_lossy().into_owned();
+            let section = format!("submodule.{}", target.name);
+            let _ = Self::git_in(
+                &parent_dir,
+                &["config", "-f", &gm_str, "--remove-section", &section],
+            );
+            if let Ok(content) = std::fs::read_to_string(&gm_path) {
+                if content.trim().is_empty() {
+                    let _ = std::fs::remove_file(&gm_path);
+                }
+            }
+        }
+
+        let cfg_section = format!("submodule.{}", target.name);
+        let _ = Self::git_in(
+            &parent_dir,
+            &["config", "--local", "--remove-section", &cfg_section],
+        );
+
+        if remove_files {
+            let sub_work = parent_dir.join(&target.path);
+            if sub_work.exists() {
+                let _ = std::fs::remove_dir_all(&sub_work);
+            }
+            if let Ok(parent_gd) = Self::git_string_in(&parent_dir, &["rev-parse", "--git-dir"]) {
+                let gd_path = PathBuf::from(parent_gd.trim());
+                let gd_abs = if gd_path.is_absolute() {
+                    gd_path
+                } else {
+                    parent_dir.join(gd_path)
+                };
+                let mod_dir = gd_abs.join("modules").join(&target.name);
+                if mod_dir.exists() {
+                    let _ = std::fs::remove_dir_all(&mod_dir);
+                }
+            }
+        }
+
+        self.list_submodules()
+    }
+
+    pub fn switch_repo(&self, target_path: &str) -> Result<SnapshotDto, String> {
+        let trimmed = target_path.trim();
+        if trimmed.is_empty() {
+            return Err("Target repository path is required.".to_owned());
+        }
+        let requested = std::fs::canonicalize(Path::new(trimmed))
+            .map_err(|e| format!("Invalid repository path \"{trimmed}\": {e}"))?;
+
+        let mut allowed: HashSet<PathBuf> = HashSet::new();
+        allowed.insert(self.initial_toplevel.clone());
+        let active = self.toplevel();
+        allowed.insert(active.clone());
+        for anc in Self::discover_ancestors(&active)
+            .into_iter()
+            .chain(Self::discover_ancestors(&self.initial_toplevel))
+        {
+            if let Ok(c) = std::fs::canonicalize(Path::new(&anc.repo_path)) {
+                allowed.insert(c);
+            }
+        }
+        if let Ok(snap) = self.list_submodules() {
+            for sm in snap.submodules {
+                if let Some(rp) = sm.repo_path {
+                    if let Ok(c) = std::fs::canonicalize(Path::new(&rp)) {
+                        allowed.insert(c);
+                    }
+                }
+            }
+        }
+
+        if !allowed.contains(&requested) {
+            return Err(format!(
+                "Cannot switch to \"{trimmed}\": repository is not a known ancestor superproject or initialized submodule."
+            ));
+        }
+
+        *self.active_toplevel.lock().unwrap() = requested;
+        self.snapshot(None)
+    }
+
     pub fn snapshot(&self, limit_override: Option<usize>) -> Result<SnapshotDto, String> {
         let limit = {
             let mut guard = self.commit_limit.lock().unwrap();
@@ -1272,7 +2472,7 @@ impl ScopeRepo {
             backend: "server".to_owned(),
             permission_mode: "readwrite".to_owned(),
             remote: self.remote_info(),
-            repo_path: Some(self.toplevel.display().to_string()),
+            repo_path: Some(self.toplevel().display().to_string()),
             lab: false,
             head,
             branch,
@@ -1381,7 +2581,7 @@ impl ScopeRepo {
                 continue;
             }
             if let Ok(path) = std::str::from_utf8(raw) {
-                if self.toplevel.join(path).is_file() {
+                if self.toplevel().join(path).is_file() {
                     set.insert(path.to_owned());
                 }
             }
@@ -1510,7 +2710,7 @@ impl ScopeRepo {
                 Err(_) => Ok(String::new()),
             }
         } else {
-            let full = self.toplevel.join(path);
+            let full = self.toplevel().join(path);
             match std::fs::read(&full) {
                 Ok(bytes) => decode_strict_utf8(&bytes),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -1709,7 +2909,7 @@ impl ScopeRepo {
         if text.len() > MAX_EDITABLE_FILE_BYTES {
             return Err("Text files are limited to 1 MiB.".to_owned());
         }
-        let full = self.toplevel.join(path);
+        let full = self.toplevel().join(path);
         if let Some(parent) = full.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("Failed to create parent directories: {e}"))?;
@@ -1721,7 +2921,7 @@ impl ScopeRepo {
 
     pub fn remove(&self, path: &str) -> Result<SnapshotDto, String> {
         safe_path(path)?;
-        let full = self.toplevel.join(path);
+        let full = self.toplevel().join(path);
         std::fs::remove_file(&full).map_err(|e| format!("Failed to remove {path}: {e}"))?;
         self.snapshot(None)
     }
@@ -1792,10 +2992,11 @@ impl ScopeRepo {
     }
 
     fn resolve_tool_command(&self, bin_name: &str, git_subcommand: &str) -> Command {
+        let toplevel = self.toplevel();
         if let Some(explicit) = self.tool_bins.get(bin_name) {
             if explicit.is_file() {
                 let mut cmd = Command::new(explicit);
-                cmd.arg("-C").arg(&self.toplevel);
+                cmd.arg("-C").arg(&toplevel);
                 return cmd;
             }
         }
@@ -1805,21 +3006,21 @@ impl ScopeRepo {
                 let direct = dir.join(&exe_filename);
                 if direct.is_file() {
                     let mut cmd = Command::new(direct);
-                    cmd.arg("-C").arg(&self.toplevel);
+                    cmd.arg("-C").arg(&toplevel);
                     return cmd;
                 }
                 if let Some(parent_dir) = dir.parent() {
                     let parent_candidate = parent_dir.join(&exe_filename);
                     if parent_candidate.is_file() {
                         let mut cmd = Command::new(parent_candidate);
-                        cmd.arg("-C").arg(&self.toplevel);
+                        cmd.arg("-C").arg(&toplevel);
                         return cmd;
                     }
                 }
             }
         }
         let mut cmd = Command::new("git");
-        cmd.arg("-C").arg(&self.toplevel).arg(git_subcommand);
+        cmd.arg("-C").arg(&toplevel).arg(git_subcommand);
         cmd
     }
 
@@ -1877,7 +3078,7 @@ impl ScopeRepo {
         };
         let onto = Self::validate_ref_arg(onto_raw, "Target base branch or ref")?;
         let mut cmd = Command::new("git");
-        cmd.arg("-C").arg(&self.toplevel).arg("rebase");
+        cmd.arg("-C").arg(self.toplevel()).arg("rebase");
         if autostash {
             cmd.arg("--autostash");
         }
@@ -2115,7 +3316,7 @@ impl ScopeRepo {
         if args.is_empty() || args[0] == "help" {
             return Ok(
                 "Supported Git commands (executed natively in this repository):\n\
-                 git status | log | diff | show | branch | checkout | switch | add | commit | tag | merge | rebase | cherry-pick | notes | blame | rev-parse | stash | fetch | config | untangle | mcs | review | chat | mcp"
+                 git status | log | diff | show | branch | checkout | switch | add | commit | tag | merge | rebase | cherry-pick | notes | submodule | blame | rev-parse | stash | fetch | config | untangle | mcs | review | chat | mcp"
                     .to_owned(),
             );
         }
@@ -2136,6 +3337,7 @@ impl ScopeRepo {
             "rebase",
             "cherry-pick",
             "notes",
+            "submodule",
             "blame",
             "rev-parse",
             "rev-list",
@@ -2158,7 +3360,7 @@ impl ScopeRepo {
         }
         let out = Command::new("git")
             .arg("-C")
-            .arg(&self.toplevel)
+            .arg(self.toplevel())
             .args(args)
             .output()
             .map_err(|e| format!("failed to run git: {e}"))?;
@@ -2431,7 +3633,7 @@ impl ScopeRepo {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
 
-        let (backend, _) = GitCliBackend::discover(&self.toplevel)
+        let (backend, _) = GitCliBackend::discover(&self.toplevel())
             .map_err(|e| format!("failed to open git repository: {e}"))?;
         let report = crate::review::recollect_review_session(
             &backend,
@@ -3829,5 +5031,177 @@ fn guess_mime(path: &str) -> &'static str {
         "application/wasm"
     } else {
         "application/octet-stream"
+    }
+}
+
+
+#[cfg(test)]
+mod submodule_tests {
+    use super::*;
+
+    fn run_git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .expect("git command failed to spawn");
+        assert!(
+            out.status.success(),
+            "git {:?} in {:?} failed:\nstdout: {}\nstderr: {}",
+            args,
+            dir,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    }
+
+    fn init_repo(dir: &Path, initial_file: &str, msg: &str) -> String {
+        std::fs::create_dir_all(dir).unwrap();
+        run_git(dir, &["init", "-b", "main"]);
+        run_git(dir, &["config", "user.name", "Test User"]);
+        run_git(dir, &["config", "user.email", "test@example.com"]);
+        std::fs::write(dir.join(initial_file), format!("{msg}\n")).unwrap();
+        run_git(dir, &["add", "."]);
+        run_git(dir, &["commit", "-m", msg]);
+        run_git(dir, &["rev-parse", "HEAD"])
+    }
+
+    #[test]
+    fn nested_submodules_ancestors_and_switch_repo() {
+        let tmp = std::env::temp_dir().join(format!(
+            "gitscope-nested-submodules-{}",
+            now_millis()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let leaf_src = tmp.join("leaf-src");
+        let leaf_oid = init_repo(&leaf_src, "leaf.txt", "Initial leaf commit");
+
+        let mid_src = tmp.join("mid-src");
+        init_repo(&mid_src, "mid.txt", "Initial mid commit");
+        run_git(
+            &mid_src,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                leaf_src.to_str().unwrap(),
+                "leaf",
+            ],
+        );
+        run_git(&mid_src, &["commit", "-m", "Add leaf submodule"]);
+        let mid_oid = run_git(&mid_src, &["rev-parse", "HEAD"]);
+
+        let root_dir = tmp.join("root");
+        init_repo(&root_dir, "root.txt", "Initial root commit");
+        run_git(
+            &root_dir,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                mid_src.to_str().unwrap(),
+                "mid",
+            ],
+        );
+        run_git(&root_dir, &["commit", "-m", "Add mid submodule"]);
+        run_git(
+            &root_dir,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "update",
+                "--init",
+                "--recursive",
+            ],
+        );
+
+        // 1. From root: listSubmodules discovers mid (depth 0) and mid/leaf (depth 1)
+        let root_repo = ScopeRepo::new(root_dir.clone(), 100);
+        let root_snap = root_repo.list_submodules().expect("list_submodules at root");
+        assert!(root_snap.has_gitmodules);
+        assert!(root_snap.ancestors.is_empty());
+        assert_eq!(root_snap.submodules.len(), 2);
+
+        let mid = root_snap
+            .submodules
+            .iter()
+            .find(|s| s.full_path == "mid")
+            .expect("mid submodule");
+        assert_eq!(mid.depth, 0);
+        assert_eq!(mid.nested_count, Some(1));
+        assert_eq!(mid.recorded_oid.as_deref(), Some(mid_oid.as_str()));
+        assert_eq!(mid.checked_out_oid.as_deref(), Some(mid_oid.as_str()));
+        assert_eq!(mid.status, "clean");
+
+        let leaf = root_snap
+            .submodules
+            .iter()
+            .find(|s| s.full_path == "mid/leaf")
+            .expect("mid/leaf submodule");
+        assert_eq!(leaf.depth, 1);
+        assert_eq!(leaf.parent_path.as_deref(), Some("mid"));
+        assert_eq!(leaf.recorded_oid.as_deref(), Some(leaf_oid.as_str()));
+        assert_eq!(leaf.checked_out_oid.as_deref(), Some(leaf_oid.as_str()));
+        assert_eq!(leaf.status, "clean");
+
+        // submoduleLog on nested mid/leaf
+        let leaf_log = root_repo
+            .submodule_log("mid/leaf", 10)
+            .expect("submodule_log mid/leaf");
+        assert_eq!(leaf_log.commits.len(), 1);
+        assert_eq!(leaf_log.commits[0].oid, leaf_oid);
+
+        // Terminal git submodule status --recursive
+        let term = root_repo
+            .terminal("git submodule status --recursive")
+            .expect("terminal submodule status");
+        assert!(term.contains("mid"));
+        assert!(term.contains("mid/leaf"));
+
+        // 2. From inside deepest nested submodule (`root/mid/leaf`): sees BOTH ancestors
+        let leaf_work = root_dir.join("mid").join("leaf");
+        let leaf_repo = ScopeRepo::new(leaf_work.clone(), 100);
+        let leaf_snap = leaf_repo
+            .list_submodules()
+            .expect("list_submodules inside leaf");
+        assert_eq!(leaf_snap.ancestors.len(), 2);
+        assert_eq!(leaf_snap.ancestors[0].depth, 1);
+        assert_eq!(leaf_snap.ancestors[0].name, "mid");
+        assert_eq!(leaf_snap.ancestors[0].relative_path, "leaf");
+        assert_eq!(
+            leaf_snap.ancestors[0].recorded_oid.as_deref(),
+            Some(leaf_oid.as_str())
+        );
+
+        assert_eq!(leaf_snap.ancestors[1].depth, 2);
+        assert_eq!(leaf_snap.ancestors[1].name, "root");
+        assert_eq!(leaf_snap.ancestors[1].relative_path, "mid/leaf");
+        assert_eq!(
+            leaf_snap.ancestors[1].recorded_oid.as_deref(),
+            Some(mid_oid.as_str())
+        );
+
+        // 3. switchRepo upward to root and back down to mid/leaf
+        let switched_to_root = leaf_repo
+            .switch_repo(&leaf_snap.ancestors[1].repo_path)
+            .expect("switch to root ancestor");
+        assert_eq!(switched_to_root.name, "root");
+
+        let switched_back = leaf_repo
+            .switch_repo(leaf.repo_path.as_deref().unwrap())
+            .expect("switch down to mid/leaf");
+        assert_eq!(switched_back.name, "leaf");
+
+        // Switching to an unrelated directory outside the hierarchy must be rejected
+        assert!(leaf_repo.switch_repo(tmp.to_str().unwrap()).is_err());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
