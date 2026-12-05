@@ -46,7 +46,9 @@ fn init_test_repo() -> (TempDir, PathBuf) {
 #[test]
 fn scope_repo_accelerated_git_rpc_workflow() {
     let (_tmp, root) = init_test_repo();
-    let repo = ScopeRepo::new(root.clone(), 500);
+    let repo = ScopeRepo::new(root.clone(), 500)
+        .with_tool_bin("git-untangle", env!("CARGO_BIN_EXE_git-untangle"))
+        .with_tool_bin("git-mcs", env!("CARGO_BIN_EXE_git-mcs"));
 
     // 1. list & snapshot
     let workspaces = repo.list();
@@ -752,7 +754,9 @@ fn scope_rpc_supports_branch_switch_rebase_untangle_and_mcs() {
     git(&root, &["add", "."]);
     git(&root, &["commit", "-m", "Advance main"]);
 
-    let repo = ScopeRepo::new(root.clone(), 500);
+    let repo = ScopeRepo::new(root.clone(), 500)
+        .with_tool_bin("git-untangle", env!("CARGO_BIN_EXE_git-untangle"))
+        .with_tool_bin("git-mcs", env!("CARGO_BIN_EXE_git-mcs"));
 
     // 1. Switch current branch via `checkout` RPC
     let switched = repo

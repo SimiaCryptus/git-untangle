@@ -516,6 +516,7 @@ pub struct ReviewDataDto {
 pub struct ScopeRepo {
     toplevel: PathBuf,
     commit_limit: Mutex<usize>,
+    tool_bins: HashMap<String, PathBuf>,
 }
 
 impl ScopeRepo {
@@ -523,7 +524,13 @@ impl ScopeRepo {
         Self {
             toplevel,
             commit_limit: Mutex::new(commit_limit.max(1)),
+            tool_bins: HashMap::new(),
         }
+    }
+
+    pub fn with_tool_bin(mut self, bin_name: impl Into<String>, path: impl Into<PathBuf>) -> Self {
+        self.tool_bins.insert(bin_name.into(), path.into());
+        self
     }
 
     pub fn toplevel(&self) -> &Path {
@@ -1785,6 +1792,13 @@ impl ScopeRepo {
     }
 
     fn resolve_tool_command(&self, bin_name: &str, git_subcommand: &str) -> Command {
+        if let Some(explicit) = self.tool_bins.get(bin_name) {
+            if explicit.is_file() {
+                let mut cmd = Command::new(explicit);
+                cmd.arg("-C").arg(&self.toplevel);
+                return cmd;
+            }
+        }
         let exe_filename = format!("{bin_name}{}", std::env::consts::EXE_SUFFIX);
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
