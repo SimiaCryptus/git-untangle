@@ -1573,6 +1573,8 @@ mod tests {
         let tmp = TempDir::new("mcp-review-e2e").unwrap();
         let dir = tmp.path();
         git(dir, &["init", "-b", "main"]);
+        git(dir, &["config", "user.name", "Tester"]);
+        git(dir, &["config", "user.email", "tester@example.com"]);
         fs::write(
             dir.join("app.rs"),
             "fn main() {\n    let keep_me = 1;\n    let drop_me = 2;\n}\n",
