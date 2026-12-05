@@ -647,7 +647,7 @@ fn format_u64_commas(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::with_capacity(s.len() + s.len() / 3);
     for (idx, ch) in s.chars().enumerate() {
-        if idx > 0 && (s.len() - idx) % 3 == 0 {
+        if idx > 0 && (s.len() - idx).is_multiple_of(3) {
             out.push(',');
         }
         out.push(ch);
