@@ -18,6 +18,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -33,3 +35,20 @@ jobs:
           cargo run --bin git-untangle -- --generate-manpage > /dev/null
           cargo run --bin git-chat -- --generate-manpage > /dev/null
         shell: bash
+      - name: Test and build git-fs-watcher (Linux)
+        if: runner.os == 'Linux'
+        working-directory: git-fs-watcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --workspace --locked
+          cargo build --release --workspace --locked
+          ./target/release/git-fs-watcher --help > /dev/null
+          ./target/release/git-watch --help > /dev/null
+      - name: Validate install.sh
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n install.sh
+          sh install.sh --help > /dev/null

@@ -1,3 +1,6 @@
 [submodule "gitscope"]
 	path = gitscope
 	url = https://github.com/SimiaCryptus/gitscope.git
+[submodule "git-fs-watcher"]
+	path = git-fs-watcher
+	url = https://github.com/acharneski/git-fs-watcher.git

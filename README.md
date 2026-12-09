@@ -20,16 +20,23 @@ It is also safe to source directly in `bash` or `zsh` so `~/.local/bin` is added
 source <(curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh)
 ```
 
-### From Source (Cargo)
+### From Source (Local Installer / Cargo)
 
 ```bash
+# Ensure submodules (gitscope, git-fs-watcher) are initialized
+git submodule update --init --recursive
+
 # Optional: build the embedded GitScope server UI bundle before installing (see https://github.com/SimiaCryptus/gitscope)
 (cd gitscope && npm ci && npm run build:server)
 
+# Build and install all binaries (including git-fs-watcher and git-watch on Linux) into ~/.local/bin
+./install.sh --local
+
+# Or install the core Rust CLI crates directly via Cargo
 cargo install --path crates/commit-untangle-cli
 ```
 
-This installs `git-untangle`, `git-chat`, `git-mcs`, `git-review`, and `git-scope` onto `PATH`. Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
+This installs `git-untangle`, `git-chat`, `git-mcs`, `git-review`, and `git-scope` onto `PATH` (plus `git-fs-watcher` and `git-watch` on Linux via `./install.sh`). Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
 
 ```bash
 git untangle HEAD --no-llm
@@ -199,6 +206,7 @@ Credentials are read strictly from environment variables (never `.git/config` or
 - [`git-mcs`](docs/commands/git-mcs.md) — Derive, verify, inspect, apply, and split Minimum Change Scripts (`refs/notes/mcs`).
 - [`git-review`](docs/commands/git-review.md) — Manage named code review sessions and span-anchored comments (`refs/notes/review/*.json`).
 - [`git-scope` / GitScope](https://github.com/SimiaCryptus/gitscope) — Local-first visual Git workspace (D3 commit DAG, Monaco diff/editor, branch comparison, and review sessions) embedded into `git-scope` via `gitscope/dist-server` or runnable standalone as a browser PWA.
+- [`git-fs-watcher` / `git-watch`](https://github.com/acharneski/git-fs-watcher) — Linux inotify-backed hardlink mirror daemon and `git watch` convenience wrapper (bundled on Linux releases and `--local` builds).
 
 ### Specifications & Standards
 

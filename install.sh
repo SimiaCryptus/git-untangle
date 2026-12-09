@@ -18,6 +18,7 @@
 #   GIT_UNTANGLE_SKIP_VERIFY  Set to 1 to skip SHA-256 checksum verification.
 #   GIT_UNTANGLE_MODIFY_PATH  Set to 1 to append to shell rc file without prompting,
 #                             or 0 to skip modifying shell rc files.
+#   GIT_UNTANGLE_LOCAL        Set to 1 to force local cargo build, or 0 to force remote download.
 #   GITHUB_TOKEN              Optional GitHub token for API fallback requests.
 
 # Wrapped in functions so partial downloads never execute and sourcing never
@@ -39,10 +40,13 @@ _gu_usage() {
     cat <<'EOF'
 Usage: install.sh [OPTIONS]
 
-Install the latest git-untangle release from GitHub for this OS and architecture.
+Install the latest git-untangle release from GitHub for this OS and architecture
+(includes git-fs-watcher and git-watch on Linux).
 
 Options:
-  --version <tag>       Install a specific release tag (e.g. v0.1.0)
+  --local               Build and install from the local workspace (auto when run inside repo)
+  --remote              Force downloading a prebuilt GitHub release even inside a local checkout
+  --version <tag>       Install a specific release tag (e.g. v0.1.0; implies --remote)
   --install-dir <dir>   Target directory for binaries (default: ~/.local/bin)
   --repo <owner/repo>   GitHub repository (default: SimiaCryptus/git-untangle)
   --skip-verify         Skip SHA-256 checksum verification
@@ -56,6 +60,7 @@ Environment variables:
   GIT_UNTANGLE_REPO
   GIT_UNTANGLE_SKIP_VERIFY
   GIT_UNTANGLE_MODIFY_PATH
+  GIT_UNTANGLE_LOCAL
   GITHUB_TOKEN
 EOF
 }
@@ -260,6 +265,16 @@ _gu_extract() {
     esac
 }
 
+_gu_install_bin() {
+    _gu_src="$1"
+    _gu_dst="$2"
+    if _gu_have install; then
+        install -m 755 "$_gu_src" "$_gu_dst"
+    else
+        cp "$_gu_src" "$_gu_dst" && chmod 755 "$_gu_dst"
+    fi
+}
+
 _gu_detect_rc_file() {
     _gu_shell_name="${SHELL:-}"
     _gu_shell_name="${_gu_shell_name##*/}"
@@ -401,12 +416,13 @@ _gu_cleanup() {
         rm -rf "$_gu_tmpdir"
     fi
     unset _gu_repo _gu_version _gu_install_dir _gu_skip_verify _gu_modify_path \
-        _gu_os _gu_arch _gu_arch_norm _gu_target _gu_archive_ext _gu_bin_ext \
+        _gu_local_mode _gu_os _gu_arch _gu_arch_norm _gu_target _gu_archive_ext _gu_bin_ext \
         _gu_dl_url _gu_dl_out _gu_latest_url _gu_tag _gu_effective \
         _gu_api_url _gu_api_json _gu_hash_file _gu_archive_path _gu_archive_name \
         _gu_sums_path _gu_expected _gu_actual _gu_ext_archive _gu_ext_dest \
         _gu_tmpdir _gu_base_url _gu_stage_name _gu_stage_dir _gu_installed \
         _gu_bin _gu_bin_name _gu_man_dir _gu_man_file _gu_status \
+        _gu_src _gu_dst _gu_cargo_bin _gu_shadow_name \
         _gu_shell_name _gu_rc_file _gu_path_line _gu_reply _gu_rc_dir _gu_norm_dir \
         2>/dev/null || true
 }
@@ -421,10 +437,19 @@ git_untangle_install() {
     _gu_install_dir="${GIT_UNTANGLE_INSTALL_DIR:-${XDG_BIN_HOME:-${HOME}/.local/bin}}"
     _gu_skip_verify="${GIT_UNTANGLE_SKIP_VERIFY:-0}"
     _gu_modify_path="${GIT_UNTANGLE_MODIFY_PATH:-}"
+    _gu_local_mode="${GIT_UNTANGLE_LOCAL:-auto}"
     _gu_tmpdir=""
 
     while [ $# -gt 0 ]; do
         case "$1" in
+            --local)
+                _gu_local_mode="1"
+                shift
+                ;;
+            --remote)
+                _gu_local_mode="0"
+                shift
+                ;;
             --version)
                 if [ $# -lt 2 ]; then
                     _gu_err "--version requires a value"
@@ -432,6 +457,7 @@ git_untangle_install() {
                     return 1
                 fi
                 _gu_version="$2"
+                _gu_local_mode="0"
                 shift 2
                 ;;
             --install-dir)
@@ -480,6 +506,108 @@ git_untangle_install() {
     if ! _gu_detect_target; then
         _gu_cleanup
         return 1
+    fi
+
+    # Auto-detect local workspace checkout when no explicit release version was requested.
+    if [ "$_gu_local_mode" = "auto" ]; then
+        if [ -z "$_gu_version" ] && [ -f "./Cargo.toml" ] && [ -f "./crates/commit-untangle-cli/Cargo.toml" ] && _gu_have cargo; then
+            _gu_local_mode="1"
+        else
+            _gu_local_mode="0"
+        fi
+    fi
+
+    if [ "$_gu_local_mode" = "1" ]; then
+        if ! _gu_have cargo; then
+            _gu_err "--local requires cargo in PATH"
+            _gu_cleanup
+            return 1
+        fi
+        if [ ! -f "./Cargo.toml" ] || [ ! -f "./crates/commit-untangle-cli/Cargo.toml" ]; then
+            _gu_err "--local must be run from the git-untangle repository root"
+            _gu_cleanup
+            return 1
+        fi
+
+        _gu_log "building local workspace release binaries..."
+        if ! cargo build --release --bins; then
+            _gu_err "cargo build failed"
+            _gu_cleanup
+            return 1
+        fi
+
+        if ! mkdir -p "$_gu_install_dir"; then
+            _gu_err "failed to create install directory: ${_gu_install_dir}"
+            _gu_cleanup
+            return 1
+        fi
+
+        _gu_installed=""
+        _gu_man_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/man/man1"
+        mkdir -p "$_gu_man_dir" 2>/dev/null || true
+
+        for _gu_bin_name in git-untangle git-chat git-mcs git-review git-scope; do
+            _gu_bin="./target/release/${_gu_bin_name}${_gu_bin_ext}"
+            if [ ! -f "$_gu_bin" ]; then
+                _gu_err "expected binary not found: ${_gu_bin}"
+                _gu_cleanup
+                return 1
+            fi
+            if ! _gu_install_bin "$_gu_bin" "${_gu_install_dir}/${_gu_bin_name}${_gu_bin_ext}"; then
+                _gu_err "failed to install ${_gu_bin_name}${_gu_bin_ext} to ${_gu_install_dir}"
+                _gu_cleanup
+                return 1
+            fi
+            if [ -d "$_gu_man_dir" ]; then
+                "$_gu_bin" --generate-manpage > "${_gu_man_dir}/${_gu_bin_name}.1" 2>/dev/null || true
+            fi
+            _gu_installed="${_gu_installed:+${_gu_installed}, }${_gu_bin_name}${_gu_bin_ext}"
+        done
+
+        if [ "$_gu_os" = "Linux" ]; then
+            if [ -f "./git-fs-watcher/Cargo.toml" ]; then
+                _gu_log "building local git-fs-watcher release binaries (git-fs-watcher, git-watch)..."
+                if ! cargo build --release --manifest-path ./git-fs-watcher/Cargo.toml -p git-fs-watcher-cli --bin git-fs-watcher --bin git-watch; then
+                    _gu_err "git-fs-watcher cargo build failed"
+                    _gu_cleanup
+                    return 1
+                fi
+                for _gu_bin_name in git-fs-watcher git-watch; do
+                    _gu_bin="./git-fs-watcher/target/release/${_gu_bin_name}"
+                    if [ ! -f "$_gu_bin" ]; then
+                        _gu_err "expected binary not found: ${_gu_bin}"
+                        _gu_cleanup
+                        return 1
+                    fi
+                    if ! _gu_install_bin "$_gu_bin" "${_gu_install_dir}/${_gu_bin_name}"; then
+                        _gu_err "failed to install ${_gu_bin_name} to ${_gu_install_dir}"
+                        _gu_cleanup
+                        return 1
+                    fi
+                    _gu_installed="${_gu_installed:+${_gu_installed}, }${_gu_bin_name}"
+                done
+            else
+                _gu_log "note: git-fs-watcher submodule not present; run 'git submodule update --init --recursive' to include git-fs-watcher and git-watch"
+            fi
+        fi
+
+        _gu_cargo_bin="${CARGO_HOME:-${HOME}/.cargo}/bin"
+        if [ "$_gu_cargo_bin" != "$_gu_install_dir" ] && [ -d "$_gu_cargo_bin" ]; then
+            for _gu_shadow_name in git-untangle git-chat git-mcs git-review git-scope git-fs-watcher git-watch; do
+                if [ -f "${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext}" ] && [ -f "${_gu_install_dir}/${_gu_shadow_name}${_gu_bin_ext}" ]; then
+                    if _gu_install_bin "${_gu_install_dir}/${_gu_shadow_name}${_gu_bin_ext}" "${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext}" 2>/dev/null; then
+                        _gu_log "updated shadowed ${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext}"
+                    else
+                        _gu_log "warning: stale ${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext} may shadow ${_gu_install_dir}/${_gu_shadow_name}${_gu_bin_ext}"
+                    fi
+                fi
+            done
+        fi
+
+        _gu_log "installed local build (${_gu_installed}) to ${_gu_install_dir}"
+        _gu_configure_path
+        _gu_cleanup
+        return 0
     fi
 
     if [ -z "$_gu_version" ]; then
@@ -549,24 +677,12 @@ git_untangle_install() {
             continue
         fi
         _gu_bin_name="${_gu_bin##*/}"
-        if _gu_have install; then
-            if ! install -m 755 "$_gu_bin" "${_gu_install_dir}/${_gu_bin_name}"; then
-                _gu_err "failed to install ${_gu_bin_name} to ${_gu_install_dir}"
-                _gu_cleanup
-                return 1
-            fi
-        else
-            if ! cp "$_gu_bin" "${_gu_install_dir}/${_gu_bin_name}" || ! chmod 755 "${_gu_install_dir}/${_gu_bin_name}"; then
-                _gu_err "failed to install ${_gu_bin_name} to ${_gu_install_dir}"
-                _gu_cleanup
-                return 1
-            fi
+        if ! _gu_install_bin "$_gu_bin" "${_gu_install_dir}/${_gu_bin_name}"; then
+            _gu_err "failed to install ${_gu_bin_name} to ${_gu_install_dir}"
+            _gu_cleanup
+            return 1
         fi
-        if [ -z "$_gu_installed" ]; then
-            _gu_installed="$_gu_bin_name"
-        else
-            _gu_installed="${_gu_installed}, ${_gu_bin_name}"
-        fi
+        _gu_installed="${_gu_installed:+${_gu_installed}, }${_gu_bin_name}"
     done
 
     if [ -z "$_gu_installed" ]; then
