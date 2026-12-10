@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="badge-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#192231" />
+      <stop offset="55%" stop-color="#111620" />
+      <stop offset="100%" stop-color="#0b0e14" />
+    </linearGradient>
+    <radialGradient id="ambient-glow" cx="56%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#b5f477" stop-opacity="0.14" />
+      <stop offset="55%" stop-color="#4df4d0" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#101319" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="rim-stroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#435678" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#243045" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#354764" stop-opacity="0.9" />
+    </linearGradient>
+    <linearGradient id="strand-violet" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8b74d6" />
+      <stop offset="100%" stop-color="#c6b5fa" />
+    </linearGradient>
+    <linearGradient id="strand-cyan" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#29c4b5" />
+      <stop offset="100%" stop-color="#60f8da" />
+    </linearGradient>
+    <linearGradient id="strand-lime" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8be050" />
+      <stop offset="100%" stop-color="#c8fc8e" />
+    </linearGradient>
+
+    <!-- Exact strand paths reused by both strokes and crossing masks -->
+    <path id="p-cyan" d="M 108 256 C 128 212, 146 172, 174 172 C 210 172, 212 362, 274 362 L 396 362" />
+    <path id="p-violet" d="M 108 256 C 128 300, 146 340, 174 340 C 210 340, 212 150, 274 150 L 396 150" />
+    <path id="p-lime" d="M 108 256 C 134 256, 144 226, 170 226 C 198 226, 204 282, 238 266 C 254 258, 264 256, 286 256 L 404 256" />
+
+    <!-- True transparent weave masks so crossings reveal the glowing backdrop cleanly -->
+    <mask id="mask-cyan">
+      <rect width="512" height="512" fill="white" />
+      <use href="#p-violet" fill="none" stroke="black" stroke-width="34" stroke-linecap="round" />
+      <use href="#p-lime" fill="none" stroke="black" stroke-width="36" stroke-linecap="round" />
+    </mask>
+    <mask id="mask-violet">
+      <rect width="512" height="512" fill="white" />
+      <use href="#p-lime" fill="none" stroke="black" stroke-width="36" stroke-linecap="round" />
+    </mask>
+  </defs>
+
+  <!-- Rounded-square badge backdrop -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#badge-bg)" stroke="url(#rim-stroke)" stroke-width="3" />
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#ambient-glow)" />
+
+  <!-- Subtle GitScope reticle ring & top/bottom alignment ticks -->
+  <g fill="none" stroke="#7eb3f0" stroke-opacity="0.14">
+    <circle cx="256" cy="256" r="182" stroke-width="2" />
+    <line x1="256" y1="62" x2="256" y2="86" stroke-width="2.5" stroke-linecap="round" />
+    <line x1="256" y1="426" x2="256" y2="450" stroke-width="2.5" stroke-linecap="round" />
+  </g>
+
+  <!-- Strand 1 (Cyan-Mint): bottom layer of weave -->
+  <use href="#p-cyan" mask="url(#mask-cyan)" fill="none" stroke="url(#strand-cyan)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Strand 2 (Violet): middle layer of weave -->
+  <use href="#p-violet" mask="url(#mask-violet)" fill="none" stroke="url(#strand-violet)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Strand 3 (Lime hero): top layer of weave -->
+  <use href="#p-lime" fill="none" stroke="url(#strand-lime)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Left origin "tangled monolith" commit node -->
+  <g>
+    <circle cx="108" cy="256" r="26" fill="#111620" stroke="#e2e8f2" stroke-width="9" />
+    <circle cx="108" cy="256" r="9" fill="#e2e8f2" />
+  </g>
+
+  <!-- Right untangled commit nodes -->
+  <!-- Top lane (Violet) -->
+  <g>
+    <circle cx="308" cy="150" r="13" fill="#111620" stroke="#b4a1ea" stroke-width="7.5" />
+    <circle cx="396" cy="150" r="19" fill="#111620" stroke="#c6b5fa" stroke-width="9" />
+    <circle cx="396" cy="150" r="6" fill="#c6b5fa" />
+  </g>
+
+  <!-- Center hero lane (Lime) -->
+  <g>
+    <circle cx="294" cy="256" r="13.5" fill="#111620" stroke="#b5f477" stroke-width="7.5" />
+    <circle cx="404" cy="256" r="22" fill="#111620" stroke="#c8fc8e" stroke-width="9.5" />
+    <circle cx="404" cy="256" r="8" fill="#c8fc8e" />
+  </g>
+
+  <!-- Bottom lane (Cyan-Mint) -->
+  <g>
+    <circle cx="322" cy="362" r="13" fill="#111620" stroke="#4df4d0" stroke-width="7.5" />
+    <circle cx="396" cy="362" r="19" fill="#111620" stroke="#60f8da" stroke-width="9" />
+    <circle cx="396" cy="362" r="6" fill="#60f8da" />
+  </g>
+</svg>

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "slug": "07-git-mcp",
+  "title": "Episode 7 — Connecting Any AI Agent to Your Repo with git mcp",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:13:50.194Z",
+  "theme": "highContrast",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
+  },
+  "video": null,
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 7: git mcp toolsets, read-only filtering, and client config generation",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "command",
+          "text": "git mcp tools",
+          "output": "git_log\tNavigate and paginate Git commit history with optional revision range, author, date, path, and message filters.\ngit_show_commit\tInspect a specific commit's full metadata, commit message, attached Git notes (all refs/notes/* by default), file stats, and optionally its unified diff.\ngit_search_commits\tSearch Git revision history by commit message (--grep), added/removed literal code string (-S pickaxe), or added/removed code regex (-G pickaxe).\ngit_diff_revisions\tCompare two Git revisions (or a revision against HEAD) with full patch, --stat, or --name-status.\ngit_file_history\tFollow the revision history of a specific file across renames (`git log --follow`).\ngit_blame\tShow line-by-line commit attribution (`git blame`) for a file at a given revision and optional line range.\ngit_list_refs\tList branches, tags, and current HEAD to orient revision history navigation.\ngit_show_file\tRead the contents of a file at a specific revision (`git show <rev>:<path>`), optionally sliced by line range.\ngit_commit_ancestry\tInspect commit parents, branches/tags containing a commit, and optional merge-base / ahead-behind counts against another revision.\ngit_list_notes\tList Git notes namespaces (refs/notes/*, such as refs/notes/commits or refs/notes/mcs) and the commits annotated in them.\ngit_show_notes\tRead Git notes attached to a revision/object (e.g. refs/notes/commits, refs/notes/mcs, or custom workflow metadata notes). Omit `notes_ref` to inspect all refs/notes/* namespaces.\ngit_diff_stat\tShow the file-by-file --stat and --name-status summary for the scoped diff, optionally narrowed to a path within scope.\ngit_diff_patch\tInspect the unified diff patch for the scoped diff, optionally filtered to a specific file/directory within scope and configurable context lines.\ngit_diff_search\tSearch within the scoped diff for added/removed literal strings (-S pickaxe) or regex patterns (-G pickaxe).\ngit_diff_show_file\tRead a file from the 'after' (target/new) or 'before' (base/old) side of the scoped diff (supports commits, staged index, and working tree), optionally sliced by line range.\ngit_diff_commits\tList commits covered by the diff's revision range (scoped to the diff's pathspecs), with pagination and optional Git notes.\nreview_list_sessions\tList all code review sessions stored under refs/notes/review/*.json along with their comment counts and annotated commit OIDs.\nreview_list_comments\tList code review comments across sessions or filtered by session, commit revision, file path, side, author, or text query. Quotes the related code lines by default (with optional surrounding context lines) and supports json, text, or markdown output.\nreview_get_rubric\tRead the effective code review focus rubric configured via Git config (`untangle.reviewRubric`, `review.rubric`, etc.), XDG config, or environment variables.\nreview_set_rubric\tSet or clear the persistent code review focus rubric in Git config (`untangle.reviewRubric`) for local repository or global scope.\nreview_start_session\tCreate or ensure a named code review session exists (refs/notes/review/<session>.json), initializing an empty note on the target commit (default HEAD) if new.\nreview_add_comment\tAttach a new inline code review comment to a commit, file path, and line span. Automatically extracts selectedText from the commit blob.\nreview_update_comment\tEdit the body of an existing review comment by its comment_id (exact UUID or unique prefix).\nreview_delete_comment\tDelete an existing review comment by its comment_id (exact UUID or unique prefix).\nreview_recollect\tRecollect a review session onto a target commit: either consolidate in-place (replacing/removing notes on other commits) or fork into a new session. Screens all comments for applicability to the target commit, automatically relocating shifted spans and dropping inapplicable ones.\ncommit_get_prompt\tRead the effective commit description prompt configured via Git config (`untangle.commitPrompt`, `chat.commitPrompt`), XDG config, or environment variables.\ncommit\tFinalize and create the Git commit with the given commit description once you have finished examining the changes.\ngit_list_conflicts\tList all currently unmerged/conflicted files with their porcelain conflict codes (UU, AA, DU, UD, etc.) and active merge/rebase/cherry-pick state.\ngit_inspect_conflict\tInspect a conflicted file in the working tree with line numbers, conflict marker hunk locations, and available 3-way stages (base/ours/theirs).\ngit_show_conflict_stage\tRead the exact contents of a conflicted file at a specific merge stage: 'base' (:1:), 'ours' (:2:), 'theirs' (:3:), or 'working'.\ngit_conflict_diff\tCompare merge stages for a conflicted file to see what each side changed relative to the common ancestor.\ngit_resolve_file\tWrite the resolved content to a conflicted file in the working tree, verify no conflict markers remain, and stage it with `git add` (by default).\ngit_choose_side\tResolve a conflicted file by taking 'ours', taking 'theirs', or deleting it ('delete'), and staging the result.\ngit_mark_resolved\tVerify a file has no leftover conflict markers and mark it resolved with `git add`.\ngit_merge_status\tShow remaining unmerged conflicts, `git status --short --branch`, and the next step to finalize the merge/rebase/cherry-pick.\ngit_run\tExecute a Git command in the current repository (e.g. ['status', '-s'], ['branch', '-a'], ['diff', '--stat'], ['switch', '-c', 'feat/x'], ['add', 'file.rs'], ['stash', 'list']). Arguments are passed directly to `git` without shell interpolation."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Full MCP tool listing across all bundled toolsets.",
+          "imageRelPath": "screenshots/01-mcp-tools-all.png",
+          "alt": "Full MCP tool listing across all bundled toolsets."
+        },
+        {
+          "kind": "command",
+          "text": "git mcp tools --toolset log,diff,review --read-only",
+          "output": "git_log\tNavigate and paginate Git commit history with optional revision range, author, date, path, and message filters.\ngit_show_commit\tInspect a specific commit's full metadata, commit message, attached Git notes (all refs/notes/* by default), file stats, and optionally its unified diff.\ngit_search_commits\tSearch Git revision history by commit message (--grep), added/removed literal code string (-S pickaxe), or added/removed code regex (-G pickaxe).\ngit_diff_revisions\tCompare two Git revisions (or a revision against HEAD) with full patch, --stat, or --name-status.\ngit_file_history\tFollow the revision history of a specific file across renames (`git log --follow`).\ngit_blame\tShow line-by-line commit attribution (`git blame`) for a file at a given revision and optional line range.\ngit_list_refs\tList branches, tags, and current HEAD to orient revision history navigation.\ngit_show_file\tRead the contents of a file at a specific revision (`git show <rev>:<path>`), optionally sliced by line range.\ngit_commit_ancestry\tInspect commit parents, branches/tags containing a commit, and optional merge-base / ahead-behind counts against another revision.\ngit_list_notes\tList Git notes namespaces (refs/notes/*, such as refs/notes/commits or refs/notes/mcs) and the commits annotated in them.\ngit_show_notes\tRead Git notes attached to a revision/object (e.g. refs/notes/commits, refs/notes/mcs, or custom workflow metadata notes). Omit `notes_ref` to inspect all refs/notes/* namespaces.\ngit_diff_stat\tShow the file-by-file --stat and --name-status summary for the scoped diff, optionally narrowed to a path within scope.\ngit_diff_patch\tInspect the unified diff patch for the scoped diff, optionally filtered to a specific file/directory within scope and configurable context lines.\ngit_diff_search\tSearch within the scoped diff for added/removed literal strings (-S pickaxe) or regex patterns (-G pickaxe).\ngit_diff_show_file\tRead a file from the 'after' (target/new) or 'before' (base/old) side of the scoped diff (supports commits, staged index, and working tree), optionally sliced by line range.\ngit_diff_commits\tList commits covered by the diff's revision range (scoped to the diff's pathspecs), with pagination and optional Git notes.\nreview_list_sessions\tList all code review sessions stored under refs/notes/review/*.json along with their comment counts and annotated commit OIDs.\nreview_list_comments\tList code review comments across sessions or filtered by session, commit revision, file path, side, author, or text query. Quotes the related code lines by default (with optional surrounding context lines) and supports json, text, or markdown output.\nreview_get_rubric\tRead the effective code review focus rubric configured via Git config (`untangle.reviewRubric`, `review.rubric`, etc.), XDG config, or environment variables."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Scoped read-only MCP toolset hiding mutating operations.",
+          "imageRelPath": "screenshots/02-mcp-tools-readonly.png",
+          "alt": "Scoped read-only MCP toolset hiding mutating operations."
+        },
+        {
+          "kind": "command",
+          "text": "git mcp config --toolset log,diff,review --read-only",
+          "output": "{\n  \"mcpServers\": {\n    \"git-mcp\": {\n      \"args\": [\n        \"mcp\",\n        \"serve\",\n        \"--toolset\",\n        \"log,diff,review\",\n        \"--read-only\"\n      ],\n      \"command\": \"git\"\n    }\n  }\n}"
+        },
+        {
+          "kind": "screenshot",
+          "text": "Ready-to-paste mcpServers JSON config generated by git mcp config.",
+          "imageRelPath": "screenshots/03-mcp-config-json.png",
+          "alt": "Ready-to-paste mcpServers JSON config generated by git mcp config."
+        }
+      ],
+      "durationMs": 2640
+    }
+  ]
+}

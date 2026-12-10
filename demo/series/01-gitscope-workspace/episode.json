@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "slug": "01-gitscope-workspace",
+  "title": "Episode 1 — Meet GitScope: Dockable Visual Git Inspection",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:13:18.103Z",
+  "theme": "highContrast",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 4
+  },
+  "video": null,
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 1: Meet GitScope — dockable panels, diff/file viewer, branch compare, and working files",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "GitScope History workspace with Commit Graph, Commit Inspector, and Monaco diff editor.",
+          "imageRelPath": "screenshots/01-history-overview.png",
+          "alt": "GitScope History workspace with Commit Graph, Commit Inspector, and Monaco diff editor."
+        },
+        {
+          "kind": "note",
+          "text": "Demonstrated Columns/Default layout presets and floating/docking the Commit Inspector."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Monaco Diff/File viewer with hunk navigation and file history focus.",
+          "imageRelPath": "screenshots/02-diff-and-file-focus.png",
+          "alt": "Monaco Diff/File viewer with hunk navigation and file history focus."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Compare branches mode inspecting demo/scope-case-study against feature/telemetry.",
+          "imageRelPath": "screenshots/03-compare-branches.png",
+          "alt": "Compare branches mode inspecting demo/scope-case-study against feature/telemetry."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Working files view displaying live unstaged workspace edits.",
+          "imageRelPath": "screenshots/04-working-files.png",
+          "alt": "Working files view displaying live unstaged workspace edits."
+        }
+      ],
+      "durationMs": 5414
+    }
+  ]
+}

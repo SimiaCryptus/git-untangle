@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "slug": "05-ai-code-review",
+  "title": "Episode 5 — AI Code Reviews & Full-Codebase Audits (git chat review)",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:13:41.928Z",
+  "theme": "highContrast",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
+  },
+  "video": null,
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 5: AI code review via MCP tools, Reviews tab inspection, and chat handoff",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "GitScope Chat executing MCP review tools and persisting inline comments.",
+          "imageRelPath": "screenshots/01-chat-ai-review.png",
+          "alt": "GitScope Chat executing MCP review tools and persisting inline comments."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Reviews tab displaying AI-authored comments with live Monaco preview.",
+          "imageRelPath": "screenshots/02-reviews-ai-findings.png",
+          "alt": "Reviews tab displaying AI-authored comments with live Monaco preview."
+        },
+        {
+          "kind": "screenshot",
+          "text": "One-click handoff from Reviews tab back into Chat.",
+          "imageRelPath": "screenshots/03-chat-about-review.png",
+          "alt": "One-click handoff from Reviews tab back into Chat."
+        }
+      ],
+      "durationMs": 3519
+    }
+  ]
+}

@@ -2,8 +2,19 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { DemoReport } from "../demoReport";
-import { DemoNarrator } from "../narrator";
+import {
+  createDemoHarness,
+  DemoNarrator,
+  DemoReport,
+  DemoTimeline,
+  demoClick,
+  demoSelect,
+  demoType,
+  installDemoCursor,
+  setActiveTimeline,
+  type IntroSplashOptions,
+  type OutroSplashOptions,
+} from "@cognotik/e2e-demo-kit";
 import {
   prepareDemoWorktree,
   REPO_ROOT,
@@ -12,30 +23,69 @@ import {
   type DemoWorktree,
   type MockLlmServer,
   type RunningScopeServer,
-} from "../worktreeDemo";
-import { startScenarioMockLlmServer } from "./mockLlm";
-import { demoClick, demoSelect, demoType, installDemoCursor } from "./uiMotion";
-import {
-  resolveConfiguredTheme,
-  showIntroSplash,
-  showOutroSplash,
-  type IntroSplashOptions,
-  type OutroSplashOptions,
-} from "./splash";
+} from "../worktreeDemo.ts";
+import { startScenarioMockLlmServer } from "./mockLlm.ts";
 
 export {
   demoClick,
   demoSelect,
   demoType,
   installDemoCursor,
-  resolveConfiguredTheme,
-  showIntroSplash,
-  showOutroSplash,
   type IntroSplashOptions,
   type OutroSplashOptions,
 };
 
-export const SERIES_DIR = path.join(REPO_ROOT, "demo", "series");
+export const TOKENS_CSS_PATH = path.join(
+  REPO_ROOT,
+  "gitscope",
+  "src",
+  "tokens.css",
+);
+
+export const harness = createDemoHarness({
+  projectName: "git-untangle",
+  brandLabel: "git-untangle · GitScope",
+  repoRoot: REPO_ROOT,
+  repoUrl: "https://github.com/SimiaCryptus/git-untangle",
+  installCmd:
+    "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
+  tokensCssPath: TOKENS_CSS_PATH,
+});
+
+export const {
+  DEMO_ROOT,
+  SERIES_DIR,
+  showIntroSplash,
+  showOutroSplash,
+  buildSeriesIndex,
+} = harness;
+
+/**
+ * Resolves the configured GitScope theme (`gitscope.theme`) from git config
+ * (local -> global -> system) or `DEMO_THEME` env override. Returns `undefined`
+ * when using `"system"` (no `data-theme` attribute, matching GitScope).
+ */
+export function resolveConfiguredTheme(
+  worktreeDir?: string,
+): string | undefined {
+  const envTheme = process.env.DEMO_THEME?.trim();
+  if (envTheme) {
+    return envTheme === "system" ? undefined : envTheme;
+  }
+  try {
+    const args = worktreeDir
+      ? ["-C", worktreeDir, "config", "--get", "gitscope.theme"]
+      : ["config", "--get", "gitscope.theme"];
+    const configured = execFileSync("git", args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (!configured || configured === "system") return undefined;
+    return configured;
+  } catch {
+    return undefined;
+  }
+}
 
 export function gitIn(cwd: string, args: string[]): string {
   return execFileSync("git", ["-C", cwd, ...args], {
@@ -119,6 +169,7 @@ export interface EpisodeContext {
   model: string;
   demo: DemoReport;
   narrator: DemoNarrator;
+  timeline: DemoTimeline;
   worktree: DemoWorktree;
   mockLlm?: MockLlmServer;
   scopeServer: RunningScopeServer;
@@ -132,10 +183,24 @@ export async function setupEpisode(options: {
   extras?: EpisodeWorktreeExtras;
 }): Promise<EpisodeContext> {
   const episodeDir = path.join(SERIES_DIR, options.slug);
-  const demo = new DemoReport(episodeDir, options.title);
-  const narrator = new DemoNarrator();
+  const timeline = new DemoTimeline({
+    slug: options.slug,
+    title: options.title,
+    projectName: "git-untangle",
+  });
+  const demo = new DemoReport({
+    demoDir: episodeDir,
+    demoRoot: DEMO_ROOT,
+    slug: options.slug,
+    title: options.title,
+    projectName: "git-untangle",
+    tokensCssPath: TOKENS_CSS_PATH,
+    timeline,
+  });
+  const narrator = new DemoNarrator({ timeline });
 
   demo.init();
+  setActiveTimeline(timeline);
   await narrator.prerender(options.narrationLines);
 
   const binDir = resolveBinDir();
@@ -168,16 +233,20 @@ export async function setupEpisode(options: {
     mkdirSync(path.join(wd, "config"), { recursive: true });
     writeFileSync(
       path.join(wd, "config", "demo.toml"),
-      "[demo]\nmode = \"conflict-branch\"\nport = 8080\nretries = 3\n",
+      '[demo]\nmode = "conflict-branch"\nport = 8080\nretries = 3\n',
       "utf8",
     );
     gitIn(wd, ["add", "config/demo.toml"]);
-    gitIn(wd, ["commit", "-m", "chore: bump demo port to 8080 and add retries"]);
+    gitIn(wd, [
+      "commit",
+      "-m",
+      "chore: bump demo port to 8080 and add retries",
+    ]);
     gitIn(wd, ["checkout", worktree.branch]);
     mkdirSync(path.join(wd, "config"), { recursive: true });
     writeFileSync(
       path.join(wd, "config", "demo.toml"),
-      "[demo]\nmode = \"main-branch\"\nport = 7878\n",
+      '[demo]\nmode = "main-branch"\nport = 7878\n',
       "utf8",
     );
     gitIn(wd, ["add", "config/demo.toml"]);
@@ -199,7 +268,7 @@ export async function setupEpisode(options: {
     const preCommitPath = path.join(absHooksDir, "pre-commit");
     writeFileSync(
       preCommitPath,
-      "#!/usr/bin/env sh\n# Sample repository pre-commit hook\necho \"Running pre-commit checks...\"\n",
+      '#!/usr/bin/env sh\n# Sample repository pre-commit hook\necho "Running pre-commit checks..."\n',
       "utf8",
     );
     chmodSync(preCommitPath, 0o755);
@@ -244,6 +313,7 @@ export async function setupEpisode(options: {
     model,
     demo,
     narrator,
+    timeline,
     worktree,
     mockLlm,
     scopeServer,
@@ -260,11 +330,23 @@ export async function setupEpisode(options: {
             srtRelPath: path.basename(composed.srtPath),
             vttRelPath: path.basename(composed.vttPath),
             ttsProvider: composed.provider,
+            ttsVoice: composed.voice,
+            ttsModel: composed.model,
             durationSec: composed.durationSec,
             cueCount: composed.cueCount,
           });
+          timeline.setVideoInfo({
+            videoRelPath: path.basename(composed.videoPath),
+            srtRelPath: path.basename(composed.srtPath),
+            vttRelPath: path.basename(composed.vttPath),
+            durationMs: Math.round(composed.durationSec * 1000),
+            rawVideoDurationMs: composed.rawVideoDurationMs,
+          });
         }
       } finally {
+        const timelinePath = timeline.write(demo.demoDir, "timeline.json");
+        demo.setTimelineFile(path.basename(timelinePath));
+        setActiveTimeline(null);
         narrator.cleanup();
         demo.write();
         await scopeServer.stop();

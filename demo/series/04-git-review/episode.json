@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "slug": "04-git-review",
+  "title": "Episode 4 — Git-Native Code Reviews Stored in Git Notes (git review)",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:13:38.018Z",
+  "theme": "highContrast",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
+  },
+  "video": null,
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 4: Git-native span-anchored review sessions in CLI, Reviews tab, and History",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "command",
+          "text": "git review start api-audit",
+          "output": "Started review session 'api-audit' (refs/notes/review/api-audit.json) at c804df6ebb0e\nActive review session: api-audit"
+        },
+        {
+          "kind": "command",
+          "text": "git review add -p README.md --span 1:1-3:1 -m \"Confirm suite name is updated in the main heading.\"",
+          "output": "Added comment c9f3d1ab-4463-483b-ba80-bda1de1cd147 in session 'api-audit' on c804df6ebb0e README.md:L1:1–L3:1 (modified)"
+        },
+        {
+          "kind": "command",
+          "text": "git review add -p docs/scope-walkthrough.md --span 1:1-4:1 -m \"Walkthrough steps match the current CLI.\"",
+          "output": "Added comment c6f7c7fe-291c-45fb-8402-eb0d8417d549 in session 'api-audit' on c804df6ebb0e docs/scope-walkthrough.md:L1:1–L4:1 (modified)"
+        },
+        {
+          "kind": "command",
+          "text": "git review verify",
+          "output": "OK    api-audit  c804df6ebb0e  refs/notes/review/api-audit.json\n\nChecked 1 note(s): 0 error(s)."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Creating and verifying span-anchored review comments via git review.",
+          "imageRelPath": "screenshots/01-terminal-git-review.png",
+          "alt": "Creating and verifying span-anchored review comments via git review."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Reviews tab browsing api-audit comments with live Monaco preview.",
+          "imageRelPath": "screenshots/02-reviews-tab-browse.png",
+          "alt": "Reviews tab browsing api-audit comments with live Monaco preview."
+        },
+        {
+          "kind": "screenshot",
+          "text": "History view showing active review banner and persisted review notes.",
+          "imageRelPath": "screenshots/03-history-active-review.png",
+          "alt": "History view showing active review banner and persisted review notes."
+        }
+      ],
+      "durationMs": 5654
+    }
+  ]
+}

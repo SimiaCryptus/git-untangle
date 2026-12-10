@@ -1,5 +1,5 @@
 import http from "node:http";
-import { MCS_SED_SCRIPT, type MockLlmServer } from "../worktreeDemo";
+import { MCS_SED_SCRIPT, type MockLlmServer } from "../worktreeDemo.ts";
 
 interface ToolDef {
   function?: { name?: string };

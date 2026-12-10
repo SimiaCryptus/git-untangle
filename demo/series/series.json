@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:14:47.836Z",
+  "episodes": [
+    {
+      "slug": "01-gitscope-workspace",
+      "title": "Episode 1 — Meet GitScope: Dockable Visual Git Inspection",
+      "hasVideo": false,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "02-git-untangle",
+      "title": "Episode 2 — Untangling a Monster Commit with git untangle",
+      "hasVideo": false,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "03-git-mcs",
+      "title": "Episode 3 — Compressing Bulk Refactors with Minimum Change Scripts (git mcs)",
+      "hasVideo": false,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "04-git-review",
+      "title": "Episode 4 — Git-Native Code Reviews Stored in Git Notes (git review)",
+      "hasVideo": false,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "05-ai-code-review",
+      "title": "Episode 5 — AI Code Reviews & Full-Codebase Audits (git chat review)",
+      "hasVideo": false,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "06-git-chat-workflows",
+      "title": "Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit & Mergetool",
+      "hasVideo": false,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "07-git-mcp",
+      "title": "Episode 7 — Connecting Any AI Agent to Your Repo with git mcp",
+      "hasVideo": false,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "08-config-hooks-replay",
+      "title": "Episode 8 — Workspace Config, Hooks & Deterministic LLM Replay",
+      "hasVideo": false,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    }
+  ]
+}

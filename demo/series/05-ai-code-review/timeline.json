@@ -1,0 +1,487 @@
+{
+  "schemaVersion": 1,
+  "slug": "05-ai-code-review",
+  "title": "Episode 5 — AI Code Reviews & Full-Codebase Audits (git chat review)",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:13:41.928Z",
+  "clockOriginEpochMs": 1796894018454,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "durationMs": 3474
+  },
+  "segments": {
+    "introSplash": null,
+    "gameplay": {
+      "startMs": 0,
+      "endMs": 3474,
+      "durationMs": 3474,
+      "label": "gameplay"
+    },
+    "outroSplash": null,
+    "sections": [
+      {
+        "title": "Episode 5: AI code review via MCP tools, Reviews tab inspection, and chat handoff",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 3453,
+        "durationMs": 3519
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "click",
+      "label": "Toggle navigation",
+      "startMs": 439,
+      "endMs": 1016,
+      "point": {
+        "x": 132.6,
+        "y": 28.5,
+        "normX": 0.0921,
+        "normY": 0.0285
+      },
+      "box": {
+        "x": 24,
+        "y": 7.3,
+        "width": 217.2,
+        "height": 42.5,
+        "normX": 0.0167,
+        "normY": 0.0073,
+        "normWidth": 0.1508,
+        "normHeight": 0.0425
+      },
+      "target": {
+        "tag": "button",
+        "className": "brand-trigger",
+        "ariaLabel": "Toggle navigation",
+        "text": "gitscope History"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 1,
+      "durationMs": 577
+    },
+    {
+      "kind": "click",
+      "label": "Chat",
+      "startMs": 1016,
+      "endMs": 1482,
+      "point": {
+        "x": 136.5,
+        "y": 353.9,
+        "normX": 0.0948,
+        "normY": 0.3539
+      },
+      "box": {
+        "x": 34.7,
+        "y": 335.5,
+        "width": 203.7,
+        "height": 36.9,
+        "normX": 0.0241,
+        "normY": 0.3355,
+        "normWidth": 0.1415,
+        "normHeight": 0.0369
+      },
+      "target": {
+        "tag": "button",
+        "text": "Chat"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 2,
+      "durationMs": 466
+    },
+    {
+      "kind": "click",
+      "label": "Code Review git chat review Perform a review, inspect or update comments, recoll",
+      "startMs": 1490,
+      "endMs": 1579,
+      "point": {
+        "x": 732.3,
+        "y": 371.7,
+        "normX": 0.5085,
+        "normY": 0.3717
+      },
+      "box": {
+        "x": 604.5,
+        "y": 307.7,
+        "width": 255.5,
+        "height": 128,
+        "normX": 0.4198,
+        "normY": 0.3077,
+        "normWidth": 0.1774,
+        "normHeight": 0.128
+      },
+      "target": {
+        "tag": "button",
+        "className": "chat-mode-card",
+        "text": "Code Review git chat review Perform a review, inspect or update comments, recoll"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 3,
+      "durationMs": 89
+    },
+    {
+      "kind": "type",
+      "label": "type",
+      "startMs": 1579,
+      "endMs": 1637,
+      "point": {
+        "x": 607.5,
+        "y": 541.3,
+        "normX": 0.4219,
+        "normY": 0.5413
+      },
+      "box": {
+        "x": 356,
+        "y": 521.3,
+        "width": 503,
+        "height": 40,
+        "normX": 0.2472,
+        "normY": 0.5213,
+        "normWidth": 0.3493,
+        "normHeight": 0.04
+      },
+      "target": {
+        "tag": "input"
+      },
+      "data": {
+        "text": "ai-code-review"
+      },
+      "id": 4,
+      "durationMs": 58
+    },
+    {
+      "kind": "type",
+      "label": "type",
+      "startMs": 1637,
+      "endMs": 1670,
+      "point": {
+        "x": 1122.5,
+        "y": 541.3,
+        "normX": 0.7795,
+        "normY": 0.5413
+      },
+      "box": {
+        "x": 871,
+        "y": 521.3,
+        "width": 503,
+        "height": 40,
+        "normX": 0.6049,
+        "normY": 0.5213,
+        "normWidth": 0.3493,
+        "normHeight": 0.04
+      },
+      "target": {
+        "tag": "input"
+      },
+      "data": {
+        "text": "HEAD"
+      },
+      "id": 5,
+      "durationMs": 33
+    },
+    {
+      "kind": "type",
+      "label": "type",
+      "startMs": 1670,
+      "endMs": 1707,
+      "point": {
+        "x": 865,
+        "y": 735.8,
+        "normX": 0.6007,
+        "normY": 0.7358
+      },
+      "box": {
+        "x": 356,
+        "y": 715.8,
+        "width": 1018,
+        "height": 40,
+        "normX": 0.2472,
+        "normY": 0.7158,
+        "normWidth": 0.7069,
+        "normHeight": 0.04
+      },
+      "target": {
+        "tag": "input"
+      },
+      "data": {
+        "text": "openai::demo-model"
+      },
+      "id": 6,
+      "durationMs": 37
+    },
+    {
+      "kind": "type",
+      "label": "type",
+      "startMs": 1707,
+      "endMs": 1738,
+      "point": {
+        "x": 865,
+        "y": 911.3,
+        "normX": 0.6007,
+        "normY": 0.9113
+      },
+      "box": {
+        "x": 356,
+        "y": 883.3,
+        "width": 1018,
+        "height": 56,
+        "normX": 0.2472,
+        "normY": 0.8833,
+        "normWidth": 0.7069,
+        "normHeight": 0.056
+      },
+      "target": {
+        "tag": "textarea",
+        "className": "chat-initial-prompt"
+      },
+      "data": {
+        "text": "Review HEAD against our rubric and attach inline comments."
+      },
+      "id": 7,
+      "durationMs": 31
+    },
+    {
+      "kind": "click",
+      "label": "Start Chat Session",
+      "startMs": 1738,
+      "endMs": 1858,
+      "point": {
+        "x": 1317.3,
+        "y": 1037.5,
+        "normX": 0.9148,
+        "normY": 1.0375
+      },
+      "box": {
+        "x": 1243.6,
+        "y": 1019.3,
+        "width": 147.4,
+        "height": 36.5,
+        "normX": 0.8636,
+        "normY": 1.0193,
+        "normWidth": 0.1024,
+        "normHeight": 0.0365
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary",
+        "text": "Start Chat Session"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 8,
+      "durationMs": 120
+    },
+    {
+      "kind": "screenshot",
+      "label": "chat-ai-review",
+      "startMs": 2103,
+      "endMs": 2298,
+      "data": {
+        "slug": "chat-ai-review",
+        "narrative": "GitScope Chat executing MCP review tools and persisting inline comments.",
+        "imageRelPath": "screenshots/01-chat-ai-review.png",
+        "index": 1
+      },
+      "id": 9,
+      "durationMs": 195
+    },
+    {
+      "kind": "click",
+      "label": "Toggle navigation",
+      "startMs": 2298,
+      "endMs": 2344,
+      "point": {
+        "x": 127.9,
+        "y": 28.5,
+        "normX": 0.0888,
+        "normY": 0.0285
+      },
+      "box": {
+        "x": 24,
+        "y": 7.3,
+        "width": 207.8,
+        "height": 42.5,
+        "normX": 0.0167,
+        "normY": 0.0073,
+        "normWidth": 0.1443,
+        "normHeight": 0.0425
+      },
+      "target": {
+        "tag": "button",
+        "className": "brand-trigger",
+        "ariaLabel": "Toggle navigation",
+        "text": "gitscope Chat"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 10,
+      "durationMs": 46
+    },
+    {
+      "kind": "click",
+      "label": "Reviews",
+      "startMs": 2344,
+      "endMs": 2735,
+      "point": {
+        "x": 136.5,
+        "y": 150.2,
+        "normX": 0.0948,
+        "normY": 0.1502
+      },
+      "box": {
+        "x": 34.7,
+        "y": 131.8,
+        "width": 203.7,
+        "height": 36.9,
+        "normX": 0.0241,
+        "normY": 0.1318,
+        "normWidth": 0.1415,
+        "normHeight": 0.0369
+      },
+      "target": {
+        "tag": "button",
+        "text": "Reviews"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 11,
+      "durationMs": 391
+    },
+    {
+      "kind": "click",
+      "label": "ai-code-review 2 comments · 1 commit",
+      "startMs": 2788,
+      "endMs": 2864,
+      "point": {
+        "x": 175.1,
+        "y": 195.9,
+        "normX": 0.1216,
+        "normY": 0.1959
+      },
+      "box": {
+        "x": 33,
+        "y": 164,
+        "width": 284.2,
+        "height": 63.8,
+        "normX": 0.0229,
+        "normY": 0.164,
+        "normWidth": 0.1974,
+        "normHeight": 0.0638
+      },
+      "target": {
+        "tag": "button",
+        "className": "review-tab-session-item active",
+        "text": "ai-code-review 2 comments · 1 commit"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 12,
+      "durationMs": 76
+    },
+    {
+      "kind": "click",
+      "label": "AI Review: Documentation branding is consistent; consider linking the Reviews ta",
+      "startMs": 2872,
+      "endMs": 2946,
+      "point": {
+        "x": 559.4,
+        "y": 412,
+        "normX": 0.3885,
+        "normY": 0.412
+      },
+      "box": {
+        "x": 345.2,
+        "y": 384.3,
+        "width": 428.3,
+        "height": 55.5,
+        "normX": 0.2397,
+        "normY": 0.3843,
+        "normWidth": 0.2975,
+        "normHeight": 0.0555
+      },
+      "target": {
+        "tag": "div",
+        "className": "review-tab-comment-card streamlined selected",
+        "text": "AI Review: Documentation branding is consistent; consider linking the Reviews ta"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 13,
+      "durationMs": 74
+    },
+    {
+      "kind": "screenshot",
+      "label": "reviews-ai-findings",
+      "startMs": 2960,
+      "endMs": 3194,
+      "data": {
+        "slug": "reviews-ai-findings",
+        "narrative": "Reviews tab displaying AI-authored comments with live Monaco preview.",
+        "imageRelPath": "screenshots/02-reviews-ai-findings.png",
+        "index": 2
+      },
+      "id": 14,
+      "durationMs": 234
+    },
+    {
+      "kind": "click",
+      "label": "Chat about this review",
+      "startMs": 3194,
+      "endMs": 3285,
+      "point": {
+        "x": 175.1,
+        "y": 815.5,
+        "normX": 0.1216,
+        "normY": 0.8155
+      },
+      "box": {
+        "x": 33,
+        "y": 801,
+        "width": 284.2,
+        "height": 29,
+        "normX": 0.0229,
+        "normY": 0.801,
+        "normWidth": 0.1974,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary small",
+        "text": "Chat about this review"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 15,
+      "durationMs": 91
+    },
+    {
+      "kind": "screenshot",
+      "label": "chat-about-review",
+      "startMs": 3305,
+      "endMs": 3452,
+      "data": {
+        "slug": "chat-about-review",
+        "narrative": "One-click handoff from Reviews tab back into Chat.",
+        "imageRelPath": "screenshots/03-chat-about-review.png",
+        "index": 3
+      },
+      "id": 16,
+      "durationMs": 147
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "slug": "06-git-chat-workflows",
+  "title": "Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit & Mergetool",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:13:47.157Z",
+  "theme": "highContrast",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 4
+  },
+  "video": null,
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 6: git chat log, diff, commit, and mergetool workflows",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "GitScope Chat in History / Log mode answering codebase archaeology questions via MCP.",
+          "imageRelPath": "screenshots/01-chat-log.png",
+          "alt": "GitScope Chat in History / Log mode answering codebase archaeology questions via MCP."
+        },
+        {
+          "kind": "command",
+          "text": "git chat --model openai::demo-model --prompt \"Summarize this diff\" diff HEAD~2..HEAD",
+          "output": "MCS-plan.md                   | 10 +++++-----\n README.md                     | 26 ++++++++++++++------------\n TOOL-README.md                | 10 +++++-----\n config/demo.toml              |  3 +++\n design.md                     | 24 ++++++++++++------------\n docs/commands/git-chat.md     | 10 +++++-----\n docs/commands/git-mcs.md      |  6 +++---\n docs/commands/git-review.md   |  2 +-\n docs/commands/git-untangle.md | 14 +++++++-------\n 9 files changed, 55 insertions(+), 50 deletions(-)\n create mode 100644 config/demo.toml\nInspected the repository using MCP tools and completed the requested check.\nAI Cost Report (git-chat diff):\n  Model: openai::demo-model (1 call)\n  Tokens: 120 input + 80 output = 200 total\n  Estimated cost: unknown (unrecognized model pricing)"
+        },
+        {
+          "kind": "screenshot",
+          "text": "Scoped diff summary via git chat diff.",
+          "imageRelPath": "screenshots/02-terminal-chat-diff.png",
+          "alt": "Scoped diff summary via git chat diff."
+        },
+        {
+          "kind": "command",
+          "text": "git chat --model openai::demo-model commit --dry-run",
+          "output": "docs: add release checklist notes for git-scope demo\nAI Cost Report (git-chat commit):\n  Model: openai::demo-model (1 call)\n  Tokens: 120 input + 80 output = 200 total\n  Estimated cost: unknown (unrecognized model pricing)\n[mcp] calling commit({\"message\":\"docs: add release checklist notes for git-scope demo\"})"
+        },
+        {
+          "kind": "screenshot",
+          "text": "AI-drafted conventional commit message via git chat commit --dry-run.",
+          "imageRelPath": "screenshots/03-terminal-chat-commit.png",
+          "alt": "AI-drafted conventional commit message via git chat commit --dry-run."
+        },
+        {
+          "kind": "command",
+          "text": "git chat --model openai::demo-model --prompt \"Resolve all conflicts and stage\" mergetool",
+          "output": "Operation state: merge in progress (finalize with `git commit`)\nUnmerged files (1):\n  - [AA] config/demo.toml\nInspected the repository using MCP tools and completed the requested check.\nAI Cost Report (git-chat mergetool):\n  Model: openai::demo-model (1 call)\n  Tokens: 120 input + 80 output = 200 total\n  Estimated cost: unknown (unrecognized model pricing)"
+        },
+        {
+          "kind": "screenshot",
+          "text": "MCP-driven merge conflict resolution via git chat mergetool.",
+          "imageRelPath": "screenshots/04-terminal-chat-mergetool.png",
+          "alt": "MCP-driven merge conflict resolution via git chat mergetool."
+        }
+      ],
+      "durationMs": 4666
+    }
+  ]
+}

@@ -1,0 +1,651 @@
+{
+  "schemaVersion": 1,
+  "slug": "04-git-review",
+  "title": "Episode 4 — Git-Native Code Reviews Stored in Git Notes (git review)",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:13:38.018Z",
+  "clockOriginEpochMs": 1796894012406,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "durationMs": 5612
+  },
+  "segments": {
+    "introSplash": null,
+    "gameplay": {
+      "startMs": 0,
+      "endMs": 5612,
+      "durationMs": 5612,
+      "label": "gameplay"
+    },
+    "outroSplash": null,
+    "sections": [
+      {
+        "title": "Episode 4: Git-native span-anchored review sessions in CLI, Reviews tab, and History",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 5591,
+        "durationMs": 5654
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "click",
+      "label": "Toggle navigation",
+      "startMs": 436,
+      "endMs": 1124,
+      "point": {
+        "x": 134.1,
+        "y": 28.5,
+        "normX": 0.0931,
+        "normY": 0.0285
+      },
+      "box": {
+        "x": 24,
+        "y": 7.3,
+        "width": 220.1,
+        "height": 42.5,
+        "normX": 0.0167,
+        "normY": 0.0073,
+        "normWidth": 0.1529,
+        "normHeight": 0.0425
+      },
+      "target": {
+        "tag": "button",
+        "className": "brand-trigger",
+        "ariaLabel": "Toggle navigation",
+        "text": "gitscope History"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 1,
+      "durationMs": 688
+    },
+    {
+      "kind": "click",
+      "label": "Terminal",
+      "startMs": 1124,
+      "endMs": 1500,
+      "point": {
+        "x": 136.5,
+        "y": 313.2,
+        "normX": 0.0948,
+        "normY": 0.3132
+      },
+      "box": {
+        "x": 34.7,
+        "y": 294.7,
+        "width": 203.7,
+        "height": 36.9,
+        "normX": 0.0241,
+        "normY": 0.2947,
+        "normWidth": 0.1415,
+        "normHeight": 0.0369
+      },
+      "target": {
+        "tag": "button",
+        "text": "Terminal"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 2,
+      "durationMs": 376
+    },
+    {
+      "kind": "type",
+      "label": "Git command",
+      "startMs": 1504,
+      "endMs": 1585,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "text": "git review start api-audit"
+      },
+      "id": 3,
+      "durationMs": 81
+    },
+    {
+      "kind": "click",
+      "label": "Run command",
+      "startMs": 1585,
+      "endMs": 1670,
+      "point": {
+        "x": 1346.9,
+        "y": 555.8,
+        "normX": 0.9353,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 1294.7,
+        "y": 537.5,
+        "width": 104.3,
+        "height": 36.5,
+        "normX": 0.8991,
+        "normY": 0.5375,
+        "normWidth": 0.0724,
+        "normHeight": 0.0365
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary",
+        "text": "Run command"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 4,
+      "durationMs": 85
+    },
+    {
+      "kind": "type",
+      "label": "Git command",
+      "startMs": 1861,
+      "endMs": 1897,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "text": "git review add -p README.md --span 1:1-3:1 -m \"Confirm suite name is updated in the main heading.\""
+      },
+      "id": 5,
+      "durationMs": 36
+    },
+    {
+      "kind": "click",
+      "label": "Run command",
+      "startMs": 1897,
+      "endMs": 2005,
+      "point": {
+        "x": 1346.9,
+        "y": 554.8,
+        "normX": 0.9353,
+        "normY": 0.5548
+      },
+      "box": {
+        "x": 1294.7,
+        "y": 536.5,
+        "width": 104.3,
+        "height": 36.5,
+        "normX": 0.8991,
+        "normY": 0.5365,
+        "normWidth": 0.0724,
+        "normHeight": 0.0365
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary",
+        "text": "Run command"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 6,
+      "durationMs": 108
+    },
+    {
+      "kind": "type",
+      "label": "Git command",
+      "startMs": 2092,
+      "endMs": 2110,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "text": "git review add -p docs/scope-walkthrough.md --span 1:1-4:1 -m \"Walkthrough steps match the current CLI.\""
+      },
+      "id": 7,
+      "durationMs": 18
+    },
+    {
+      "kind": "click",
+      "label": "Run command",
+      "startMs": 2110,
+      "endMs": 2186,
+      "point": {
+        "x": 1346.9,
+        "y": 554.8,
+        "normX": 0.9353,
+        "normY": 0.5548
+      },
+      "box": {
+        "x": 1294.7,
+        "y": 536.5,
+        "width": 104.3,
+        "height": 36.5,
+        "normX": 0.8991,
+        "normY": 0.5365,
+        "normWidth": 0.0724,
+        "normHeight": 0.0365
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary",
+        "text": "Run command"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 8,
+      "durationMs": 76
+    },
+    {
+      "kind": "type",
+      "label": "Git command",
+      "startMs": 2275,
+      "endMs": 2293,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "text": "git review verify"
+      },
+      "id": 9,
+      "durationMs": 18
+    },
+    {
+      "kind": "click",
+      "label": "Run command",
+      "startMs": 2293,
+      "endMs": 2421,
+      "point": {
+        "x": 1346.9,
+        "y": 554.8,
+        "normX": 0.9353,
+        "normY": 0.5548
+      },
+      "box": {
+        "x": 1294.7,
+        "y": 536.5,
+        "width": 104.3,
+        "height": 36.5,
+        "normX": 0.8991,
+        "normY": 0.5365,
+        "normWidth": 0.0724,
+        "normHeight": 0.0365
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary",
+        "text": "Run command"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 10,
+      "durationMs": 128
+    },
+    {
+      "kind": "screenshot",
+      "label": "terminal-git-review",
+      "startMs": 2508,
+      "endMs": 2663,
+      "data": {
+        "slug": "terminal-git-review",
+        "narrative": "Creating and verifying span-anchored review comments via git review.",
+        "imageRelPath": "screenshots/01-terminal-git-review.png",
+        "index": 1
+      },
+      "id": 11,
+      "durationMs": 155
+    },
+    {
+      "kind": "click",
+      "label": "Toggle navigation",
+      "startMs": 3052,
+      "endMs": 3201,
+      "point": {
+        "x": 136.3,
+        "y": 28.5,
+        "normX": 0.0946,
+        "normY": 0.0285
+      },
+      "box": {
+        "x": 24,
+        "y": 7.3,
+        "width": 224.5,
+        "height": 42.5,
+        "normX": 0.0167,
+        "normY": 0.0073,
+        "normWidth": 0.1559,
+        "normHeight": 0.0425
+      },
+      "target": {
+        "tag": "button",
+        "className": "brand-trigger",
+        "ariaLabel": "Toggle navigation",
+        "text": "gitscope Terminal"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 12,
+      "durationMs": 149
+    },
+    {
+      "kind": "click",
+      "label": "Reviews",
+      "startMs": 3201,
+      "endMs": 3620,
+      "point": {
+        "x": 136.5,
+        "y": 150.2,
+        "normX": 0.0948,
+        "normY": 0.1502
+      },
+      "box": {
+        "x": 34.7,
+        "y": 131.8,
+        "width": 203.7,
+        "height": 36.9,
+        "normX": 0.0241,
+        "normY": 0.1318,
+        "normWidth": 0.1415,
+        "normHeight": 0.0369
+      },
+      "target": {
+        "tag": "button",
+        "text": "Reviews"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 13,
+      "durationMs": 419
+    },
+    {
+      "kind": "click",
+      "label": "api-audit 2 comments · 1 commit",
+      "startMs": 3721,
+      "endMs": 3808,
+      "point": {
+        "x": 175.1,
+        "y": 195.9,
+        "normX": 0.1216,
+        "normY": 0.1959
+      },
+      "box": {
+        "x": 33,
+        "y": 164,
+        "width": 284.2,
+        "height": 63.8,
+        "normX": 0.0229,
+        "normY": 0.164,
+        "normWidth": 0.1974,
+        "normHeight": 0.0638
+      },
+      "target": {
+        "tag": "button",
+        "className": "review-tab-session-item active",
+        "text": "api-audit 2 comments · 1 commit"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 14,
+      "durationMs": 87
+    },
+    {
+      "kind": "click",
+      "label": "Confirm suite name is updated in the main heading.",
+      "startMs": 3819,
+      "endMs": 3905,
+      "point": {
+        "x": 559.4,
+        "y": 383.9,
+        "normX": 0.3885,
+        "normY": 0.3839
+      },
+      "box": {
+        "x": 345.2,
+        "y": 365.5,
+        "width": 428.3,
+        "height": 36.8,
+        "normX": 0.2397,
+        "normY": 0.3655,
+        "normWidth": 0.2975,
+        "normHeight": 0.0368
+      },
+      "target": {
+        "tag": "div",
+        "className": "review-tab-comment-card streamlined selected",
+        "text": "Confirm suite name is updated in the main heading."
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 15,
+      "durationMs": 86
+    },
+    {
+      "kind": "screenshot",
+      "label": "reviews-tab-browse",
+      "startMs": 3923,
+      "endMs": 4130,
+      "data": {
+        "slug": "reviews-tab-browse",
+        "narrative": "Reviews tab browsing api-audit comments with live Monaco preview.",
+        "imageRelPath": "screenshots/02-reviews-tab-browse.png",
+        "index": 2
+      },
+      "id": 16,
+      "durationMs": 207
+    },
+    {
+      "kind": "click",
+      "label": "Activate",
+      "startMs": 4130,
+      "endMs": 4208,
+      "point": {
+        "x": 175.1,
+        "y": 885.5,
+        "normX": 0.1216,
+        "normY": 0.8855
+      },
+      "box": {
+        "x": 33,
+        "y": 871,
+        "width": 284.2,
+        "height": 29,
+        "normX": 0.0229,
+        "normY": 0.871,
+        "normWidth": 0.1974,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "secondary small",
+        "text": "Activate"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 17,
+      "durationMs": 78
+    },
+    {
+      "kind": "click",
+      "label": "Toggle navigation",
+      "startMs": 4208,
+      "endMs": 4295,
+      "point": {
+        "x": 136.2,
+        "y": 28.5,
+        "normX": 0.0946,
+        "normY": 0.0285
+      },
+      "box": {
+        "x": 24,
+        "y": 7.3,
+        "width": 224.5,
+        "height": 42.5,
+        "normX": 0.0167,
+        "normY": 0.0073,
+        "normWidth": 0.1559,
+        "normHeight": 0.0425
+      },
+      "target": {
+        "tag": "button",
+        "className": "brand-trigger",
+        "ariaLabel": "Toggle navigation",
+        "text": "gitscope Reviews"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 18,
+      "durationMs": 87
+    },
+    {
+      "kind": "click",
+      "label": "History",
+      "startMs": 4295,
+      "endMs": 4821,
+      "point": {
+        "x": 136.5,
+        "y": 109.5,
+        "normX": 0.0948,
+        "normY": 0.1095
+      },
+      "box": {
+        "x": 34.7,
+        "y": 91,
+        "width": 203.7,
+        "height": 36.9,
+        "normX": 0.0241,
+        "normY": 0.091,
+        "normWidth": 0.1415,
+        "normHeight": 0.0369
+      },
+      "target": {
+        "tag": "button",
+        "text": "History"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 19,
+      "durationMs": 526
+    },
+    {
+      "kind": "click",
+      "label": "Notes",
+      "startMs": 4875,
+      "endMs": 5056,
+      "point": {
+        "x": 1141.5,
+        "y": 226.3,
+        "normX": 0.7927,
+        "normY": 0.2263
+      },
+      "box": {
+        "x": 1115.6,
+        "y": 209,
+        "width": 51.8,
+        "height": 34.5,
+        "normX": 0.7747,
+        "normY": 0.209,
+        "normWidth": 0.036,
+        "normHeight": 0.0345
+      },
+      "target": {
+        "tag": "button",
+        "className": "inspector-tab",
+        "role": "tab",
+        "text": "Notes"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 20,
+      "durationMs": 181
+    },
+    {
+      "kind": "screenshot",
+      "label": "history-active-review",
+      "startMs": 5094,
+      "endMs": 5590,
+      "data": {
+        "slug": "history-active-review",
+        "narrative": "History view showing active review banner and persisted review notes.",
+        "imageRelPath": "screenshots/03-history-active-review.png",
+        "index": 3
+      },
+      "id": 21,
+      "durationMs": 496
+    }
+  ]
+}

@@ -1,11 +1,47 @@
-/* Persistent custom stylesheet for the git-untangle demo website.
- * Theme color tokens (--color-*) are provided by themes.css (synced from gitscope/src/tokens.css).
+/* Persistent custom stylesheet for the demo website.
+ * Theme color tokens (--color-*) may be provided by themes.css; fallback defaults
+ * below ensure standalone readability even without themes.css.
  * This file is never overwritten by the demo scripts.
  */
 
 :root {
   --radius: 10px;
   --max-width: 1080px;
+  --color-canvas: #0f1219;
+  --color-surface-0: #0b0e14;
+  --color-surface-1: #161b26;
+  --color-surface-2: #1f2636;
+  --color-text: #e2e8f0;
+  --color-text-strong: #f8fafc;
+  --color-text-muted: #94a3b8;
+  --color-border-subtle: #2b3447;
+  --color-brand: #7dd3fc;
+  --color-brand-hover: #bae6fd;
+  --color-brand-surface: rgba(125, 211, 252, 0.14);
+  --color-brand-border: rgba(125, 211, 252, 0.42);
+  --color-accent: #c4b5fd;
+  --color-accent-border: rgba(196, 181, 253, 0.42);
+  --color-danger: #f87171;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --color-canvas: #f8fafc;
+    --color-surface-0: #ffffff;
+    --color-surface-1: #f1f5f9;
+    --color-surface-2: #e2e8f0;
+    --color-text: #1e293b;
+    --color-text-strong: #0f172a;
+    --color-text-muted: #64748b;
+    --color-border-subtle: #cbd5e1;
+    --color-brand: #0284c7;
+    --color-brand-hover: #0369a1;
+    --color-brand-surface: rgba(2, 132, 199, 0.1);
+    --color-brand-border: rgba(2, 132, 199, 0.35);
+    --color-accent: #7c3aed;
+    --color-accent-border: rgba(124, 58, 237, 0.35);
+    --color-danger: #dc2626;
+  }
 }
 
 * {

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "slug": "08-config-hooks-replay",
+  "title": "Episode 8 — Workspace Config, Hooks & Deterministic LLM Replay",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:14:12.267Z",
+  "theme": "highContrast",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
+  },
+  "video": null,
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 8: GitScope Config UI, Git Hooks manager, and deterministic cassette replay",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "GitScope Config view displaying untangle.* settings and MCS tool allowlist.",
+          "imageRelPath": "screenshots/01-config-view.png",
+          "alt": "GitScope Config view displaying untangle.* settings and MCS tool allowlist."
+        },
+        {
+          "kind": "screenshot",
+          "text": "GitScope Hooks manager inspecting the repository pre-commit hook.",
+          "imageRelPath": "screenshots/02-hooks-view.png",
+          "alt": "GitScope Hooks manager inspecting the repository pre-commit hook."
+        },
+        {
+          "kind": "command",
+          "text": "git config --local --get-regexp ^untangle\\.",
+          "output": "untangle.verifycommand cargo check --quiet\nuntangle.mcsallowtools sed,awk,jq,ast-grep"
+        },
+        {
+          "kind": "command",
+          "text": "git untangle HEAD~1 --no-llm --record-llm /tmp/demo-cassette.jsonl",
+          "output": "[git-untangle] Analyzing a3833497af (6f2122af55..a3833497af)\n[git-untangle] Stage 1: parsed 3 file(s) into 3 change item(s)\n[git-untangle] Stage 2-3: built DAG with 3 operation(s) and 0 dependency edge(s)\n[git-untangle] Stage 4: verifying intermediate states with `cargo check --quiet`\n[git-untangle] Stage 4 verification: passed\n[git-untangle] Created branch `untangle/a3833497af` (3 item commit(s), 1 merge commit(s))\n[git-untangle] Artifacts written to /tmp/git-scope-demo-eMlRgp/repo.git/worktrees/worktree/untangle/a3833497af"
+        },
+        {
+          "kind": "screenshot",
+          "text": "Verifying local untangle.* config and recording a deterministic cassette.",
+          "imageRelPath": "screenshots/03-terminal-config-cassette.png",
+          "alt": "Verifying local untangle.* config and recording a deterministic cassette."
+        }
+      ],
+      "durationMs": 21684
+    }
+  ]
+}

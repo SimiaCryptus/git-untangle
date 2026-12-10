@@ -1,8 +1,9 @@
 import path from "node:path";
 import { test, expect } from "@playwright/test";
-import { DemoReport } from "./demoReport";
-import { DemoNarrator } from "./narrator";
+import { DemoNarrator, DemoReport } from "@cognotik/e2e-demo-kit";
 import {
+  DEMO_ROOT,
+  TOKENS_CSS_PATH,
   demoClick,
   demoType,
   gitIn,
@@ -23,7 +24,13 @@ import {
   type RunningScopeServer,
 } from "./worktreeDemo";
 
-const demo = new DemoReport();
+const demo = new DemoReport({
+  demoDir: DEMO_ROOT,
+  demoRoot: DEMO_ROOT,
+  title: "GitScope End-to-End Walkthrough",
+  projectName: "git-untangle",
+  tokensCssPath: TOKENS_CSS_PATH,
+});
 const narrator = new DemoNarrator();
 
 const NARRATION = {

@@ -1,0 +1,393 @@
+{
+  "schemaVersion": 1,
+  "slug": "07-git-mcp",
+  "title": "Episode 7 — Connecting Any AI Agent to Your Repo with git mcp",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-10T09:13:50.194Z",
+  "clockOriginEpochMs": 1796894027592,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "durationMs": 2602
+  },
+  "segments": {
+    "introSplash": null,
+    "gameplay": {
+      "startMs": 0,
+      "endMs": 2602,
+      "durationMs": 2602,
+      "label": "gameplay"
+    },
+    "outroSplash": null,
+    "sections": [
+      {
+        "title": "Episode 7: git mcp toolsets, read-only filtering, and client config generation",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 2580,
+        "durationMs": 2640
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "click",
+      "label": "Toggle navigation",
+      "startMs": 437,
+      "endMs": 1077,
+      "point": {
+        "x": 132.6,
+        "y": 28.5,
+        "normX": 0.0921,
+        "normY": 0.0285
+      },
+      "box": {
+        "x": 24,
+        "y": 7.3,
+        "width": 217.2,
+        "height": 42.5,
+        "normX": 0.0167,
+        "normY": 0.0073,
+        "normWidth": 0.1508,
+        "normHeight": 0.0425
+      },
+      "target": {
+        "tag": "button",
+        "className": "brand-trigger",
+        "ariaLabel": "Toggle navigation",
+        "text": "gitscope History"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 1,
+      "durationMs": 640
+    },
+    {
+      "kind": "click",
+      "label": "Terminal",
+      "startMs": 1077,
+      "endMs": 1423,
+      "point": {
+        "x": 136.5,
+        "y": 313.2,
+        "normX": 0.0948,
+        "normY": 0.3132
+      },
+      "box": {
+        "x": 34.7,
+        "y": 294.7,
+        "width": 203.7,
+        "height": 36.9,
+        "normX": 0.0241,
+        "normY": 0.2947,
+        "normWidth": 0.1415,
+        "normHeight": 0.0369
+      },
+      "target": {
+        "tag": "button",
+        "text": "Terminal"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 2,
+      "durationMs": 346
+    },
+    {
+      "kind": "type",
+      "label": "Git command",
+      "startMs": 1435,
+      "endMs": 1461,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "text": "git mcp tools"
+      },
+      "id": 3,
+      "durationMs": 26
+    },
+    {
+      "kind": "click",
+      "label": "Run command",
+      "startMs": 1461,
+      "endMs": 1572,
+      "point": {
+        "x": 1346.9,
+        "y": 555.8,
+        "normX": 0.9353,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 1294.7,
+        "y": 537.5,
+        "width": 104.3,
+        "height": 36.5,
+        "normX": 0.8991,
+        "normY": 0.5375,
+        "normWidth": 0.0724,
+        "normHeight": 0.0365
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary",
+        "text": "Run command"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 4,
+      "durationMs": 111
+    },
+    {
+      "kind": "screenshot",
+      "label": "mcp-tools-all",
+      "startMs": 1671,
+      "endMs": 1901,
+      "data": {
+        "slug": "mcp-tools-all",
+        "narrative": "Full MCP tool listing across all bundled toolsets.",
+        "imageRelPath": "screenshots/01-mcp-tools-all.png",
+        "index": 1
+      },
+      "id": 5,
+      "durationMs": 230
+    },
+    {
+      "kind": "click",
+      "label": "Clear output",
+      "startMs": 1901,
+      "endMs": 1949,
+      "point": {
+        "x": 1360.4,
+        "y": 97.5,
+        "normX": 0.9447,
+        "normY": 0.0975
+      },
+      "box": {
+        "x": 1321.8,
+        "y": 87.8,
+        "width": 77.2,
+        "height": 19.5,
+        "normX": 0.9179,
+        "normY": 0.0878,
+        "normWidth": 0.0536,
+        "normHeight": 0.0195
+      },
+      "target": {
+        "tag": "button",
+        "text": "Clear output"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 6,
+      "durationMs": 48
+    },
+    {
+      "kind": "type",
+      "label": "Git command",
+      "startMs": 1952,
+      "endMs": 1972,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "text": "git mcp tools --toolset log,diff,review --read-only"
+      },
+      "id": 7,
+      "durationMs": 20
+    },
+    {
+      "kind": "click",
+      "label": "Run command",
+      "startMs": 1972,
+      "endMs": 2036,
+      "point": {
+        "x": 1346.9,
+        "y": 555.8,
+        "normX": 0.9353,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 1294.7,
+        "y": 537.5,
+        "width": 104.3,
+        "height": 36.5,
+        "normX": 0.8991,
+        "normY": 0.5375,
+        "normWidth": 0.0724,
+        "normHeight": 0.0365
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary",
+        "text": "Run command"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 8,
+      "durationMs": 64
+    },
+    {
+      "kind": "screenshot",
+      "label": "mcp-tools-readonly",
+      "startMs": 2129,
+      "endMs": 2280,
+      "data": {
+        "slug": "mcp-tools-readonly",
+        "narrative": "Scoped read-only MCP toolset hiding mutating operations.",
+        "imageRelPath": "screenshots/02-mcp-tools-readonly.png",
+        "index": 2
+      },
+      "id": 9,
+      "durationMs": 151
+    },
+    {
+      "kind": "click",
+      "label": "Clear output",
+      "startMs": 2280,
+      "endMs": 2315,
+      "point": {
+        "x": 1360.4,
+        "y": 97.5,
+        "normX": 0.9447,
+        "normY": 0.0975
+      },
+      "box": {
+        "x": 1321.8,
+        "y": 87.8,
+        "width": 77.2,
+        "height": 19.5,
+        "normX": 0.9179,
+        "normY": 0.0878,
+        "normWidth": 0.0536,
+        "normHeight": 0.0195
+      },
+      "target": {
+        "tag": "button",
+        "text": "Clear output"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 10,
+      "durationMs": 35
+    },
+    {
+      "kind": "type",
+      "label": "Git command",
+      "startMs": 2318,
+      "endMs": 2335,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "text": "git mcp config --toolset log,diff,review --read-only"
+      },
+      "id": 11,
+      "durationMs": 17
+    },
+    {
+      "kind": "click",
+      "label": "Run command",
+      "startMs": 2335,
+      "endMs": 2371,
+      "point": {
+        "x": 1346.9,
+        "y": 555.8,
+        "normX": 0.9353,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 1294.7,
+        "y": 537.5,
+        "width": 104.3,
+        "height": 36.5,
+        "normX": 0.8991,
+        "normY": 0.5375,
+        "normWidth": 0.0724,
+        "normHeight": 0.0365
+      },
+      "target": {
+        "tag": "button",
+        "className": "primary",
+        "text": "Run command"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 12,
+      "durationMs": 36
+    },
+    {
+      "kind": "screenshot",
+      "label": "mcp-config-json",
+      "startMs": 2461,
+      "endMs": 2580,
+      "data": {
+        "slug": "mcp-config-json",
+        "narrative": "Ready-to-paste mcpServers JSON config generated by git mcp config.",
+        "imageRelPath": "screenshots/03-mcp-config-json.png",
+        "index": 3
+      },
+      "id": 13,
+      "durationMs": 119
+    }
+  ]
+}
