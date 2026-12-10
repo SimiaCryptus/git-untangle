@@ -1,0 +1,58 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; pointer-events: none; font-family: Inter, sans-serif; }
+    .fx-ring {
+      position: absolute;
+      width: 64px;
+      height: 64px;
+      margin-left: -32px;
+      margin-top: -32px;
+      border-radius: 999px;
+      border: 4px solid var(--brandColor, #b5f477);
+      background: color-mix(in oklch, var(--brandColor, #b5f477) 18%, transparent);
+    }
+    .fx-tag {
+      position: absolute;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 16px;
+      font-weight: 700;
+      white-space: nowrap;
+      color: var(--bgCanvas, #101319);
+      background: var(--brandColor, #b5f477);
+    }
+  </style>
+  <div id="root" data-composition-id="fx-1-2" data-width="1920" data-height="1080">
+    <div class="fx-ring" data-layout-ignore></div>
+    <div class="fx-tag" data-layout-ignore></div>
+  </div>
+  <script>
+    const hostRoot = document.querySelector('#root[data-composition-id="fx-1-2"]') || document.querySelector("#root");
+    const vars = {"x":1410,"y":95,"label":"Default"};
+    const x = Number(vars.x ?? 960);
+    const y = Number(vars.y ?? 540);
+    const ring = hostRoot.querySelector(".fx-ring");
+    const tag = hostRoot.querySelector(".fx-tag");
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+
+    const label = String(vars.label || "").trim();
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(ring, { opacity: 0.95, scale: 0.45 }, { opacity: 0, scale: 2.1, duration: 0.65, ease: "power2.out" }, 0.02);
+
+    if (label) {
+      tag.textContent = label;
+      const onRight = x < 1460;
+      const below = y < 940;
+      tag.style.left = `${Math.max(200, Math.min(1520, onRight ? x + 38 : x - 210))}px`;
+      tag.style.top = `${Math.max(112, Math.min(930, below ? y + 26 : y - 48))}px`;
+      tl.fromTo(tag, { opacity: 0, y: 6, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.22, ease: "power2.out" }, 0.05)
+        .to(tag, { opacity: 0, y: -6, duration: 0.22, ease: "power2.in" }, 0.72);
+    } else {
+      tag.style.display = "none";
+    }
+
+    window.__timelines["fx-1-2"] = tl;
+  </script>
+</template>

@@ -3,54 +3,126 @@
   "slug": "04-git-review",
   "title": "Episode 4 — Git-Native Code Reviews Stored in Git Notes (git review)",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T09:13:38.018Z",
-  "clockOriginEpochMs": 1796894012406,
+  "generatedAt": "2026-12-10T11:33:25.415Z",
+  "clockOriginEpochMs": 1796902333171,
   "viewport": {
     "width": 1440,
     "height": 1000
   },
   "video": {
-    "durationMs": 5612
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 66840,
+    "rawVideoDurationMs": 66320
   },
   "segments": {
-    "introSplash": null,
+    "introSplash": {
+      "startMs": 3,
+      "endMs": 2508,
+      "durationMs": 2505,
+      "label": "Git-Native Code Reviews"
+    },
     "gameplay": {
-      "startMs": 0,
-      "endMs": 5612,
-      "durationMs": 5612,
+      "startMs": 2508,
+      "endMs": 62471,
+      "durationMs": 59963,
       "label": "gameplay"
     },
-    "outroSplash": null,
+    "outroSplash": {
+      "startMs": 62471,
+      "endMs": 66372,
+      "durationMs": 3901,
+      "label": "Explore git-untangle · GitScope"
+    },
     "sections": [
       {
         "title": "Episode 4: Git-native span-anchored review sessions in CLI, Reviews tab, and History",
         "status": "passed",
         "startMs": 0,
-        "endMs": 5591,
-        "durationMs": 5654
+        "endMs": 66373,
+        "durationMs": 66440
       }
     ]
   },
   "events": [
     {
+      "kind": "splash_intro",
+      "label": "Git-Native Code Reviews",
+      "startMs": 3,
+      "endMs": 2508,
+      "box": {
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.7,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
+      },
+      "data": {
+        "badge": "Episode 4",
+        "title": "Git-Native Code Reviews",
+        "subtitle": "Portable, offline, span-anchored review comments stored directly in Git notes and browsed live in GitScope.",
+        "commands": [
+          "git review start",
+          "git review add",
+          "git review verify",
+          "refs/notes/review/*"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2505
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2960,
+      "endMs": 11760,
+      "durationMs": 8800,
+      "data": {
+        "cueIndex": 1,
+        "text": "Keep code reviews inside Git itself—portable, offline, span-anchored, and stored as JSON notes that travel alongside your commits.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 12323,
+      "endMs": 23123,
+      "durationMs": 10800,
+      "data": {
+        "cueIndex": 2,
+        "text": "In the terminal, we start a named review session called api-audit, attach two span-anchored comments to README and the walkthrough guide, and verify every span against HEAD.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 3
+    },
+    {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 436,
-      "endMs": 1124,
+      "startMs": 13280,
+      "endMs": 13893,
       "point": {
-        "x": 134.1,
+        "x": 133.6,
         "y": 28.5,
-        "normX": 0.0931,
+        "normX": 0.0928,
         "normY": 0.0285
       },
       "box": {
         "x": 24,
         "y": 7.3,
-        "width": 220.1,
+        "width": 219.1,
         "height": 42.5,
         "normX": 0.0167,
         "normY": 0.0073,
-        "normWidth": 0.1529,
+        "normWidth": 0.1522,
         "normHeight": 0.0425
       },
       "target": {
@@ -60,47 +132,81 @@
         "text": "gitscope History"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 12323
       },
-      "id": 1,
-      "durationMs": 688
+      "id": 4,
+      "durationMs": 613
     },
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 1124,
-      "endMs": 1500,
+      "startMs": 14926,
+      "endMs": 15470,
       "point": {
-        "x": 136.5,
-        "y": 313.2,
-        "normX": 0.0948,
-        "normY": 0.3132
+        "x": 140,
+        "y": 327.3,
+        "normX": 0.0972,
+        "normY": 0.3273
       },
       "box": {
-        "x": 34.7,
-        "y": 294.7,
-        "width": 203.7,
-        "height": 36.9,
-        "normX": 0.0241,
-        "normY": 0.2947,
-        "normWidth": 0.1415,
-        "normHeight": 0.0369
+        "x": 35,
+        "y": 308.3,
+        "width": 210,
+        "height": 38,
+        "normX": 0.0243,
+        "normY": 0.3083,
+        "normWidth": 0.1458,
+        "normHeight": 0.038
       },
       "target": {
         "tag": "button",
         "text": "Terminal"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 13893
       },
-      "id": 2,
-      "durationMs": 376
+      "id": 5,
+      "durationMs": 544
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 16148,
+      "endMs": 16343,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 15488
+      },
+      "id": 6,
+      "durationMs": 195
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 1504,
-      "endMs": 1585,
+      "startMs": 16343,
+      "endMs": 17634,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -124,14 +230,14 @@
       "data": {
         "text": "git review start api-audit"
       },
-      "id": 3,
-      "durationMs": 81
+      "id": 7,
+      "durationMs": 1291
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 1585,
-      "endMs": 1670,
+      "startMs": 18308,
+      "endMs": 18633,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -154,16 +260,49 @@
         "text": "Run command"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 17634
       },
-      "id": 4,
-      "durationMs": 85
+      "id": 8,
+      "durationMs": 325
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 19889,
+      "endMs": 20076,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 19219
+      },
+      "id": 9,
+      "durationMs": 187
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 1861,
-      "endMs": 1897,
+      "startMs": 20076,
+      "endMs": 22873,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -187,27 +326,27 @@
       "data": {
         "text": "git review add -p README.md --span 1:1-3:1 -m \"Confirm suite name is updated in the main heading.\""
       },
-      "id": 5,
-      "durationMs": 36
+      "id": 10,
+      "durationMs": 2797
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 1897,
-      "endMs": 2005,
+      "startMs": 23554,
+      "endMs": 23874,
       "point": {
         "x": 1346.9,
-        "y": 554.8,
+        "y": 555.8,
         "normX": 0.9353,
-        "normY": 0.5548
+        "normY": 0.5558
       },
       "box": {
         "x": 1294.7,
-        "y": 536.5,
+        "y": 537.5,
         "width": 104.3,
         "height": 36.5,
         "normX": 0.8991,
-        "normY": 0.5365,
+        "normY": 0.5375,
         "normWidth": 0.0724,
         "normHeight": 0.0365
       },
@@ -217,16 +356,49 @@
         "text": "Run command"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 22873
       },
-      "id": 6,
-      "durationMs": 108
+      "id": 11,
+      "durationMs": 320
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 25132,
+      "endMs": 25318,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 24463
+      },
+      "id": 12,
+      "durationMs": 186
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 2092,
-      "endMs": 2110,
+      "startMs": 25318,
+      "endMs": 28157,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -250,27 +422,27 @@
       "data": {
         "text": "git review add -p docs/scope-walkthrough.md --span 1:1-4:1 -m \"Walkthrough steps match the current CLI.\""
       },
-      "id": 7,
-      "durationMs": 18
+      "id": 13,
+      "durationMs": 2839
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 2110,
-      "endMs": 2186,
+      "startMs": 28826,
+      "endMs": 29144,
       "point": {
         "x": 1346.9,
-        "y": 554.8,
+        "y": 555.8,
         "normX": 0.9353,
-        "normY": 0.5548
+        "normY": 0.5558
       },
       "box": {
         "x": 1294.7,
-        "y": 536.5,
+        "y": 537.5,
         "width": 104.3,
         "height": 36.5,
         "normX": 0.8991,
-        "normY": 0.5365,
+        "normY": 0.5375,
         "normWidth": 0.0724,
         "normHeight": 0.0365
       },
@@ -280,16 +452,49 @@
         "text": "Run command"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 28157
       },
-      "id": 8,
-      "durationMs": 76
+      "id": 14,
+      "durationMs": 318
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 30403,
+      "endMs": 30592,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 29737
+      },
+      "id": 15,
+      "durationMs": 189
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 2275,
-      "endMs": 2293,
+      "startMs": 30592,
+      "endMs": 31559,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -313,27 +518,27 @@
       "data": {
         "text": "git review verify"
       },
-      "id": 9,
-      "durationMs": 18
+      "id": 16,
+      "durationMs": 967
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 2293,
-      "endMs": 2421,
+      "startMs": 32229,
+      "endMs": 32552,
       "point": {
         "x": 1346.9,
-        "y": 554.8,
+        "y": 555.8,
         "normX": 0.9353,
-        "normY": 0.5548
+        "normY": 0.5558
       },
       "box": {
         "x": 1294.7,
-        "y": 536.5,
+        "y": 537.5,
         "width": 104.3,
         "height": 36.5,
         "normX": 0.8991,
-        "normY": 0.5365,
+        "normY": 0.5375,
         "normWidth": 0.0724,
         "normHeight": 0.0365
       },
@@ -343,30 +548,45 @@
         "text": "Run command"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 31559
       },
-      "id": 10,
-      "durationMs": 128
+      "id": 17,
+      "durationMs": 323
     },
     {
       "kind": "screenshot",
       "label": "terminal-git-review",
-      "startMs": 2508,
-      "endMs": 2663,
+      "startMs": 33125,
+      "endMs": 33256,
       "data": {
         "slug": "terminal-git-review",
         "narrative": "Creating and verifying span-anchored review comments via git review.",
         "imageRelPath": "screenshots/01-terminal-git-review.png",
         "index": 1
       },
-      "id": 11,
-      "durationMs": 155
+      "id": 18,
+      "durationMs": 131
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 33256,
+      "endMs": 45016,
+      "durationMs": 11760,
+      "data": {
+        "cueIndex": 3,
+        "text": "Opening the Reviews tab loads the persisted session from refs/notes/review/api-audit.json, complete with grouped comments and live Monaco code previews.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 19
     },
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 3052,
-      "endMs": 3201,
+      "startMs": 34493,
+      "endMs": 35013,
       "point": {
         "x": 136.3,
         "y": 28.5,
@@ -390,47 +610,49 @@
         "text": "gitscope Terminal"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 33667
       },
-      "id": 12,
-      "durationMs": 149
+      "id": 20,
+      "durationMs": 520
     },
     {
       "kind": "click",
       "label": "Reviews",
-      "startMs": 3201,
-      "endMs": 3620,
+      "startMs": 35852,
+      "endMs": 36390,
       "point": {
-        "x": 136.5,
-        "y": 150.2,
-        "normX": 0.0948,
-        "normY": 0.1502
+        "x": 140,
+        "y": 159.3,
+        "normX": 0.0972,
+        "normY": 0.1593
       },
       "box": {
-        "x": 34.7,
-        "y": 131.8,
-        "width": 203.7,
-        "height": 36.9,
-        "normX": 0.0241,
-        "normY": 0.1318,
-        "normWidth": 0.1415,
-        "normHeight": 0.0369
+        "x": 35,
+        "y": 140.3,
+        "width": 210,
+        "height": 38,
+        "normX": 0.0243,
+        "normY": 0.1403,
+        "normWidth": 0.1458,
+        "normHeight": 0.038
       },
       "target": {
         "tag": "button",
         "text": "Reviews"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 35013
       },
-      "id": 13,
-      "durationMs": 419
+      "id": 21,
+      "durationMs": 538
     },
     {
       "kind": "click",
       "label": "api-audit 2 comments · 1 commit",
-      "startMs": 3721,
-      "endMs": 3808,
+      "startMs": 37148,
+      "endMs": 37665,
       "point": {
         "x": 175.1,
         "y": 195.9,
@@ -453,16 +675,17 @@
         "text": "api-audit 2 comments · 1 commit"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 36414
       },
-      "id": 14,
-      "durationMs": 87
+      "id": 22,
+      "durationMs": 517
     },
     {
       "kind": "click",
       "label": "Confirm suite name is updated in the main heading.",
-      "startMs": 3819,
-      "endMs": 3905,
+      "startMs": 38409,
+      "endMs": 39035,
       "point": {
         "x": 559.4,
         "y": 383.9,
@@ -485,30 +708,45 @@
         "text": "Confirm suite name is updated in the main heading."
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 37674
       },
-      "id": 15,
-      "durationMs": 86
+      "id": 23,
+      "durationMs": 626
     },
     {
       "kind": "screenshot",
       "label": "reviews-tab-browse",
-      "startMs": 3923,
-      "endMs": 4130,
+      "startMs": 45482,
+      "endMs": 45665,
       "data": {
         "slug": "reviews-tab-browse",
         "narrative": "Reviews tab browsing api-audit comments with live Monaco preview.",
         "imageRelPath": "screenshots/02-reviews-tab-browse.png",
         "index": 2
       },
-      "id": 16,
-      "durationMs": 207
+      "id": 24,
+      "durationMs": 183
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 45665,
+      "endMs": 53505,
+      "durationMs": 7840,
+      "data": {
+        "cueIndex": 4,
+        "text": "Activating the session overlays an active review banner in History and surfaces our comments right inside the Commit Inspector Notes tab.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 25
     },
     {
       "kind": "click",
       "label": "Activate",
-      "startMs": 4130,
-      "endMs": 4208,
+      "startMs": 46376,
+      "endMs": 46918,
       "point": {
         "x": 175.1,
         "y": 885.5,
@@ -531,16 +769,17 @@
         "text": "Activate"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 45665
       },
-      "id": 17,
-      "durationMs": 78
+      "id": 26,
+      "durationMs": 542
     },
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 4208,
-      "endMs": 4295,
+      "startMs": 47661,
+      "endMs": 48202,
       "point": {
         "x": 136.2,
         "y": 28.5,
@@ -564,60 +803,62 @@
         "text": "gitscope Reviews"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 46918
       },
-      "id": 18,
-      "durationMs": 87
+      "id": 27,
+      "durationMs": 541
     },
     {
       "kind": "click",
       "label": "History",
-      "startMs": 4295,
-      "endMs": 4821,
+      "startMs": 49106,
+      "endMs": 49745,
       "point": {
-        "x": 136.5,
-        "y": 109.5,
-        "normX": 0.0948,
-        "normY": 0.1095
+        "x": 140,
+        "y": 117.3,
+        "normX": 0.0972,
+        "normY": 0.1173
       },
       "box": {
-        "x": 34.7,
-        "y": 91,
-        "width": 203.7,
-        "height": 36.9,
-        "normX": 0.0241,
-        "normY": 0.091,
-        "normWidth": 0.1415,
-        "normHeight": 0.0369
+        "x": 35,
+        "y": 98.3,
+        "width": 210,
+        "height": 38,
+        "normX": 0.0243,
+        "normY": 0.0983,
+        "normWidth": 0.1458,
+        "normHeight": 0.038
       },
       "target": {
         "tag": "button",
         "text": "History"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 48203
       },
-      "id": 19,
-      "durationMs": 526
+      "id": 28,
+      "durationMs": 639
     },
     {
       "kind": "click",
       "label": "Notes",
-      "startMs": 4875,
-      "endMs": 5056,
+      "startMs": 50715,
+      "endMs": 51349,
       "point": {
         "x": 1141.5,
-        "y": 226.3,
+        "y": 232.3,
         "normX": 0.7927,
-        "normY": 0.2263
+        "normY": 0.2323
       },
       "box": {
         "x": 1115.6,
-        "y": 209,
+        "y": 215,
         "width": 51.8,
         "height": 34.5,
         "normX": 0.7747,
-        "normY": 0.209,
+        "normY": 0.215,
         "normWidth": 0.036,
         "normHeight": 0.0345
       },
@@ -628,24 +869,73 @@
         "text": "Notes"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 49785
       },
-      "id": 20,
-      "durationMs": 181
+      "id": 29,
+      "durationMs": 634
     },
     {
       "kind": "screenshot",
       "label": "history-active-review",
-      "startMs": 5094,
-      "endMs": 5590,
+      "startMs": 53987,
+      "endMs": 54402,
       "data": {
         "slug": "history-active-review",
         "narrative": "History view showing active review banner and persisted review notes.",
         "imageRelPath": "screenshots/03-history-active-review.png",
         "index": 3
       },
-      "id": 21,
-      "durationMs": 496
+      "id": 30,
+      "durationMs": 415
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 54402,
+      "endMs": 61682,
+      "durationMs": 7280,
+      "data": {
+        "cueIndex": 5,
+        "text": "From the Reviews tab you can also recollect review notes into a commit or open a follow-up AI chat about any finding.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 31
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore git-untangle · GitScope",
+      "startMs": 62471,
+      "endMs": 66372,
+      "box": {
+        "x": 168.4,
+        "y": 234.1,
+        "width": 1103.2,
+        "height": 567.8,
+        "normX": 0.1169,
+        "normY": 0.2341,
+        "normWidth": 0.7661,
+        "normHeight": 0.5678
+      },
+      "data": {
+        "heading": "Explore git-untangle · GitScope",
+        "repoUrl": "https://github.com/SimiaCryptus/git-untangle",
+        "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
+        "theme": "highContrast",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 32,
+      "durationMs": 3901
     }
   ]
 }

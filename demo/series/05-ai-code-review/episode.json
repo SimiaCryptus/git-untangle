@@ -3,7 +3,7 @@
   "slug": "05-ai-code-review",
   "title": "Episode 5 — AI Code Reviews & Full-Codebase Audits (git chat review)",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T09:13:41.928Z",
+  "generatedAt": "2026-12-10T11:34:32.050Z",
   "theme": "highContrast",
   "stats": {
     "sectionsTotal": 1,
@@ -11,7 +11,16 @@
     "sectionsFailed": 0,
     "screenshots": 3
   },
-  "video": null,
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 60.96,
+    "cueCount": 5
+  },
   "timelineRelPath": "timeline.json",
   "sections": [
     {
@@ -37,7 +46,7 @@
           "alt": "One-click handoff from Reviews tab back into Chat."
         }
       ],
-      "durationMs": 3519
+      "durationMs": 60618
     }
   ]
 }

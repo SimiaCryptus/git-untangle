@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Episode 2 — Untangling a Monster Commit with git untangle</title>
+  <meta name="demo-duration" content="64.3s" />
+  <meta name="demo-tts-provider" content="elevenlabs" />
+  <meta name="demo-cue-count" content="5" />
   <meta name="demo-timeline" content="timeline.json" />
   <link rel="stylesheet" href="../../themes.css" />
   <link rel="stylesheet" href="../../demo.css" />
@@ -18,27 +21,36 @@
       </div>
       <h1>Episode 2 — Untangling a Monster Commit with git untangle</h1>
       <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-10T09:13:22.864Z</li>
+        <li><strong>Generated:</strong> 2026-12-10T11:30:49.866Z</li>
         <li><strong>Tests:</strong> 1/1 passed</li>
         <li><strong>Screenshots:</strong> 3</li>
         <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
+        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (64.3s, 5 cues via <code>elevenlabs</code>)</li>
+        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
       </ul>
     </div>
   </header>
   <main>
+    <section class="video-section">
+      <h2>Narrated Video</h2>
+      <video class="video-player" controls preload="metadata" src="video.mp4">
+        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+      </video>
+      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
+    </section>
     <section class="report-section">
-      <h2>1. Episode 2: Untangling a monster commit into atomic DAG commits via refs/replace <span class="status-badge passed">PASS (4.4s)</span></h2>
+      <h2>1. Episode 2: Untangling a monster commit into atomic DAG commits via refs/replace <span class="status-badge passed">PASS (63.9s)</span></h2>
         <figure class="screenshot-card">
           <figcaption>Tangled commit mixing docs, config, and Rust source in one commit.</figcaption>
           <img src="screenshots/01-tangled-commit.png" alt="Tangled commit mixing docs, config, and Rust source in one commit." loading="lazy" />
         </figure>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git untangle HEAD~1 --no-llm --emit branch,replace</code></div>
-          <pre><code>[git-untangle] Analyzing 196b8caece (6f2122af55..196b8caece)
+          <pre><code>[git-untangle] Analyzing 7b2f7291ae (c36baf10b0..7b2f7291ae)
 [git-untangle] Stage 1: parsed 3 file(s) into 3 change item(s)
 [git-untangle] Stage 2-3: built DAG with 3 operation(s) and 0 dependency edge(s)
-[git-untangle] Created branch `untangle/196b8caece` (3 item commit(s), 1 merge commit(s))
-[git-untangle] Installed replace ref `refs/replace/196b8caece7fd4fdbf2476f12e5132f58353c54c` -&gt; 7f7a6c11dd</code></pre>
+[git-untangle] Created branch `untangle/7b2f7291ae` (3 item commit(s), 1 merge commit(s))
+[git-untangle] Installed replace ref `refs/replace/7b2f7291ae78300e8a04cf4b3e632b0625606917` -&gt; 150f853a7a</code></pre>
         </div>
         <figure class="screenshot-card">
           <figcaption>Terminal output from git untangle emitting atomic branch and refs/replace.</figcaption>

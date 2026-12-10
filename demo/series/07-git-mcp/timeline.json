@@ -3,44 +3,88 @@
   "slug": "07-git-mcp",
   "title": "Episode 7 — Connecting Any AI Agent to Your Repo with git mcp",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T09:13:50.194Z",
-  "clockOriginEpochMs": 1796894027592,
+  "generatedAt": "2026-12-10T11:36:40.132Z",
+  "clockOriginEpochMs": 1796902539568,
   "viewport": {
     "width": 1440,
     "height": 1000
   },
   "video": {
-    "durationMs": 2602
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 55800,
+    "rawVideoDurationMs": 55280
   },
   "segments": {
-    "introSplash": null,
+    "introSplash": {
+      "startMs": 2,
+      "endMs": 2501,
+      "durationMs": 2499,
+      "label": "Connect Any AI Agent with git mcp"
+    },
     "gameplay": {
-      "startMs": 0,
-      "endMs": 2602,
-      "durationMs": 2602,
+      "startMs": 2501,
+      "endMs": 51452,
+      "durationMs": 48951,
       "label": "gameplay"
     },
-    "outroSplash": null,
+    "outroSplash": {
+      "startMs": 51452,
+      "endMs": 55324,
+      "durationMs": 3872,
+      "label": "Explore git-untangle · GitScope"
+    },
     "sections": [
       {
         "title": "Episode 7: git mcp toolsets, read-only filtering, and client config generation",
         "status": "passed",
         "startMs": 0,
-        "endMs": 2580,
-        "durationMs": 2640
+        "endMs": 55325,
+        "durationMs": 55391
       }
     ]
   },
   "events": [
     {
+      "kind": "splash_intro",
+      "label": "Connect Any AI Agent with git mcp",
+      "startMs": 2,
+      "endMs": 2501,
+      "box": {
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.7,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
+      },
+      "data": {
+        "badge": "Episode 7",
+        "title": "Connect Any AI Agent with git mcp",
+        "subtitle": "Bundle Git log, diff, review, commit, and mergetool MCP servers with optional read-only safety and instant client config.",
+        "commands": [
+          "git mcp tools",
+          "git mcp config",
+          "--toolset",
+          "--read-only"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2499
+    },
+    {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 437,
-      "endMs": 1077,
+      "startMs": 4353,
+      "endMs": 4959,
       "point": {
-        "x": 132.6,
+        "x": 133.6,
         "y": 28.5,
-        "normX": 0.0921,
+        "normX": 0.0928,
         "normY": 0.0285
       },
       "box": {
@@ -60,47 +104,109 @@
         "text": "gitscope History"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 2914
       },
-      "id": 1,
-      "durationMs": 640
+      "id": 2,
+      "durationMs": 606
     },
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 1077,
-      "endMs": 1423,
+      "startMs": 5961,
+      "endMs": 6513,
       "point": {
-        "x": 136.5,
-        "y": 313.2,
-        "normX": 0.0948,
-        "normY": 0.3132
+        "x": 140,
+        "y": 327.3,
+        "normX": 0.0972,
+        "normY": 0.3273
       },
       "box": {
-        "x": 34.7,
-        "y": 294.7,
-        "width": 203.7,
-        "height": 36.9,
-        "normX": 0.0241,
-        "normY": 0.2947,
-        "normWidth": 0.1415,
-        "normHeight": 0.0369
+        "x": 35,
+        "y": 308.3,
+        "width": 210,
+        "height": 38,
+        "normX": 0.0243,
+        "normY": 0.3083,
+        "normWidth": 0.1458,
+        "normHeight": 0.038
       },
       "target": {
         "tag": "button",
         "text": "Terminal"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 4959
       },
-      "id": 2,
-      "durationMs": 346
+      "id": 3,
+      "durationMs": 552
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 6521,
+      "endMs": 17481,
+      "durationMs": 10960,
+      "data": {
+        "cueIndex": 1,
+        "text": "Want Claude, Cursor, or your own agent to safely query your repository's history, diffs, and reviews? Git MCP bundles every toolset into one stdio server.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 4
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 17945,
+      "endMs": 26745,
+      "durationMs": 8800,
+      "data": {
+        "cueIndex": 2,
+        "text": "Running git mcp tools shows every tool across the bundled log, diff, review, commit, mergetool, and git toolsets.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 5
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 18630,
+      "endMs": 18826,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 17968
+      },
+      "id": 6,
+      "durationMs": 196
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 1435,
-      "endMs": 1461,
+      "startMs": 18826,
+      "endMs": 19659,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -124,14 +230,14 @@
       "data": {
         "text": "git mcp tools"
       },
-      "id": 3,
-      "durationMs": 26
+      "id": 7,
+      "durationMs": 833
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 1461,
-      "endMs": 1572,
+      "startMs": 20330,
+      "endMs": 20653,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -154,30 +260,45 @@
         "text": "Run command"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 19659
       },
-      "id": 4,
-      "durationMs": 111
+      "id": 8,
+      "durationMs": 323
     },
     {
       "kind": "screenshot",
       "label": "mcp-tools-all",
-      "startMs": 1671,
-      "endMs": 1901,
+      "startMs": 27210,
+      "endMs": 27359,
       "data": {
         "slug": "mcp-tools-all",
         "narrative": "Full MCP tool listing across all bundled toolsets.",
         "imageRelPath": "screenshots/01-mcp-tools-all.png",
         "index": 1
       },
-      "id": 5,
-      "durationMs": 230
+      "id": 9,
+      "durationMs": 149
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 27359,
+      "endMs": 39679,
+      "durationMs": 12320,
+      "data": {
+        "cueIndex": 3,
+        "text": "Passing dash-dash-toolset and dash-dash-read-only strips out mutating tools like git_run, commit, and review writes, giving external agents strict read-only access.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 10
     },
     {
       "kind": "click",
       "label": "Clear output",
-      "startMs": 1901,
-      "endMs": 1949,
+      "startMs": 28032,
+      "endMs": 28392,
       "point": {
         "x": 1360.4,
         "y": 97.5,
@@ -199,16 +320,49 @@
         "text": "Clear output"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 27359
       },
-      "id": 6,
-      "durationMs": 48
+      "id": 11,
+      "durationMs": 360
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 29093,
+      "endMs": 29274,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 28418
+      },
+      "id": 12,
+      "durationMs": 181
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 1952,
-      "endMs": 1972,
+      "startMs": 29274,
+      "endMs": 31424,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -232,14 +386,14 @@
       "data": {
         "text": "git mcp tools --toolset log,diff,review --read-only"
       },
-      "id": 7,
-      "durationMs": 20
+      "id": 13,
+      "durationMs": 2150
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 1972,
-      "endMs": 2036,
+      "startMs": 32089,
+      "endMs": 32405,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -262,30 +416,45 @@
         "text": "Run command"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 31424
       },
-      "id": 8,
-      "durationMs": 64
+      "id": 14,
+      "durationMs": 316
     },
     {
       "kind": "screenshot",
       "label": "mcp-tools-readonly",
-      "startMs": 2129,
-      "endMs": 2280,
+      "startMs": 40144,
+      "endMs": 40286,
       "data": {
         "slug": "mcp-tools-readonly",
         "narrative": "Scoped read-only MCP toolset hiding mutating operations.",
         "imageRelPath": "screenshots/02-mcp-tools-readonly.png",
         "index": 2
       },
-      "id": 9,
-      "durationMs": 151
+      "id": 15,
+      "durationMs": 142
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 40286,
+      "endMs": 50846,
+      "durationMs": 10560,
+      "data": {
+        "cueIndex": 4,
+        "text": "Finally, git mcp config prints a ready-to-paste mcpServers JSON snippet so you can wire your repository into any MCP-compatible client in seconds.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 16
     },
     {
       "kind": "click",
       "label": "Clear output",
-      "startMs": 2280,
-      "endMs": 2315,
+      "startMs": 40971,
+      "endMs": 41333,
       "point": {
         "x": 1360.4,
         "y": 97.5,
@@ -307,16 +476,49 @@
         "text": "Clear output"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 40286
       },
-      "id": 10,
-      "durationMs": 35
+      "id": 17,
+      "durationMs": 362
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 42048,
+      "endMs": 42238,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 41354
+      },
+      "id": 18,
+      "durationMs": 190
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 2318,
-      "endMs": 2335,
+      "startMs": 42238,
+      "endMs": 44425,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -340,14 +542,14 @@
       "data": {
         "text": "git mcp config --toolset log,diff,review --read-only"
       },
-      "id": 11,
-      "durationMs": 17
+      "id": 19,
+      "durationMs": 2187
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 2335,
-      "endMs": 2371,
+      "startMs": 45070,
+      "endMs": 45387,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -370,24 +572,59 @@
         "text": "Run command"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 44426
       },
-      "id": 12,
-      "durationMs": 36
+      "id": 20,
+      "durationMs": 317
     },
     {
       "kind": "screenshot",
       "label": "mcp-config-json",
-      "startMs": 2461,
-      "endMs": 2580,
+      "startMs": 51312,
+      "endMs": 51448,
       "data": {
         "slug": "mcp-config-json",
         "narrative": "Ready-to-paste mcpServers JSON config generated by git mcp config.",
         "imageRelPath": "screenshots/03-mcp-config-json.png",
         "index": 3
       },
-      "id": 13,
-      "durationMs": 119
+      "id": 21,
+      "durationMs": 136
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore git-untangle · GitScope",
+      "startMs": 51452,
+      "endMs": 55324,
+      "box": {
+        "x": 168.4,
+        "y": 234.1,
+        "width": 1103.2,
+        "height": 567.8,
+        "normX": 0.1169,
+        "normY": 0.2341,
+        "normWidth": 0.7661,
+        "normHeight": 0.5678
+      },
+      "data": {
+        "heading": "Explore git-untangle · GitScope",
+        "repoUrl": "https://github.com/SimiaCryptus/git-untangle",
+        "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
+        "theme": "highContrast",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 22,
+      "durationMs": 3872
     }
   ]
 }

@@ -3,54 +3,126 @@
   "slug": "01-gitscope-workspace",
   "title": "Episode 1 — Meet GitScope: Dockable Visual Git Inspection",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T09:13:18.103Z",
-  "clockOriginEpochMs": 1796893992774,
+  "generatedAt": "2026-12-10T11:29:39.657Z",
+  "clockOriginEpochMs": 1796902122349,
   "viewport": {
     "width": 1440,
     "height": 1000
   },
   "video": {
-    "durationMs": 5329
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 52600,
+    "rawVideoDurationMs": 52080
   },
   "segments": {
-    "introSplash": null,
+    "introSplash": {
+      "startMs": 13,
+      "endMs": 2563,
+      "durationMs": 2550,
+      "label": "Meet GitScope"
+    },
     "gameplay": {
-      "startMs": 0,
-      "endMs": 5329,
-      "durationMs": 5329,
+      "startMs": 2563,
+      "endMs": 48332,
+      "durationMs": 45769,
       "label": "gameplay"
     },
-    "outroSplash": null,
+    "outroSplash": {
+      "startMs": 48332,
+      "endMs": 52222,
+      "durationMs": 3890,
+      "label": "Explore git-untangle · GitScope"
+    },
     "sections": [
       {
         "title": "Episode 1: Meet GitScope — dockable panels, diff/file viewer, branch compare, and working files",
         "status": "passed",
         "startMs": 0,
-        "endMs": 5306,
-        "durationMs": 5414
+        "endMs": 52223,
+        "durationMs": 52332
       }
     ]
   },
   "events": [
     {
+      "kind": "splash_intro",
+      "label": "Meet GitScope",
+      "startMs": 13,
+      "endMs": 2563,
+      "box": {
+        "x": 164.3,
+        "y": 303.4,
+        "width": 1111.5,
+        "height": 411.6,
+        "normX": 0.1141,
+        "normY": 0.3034,
+        "normWidth": 0.7718,
+        "normHeight": 0.4116
+      },
+      "data": {
+        "badge": "Episode 1",
+        "title": "Meet GitScope",
+        "subtitle": "A dockable visual Git workspace for exploring commit graphs, diffs, branch comparisons, and live working files.",
+        "commands": [
+          "git scope",
+          "History",
+          "Compare branches",
+          "Working files"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2550
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 3673,
+      "endMs": 13513,
+      "durationMs": 9840,
+      "data": {
+        "cueIndex": 1,
+        "text": "Welcome to GitScope, a dockable visual Git workspace built for deep repository inspection. Every commit, diff, and file is immediately interactive.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
       "kind": "screenshot",
       "label": "history-overview",
-      "startMs": 1211,
-      "endMs": 1499,
+      "startMs": 14025,
+      "endMs": 14237,
       "data": {
         "slug": "history-overview",
         "narrative": "GitScope History workspace with Commit Graph, Commit Inspector, and Monaco diff editor.",
         "imageRelPath": "screenshots/01-history-overview.png",
         "index": 1
       },
-      "id": 1,
-      "durationMs": 288
+      "id": 3,
+      "durationMs": 212
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 14238,
+      "endMs": 22718,
+      "durationMs": 8480,
+      "data": {
+        "cueIndex": 2,
+        "text": "Switch between Columns, Stacked, and Default layouts in one click, or float the Commit Inspector into its own window and dock it right back.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
     },
     {
       "kind": "click",
       "label": "Columns",
-      "startMs": 1499,
-      "endMs": 1798,
+      "startMs": 15143,
+      "endMs": 16065,
       "point": {
         "x": 1219.3,
         "y": 87.5,
@@ -73,16 +145,17 @@
         "text": "Columns"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 14238
       },
-      "id": 2,
-      "durationMs": 299
+      "id": 5,
+      "durationMs": 922
     },
     {
       "kind": "click",
       "label": "Default",
-      "startMs": 1798,
-      "endMs": 2097,
+      "startMs": 17006,
+      "endMs": 17754,
       "point": {
         "x": 1136.8,
         "y": 87.5,
@@ -105,16 +178,17 @@
         "text": "Default"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 16066
       },
-      "id": 3,
-      "durationMs": 299
+      "id": 6,
+      "durationMs": 748
     },
     {
       "kind": "click",
       "label": "Float Commit inspector",
-      "startMs": 2097,
-      "endMs": 2369,
+      "startMs": 18775,
+      "endMs": 19806,
       "point": {
         "x": 1337,
         "y": 133.5,
@@ -137,16 +211,17 @@
         "ariaLabel": "Float Commit inspector"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 17754
       },
-      "id": 4,
-      "durationMs": 272
+      "id": 7,
+      "durationMs": 1031
     },
     {
       "kind": "click",
       "label": "Dock Commit inspector",
-      "startMs": 2388,
-      "endMs": 2692,
+      "startMs": 20850,
+      "endMs": 21615,
       "point": {
         "x": 1019.4,
         "y": 87.5,
@@ -169,16 +244,31 @@
         "text": "Dock Commit inspector"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 19824
       },
-      "id": 5,
-      "durationMs": 304
+      "id": 8,
+      "durationMs": 765
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 23189,
+      "endMs": 32229,
+      "durationMs": 9040,
+      "data": {
+        "cueIndex": 3,
+        "text": "Step directly between diff hunks with Next change, toggle between Diff and full File mode, and focus the commit graph on a single file's history.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 9
     },
     {
       "kind": "click",
       "label": "Next change",
-      "startMs": 2734,
-      "endMs": 2958,
+      "startMs": 24178,
+      "endMs": 24946,
       "point": {
         "x": 704,
         "y": 585.5,
@@ -201,16 +291,17 @@
         "ariaLabel": "Next change"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 23189
       },
-      "id": 6,
-      "durationMs": 224
+      "id": 10,
+      "durationMs": 768
     },
     {
       "kind": "click",
       "label": "File",
-      "startMs": 2958,
-      "endMs": 3162,
+      "startMs": 25848,
+      "endMs": 26713,
       "point": {
         "x": 609.6,
         "y": 585.5,
@@ -232,16 +323,17 @@
         "text": "File"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 24946
       },
-      "id": 7,
-      "durationMs": 204
+      "id": 11,
+      "durationMs": 865
     },
     {
       "kind": "click",
       "label": "Diff",
-      "startMs": 3193,
-      "endMs": 3372,
+      "startMs": 27630,
+      "endMs": 28278,
       "point": {
         "x": 589.9,
         "y": 585.5,
@@ -263,16 +355,17 @@
         "text": "Diff"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 26738
       },
-      "id": 8,
-      "durationMs": 179
+      "id": 12,
+      "durationMs": 648
     },
     {
       "kind": "click",
       "label": "Focus file history",
-      "startMs": 3397,
-      "endMs": 3602,
+      "startMs": 29297,
+      "endMs": 30196,
       "point": {
         "x": 772.9,
         "y": 585.5,
@@ -296,16 +389,17 @@
         "text": "File history"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 28300
       },
-      "id": 9,
-      "durationMs": 205
+      "id": 13,
+      "durationMs": 899
     },
     {
       "kind": "click",
       "label": "Clear filter",
-      "startMs": 3632,
-      "endMs": 3793,
+      "startMs": 30980,
+      "endMs": 31547,
       "point": {
         "x": 885.7,
         "y": 170.5,
@@ -328,30 +422,45 @@
         "text": "Clear filter"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 30207
       },
-      "id": 10,
-      "durationMs": 161
+      "id": 14,
+      "durationMs": 567
     },
     {
       "kind": "screenshot",
       "label": "diff-and-file-focus",
-      "startMs": 3811,
-      "endMs": 4068,
+      "startMs": 32715,
+      "endMs": 32960,
       "data": {
         "slug": "diff-and-file-focus",
         "narrative": "Monaco Diff/File viewer with hunk navigation and file history focus.",
         "imageRelPath": "screenshots/02-diff-and-file-focus.png",
         "index": 2
       },
-      "id": 11,
-      "durationMs": 257
+      "id": 15,
+      "durationMs": 245
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 32960,
+      "endMs": 39200,
+      "durationMs": 6240,
+      "data": {
+        "cueIndex": 4,
+        "text": "Compare branches right inside the same History view to inspect ahead and behind commits side by side.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 16
     },
     {
       "kind": "click",
       "label": "Compare branches",
-      "startMs": 4068,
-      "endMs": 4215,
+      "startMs": 33824,
+      "endMs": 34427,
       "point": {
         "x": 185.3,
         "y": 133.5,
@@ -373,16 +482,17 @@
         "text": "Compare branches"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 32960
       },
-      "id": 12,
-      "durationMs": 147
+      "id": 17,
+      "durationMs": 603
     },
     {
       "kind": "select",
       "label": "Base branch",
-      "startMs": 4248,
-      "endMs": 4284,
+      "startMs": 34452,
+      "endMs": 35828,
       "point": {
         "x": 149.4,
         "y": 178.5,
@@ -407,28 +517,42 @@
       "data": {
         "value": "feature/telemetry"
       },
-      "id": 13,
-      "durationMs": 36
+      "id": 18,
+      "durationMs": 1376
     },
     {
       "kind": "screenshot",
       "label": "compare-branches",
-      "startMs": 4296,
-      "endMs": 4512,
+      "startMs": 39669,
+      "endMs": 39842,
       "data": {
         "slug": "compare-branches",
         "narrative": "Compare branches mode inspecting demo/scope-case-study against feature/telemetry.",
         "imageRelPath": "screenshots/03-compare-branches.png",
         "index": 3
       },
-      "id": 14,
-      "durationMs": 216
+      "id": 19,
+      "durationMs": 173
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 39842,
+      "endMs": 47682,
+      "durationMs": 7840,
+      "data": {
+        "cueIndex": 5,
+        "text": "Finally, open Working files from the floating navigation menu to inspect live unstaged edits alongside your repository tree.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 20
     },
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 4513,
-      "endMs": 4607,
+      "startMs": 40589,
+      "endMs": 41122,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -452,55 +576,91 @@
         "text": "gitscope History"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 39842
       },
-      "id": 15,
-      "durationMs": 94
+      "id": 21,
+      "durationMs": 533
     },
     {
       "kind": "click",
       "label": "Working files 1",
-      "startMs": 4607,
-      "endMs": 5051,
+      "startMs": 42023,
+      "endMs": 42561,
       "point": {
-        "x": 136.5,
-        "y": 190.9,
-        "normX": 0.0948,
-        "normY": 0.1909
+        "x": 140,
+        "y": 201.3,
+        "normX": 0.0972,
+        "normY": 0.2013
       },
       "box": {
-        "x": 34.7,
-        "y": 172.5,
-        "width": 203.7,
-        "height": 36.9,
-        "normX": 0.0241,
-        "normY": 0.1725,
-        "normWidth": 0.1415,
-        "normHeight": 0.0369
+        "x": 35,
+        "y": 182.3,
+        "width": 210,
+        "height": 38,
+        "normX": 0.0243,
+        "normY": 0.1823,
+        "normWidth": 0.1458,
+        "normHeight": 0.038
       },
       "target": {
         "tag": "button",
         "text": "Working files 1"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 41122
       },
-      "id": 16,
-      "durationMs": 444
+      "id": 22,
+      "durationMs": 538
     },
     {
       "kind": "screenshot",
       "label": "working-files",
-      "startMs": 5096,
-      "endMs": 5305,
+      "startMs": 48155,
+      "endMs": 48316,
       "data": {
         "slug": "working-files",
         "narrative": "Working files view displaying live unstaged workspace edits.",
         "imageRelPath": "screenshots/04-working-files.png",
         "index": 4
       },
-      "id": 17,
-      "durationMs": 209
+      "id": 23,
+      "durationMs": 161
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore git-untangle · GitScope",
+      "startMs": 48332,
+      "endMs": 52222,
+      "box": {
+        "x": 168.4,
+        "y": 234.1,
+        "width": 1103.2,
+        "height": 567.8,
+        "normX": 0.1169,
+        "normY": 0.2341,
+        "normWidth": 0.7661,
+        "normHeight": 0.5678
+      },
+      "data": {
+        "heading": "Explore git-untangle · GitScope",
+        "repoUrl": "https://github.com/SimiaCryptus/git-untangle",
+        "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
+        "theme": "highContrast",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 24,
+      "durationMs": 3890
     }
   ]
 }

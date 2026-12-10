@@ -1,20 +1,20 @@
 1
-00:00:02,979 --> 00:00:11,859
+00:00:02,960 --> 00:00:11,760
 Keep code reviews inside Git itself—portable, offline, span-anchored, and stored as JSON notes that travel alongside your commits.
 
 2
-00:00:12,356 --> 00:00:23,316
+00:00:12,323 --> 00:00:23,123
 In the terminal, we start a named review session called api-audit, attach two span-anchored comments to README and the walkthrough guide, and verify every span against HEAD.
 
 3
-00:00:33,064 --> 00:00:44,824
+00:00:33,256 --> 00:00:45,016
 Opening the Reviews tab loads the persisted session from refs/notes/review/api-audit.json, complete with grouped comments and live Monaco code previews.
 
 4
-00:00:45,442 --> 00:00:53,282
+00:00:45,665 --> 00:00:53,505
 Activating the session overlays an active review banner in History and surfaces our comments right inside the Commit Inspector Notes tab.
 
 5
-00:00:54,062 --> 00:01:01,422
+00:00:54,402 --> 00:01:01,682
 From the Reviews tab you can also recollect review notes into a commit or open a follow-up AI chat about any finding.
 

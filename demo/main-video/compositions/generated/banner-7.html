@@ -1,0 +1,44 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; pointer-events: none; font-family: Inter, sans-serif; }
+    .banner-pill {
+      position: absolute;
+      left: 196px;
+      bottom: 112px;
+      max-width: 1160px;
+      padding: 20px 30px;
+      border-radius: 16px;
+      background: color-mix(in oklch, var(--bgSurface, #171d27) 94%, transparent);
+      border: 1px solid color-mix(in oklch, var(--brandColor, #b5f477) 28%, transparent);
+      border-left: 5px solid var(--brandColor, #b5f477);
+      color: var(--textColor, #e9f1fd);
+    }
+    .banner-eyebrow {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--brandColor, #b5f477);
+      margin-bottom: 6px;
+    }
+    .banner-title { font-size: 32px; font-weight: 700; line-height: 1.25; margin: 0; }
+  </style>
+  <div id="root" data-composition-id="banner-7" data-width="1920" data-height="1080">
+    <div class="banner-pill">
+      <div class="banner-eyebrow" data-layout-ignore></div>
+      <div class="banner-title"></div>
+    </div>
+  </div>
+  <script>
+    const hostRoot = document.querySelector('#root[data-composition-id="banner-7"]') || document.querySelector("#root");
+    const vars = {"eyebrow":"07 · Git Untangle","title":"Connecting AI Agents with git mcp"};
+    hostRoot.querySelector(".banner-eyebrow").textContent = vars.eyebrow || "";
+    hostRoot.querySelector(".banner-title").textContent = vars.title || "";
+
+    const pill = hostRoot.querySelector(".banner-pill");
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(pill, { opacity: 0, x: -36 }, { opacity: 1, x: 0, duration: 0.32, ease: "power3.out" }, 0.05)
+      .to(pill, { opacity: 0, x: -24, duration: 0.28, ease: "power2.in" }, 2.55);
+    window.__timelines["banner-7"] = tl;
+  </script>
+</template>

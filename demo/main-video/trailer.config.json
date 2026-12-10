@@ -1,0 +1,91 @@
+{
+  "projectName": "Git Untangle",
+  "tagline": "Untangle tangled git histories, compress bulk refactors, and run git-native AI code reviews in GitScope.",
+  "repoUrl": "gitscope.cognotik.com",
+  "outputPath": "../demo.mp4",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "theme": {
+    "canvas": "#101319",
+    "surface": "#171d27",
+    "brand": "#b5f477",
+    "accent": "#b4a1ea",
+    "text": "#e9f1fd",
+    "textMuted": "#9299a4"
+  },
+  "intro": {
+    "durationSec": 3.2,
+    "eyebrow": "Cognotik Tools · GitScope",
+    "title": "Git Untangle",
+    "subtitle": "Visual git inspection, commit untangling, and AI code reviews.",
+    "badges": ["GitScope UI", "git untangle & mcs", "git review & mcp"]
+  },
+  "outro": {
+    "durationSec": 3.8,
+    "heading": "Try Git Untangle",
+    "subtitle": "Visual git inspection, atomic untangling, and AI workflows.",
+    "url": "gitscope.cognotik.com",
+    "cta": "Open GitScope UI"
+  },
+  "defaults": {
+    "trimMode": "gameplay",
+    "maxDurationSec": 11,
+    "playbackRate": 1.0,
+    "hasAudio": true,
+    "showChapterBanner": true,
+    "chapterBannerDurationSec": 3.0,
+    "showCallouts": true,
+    "maxCalloutsPerClip": 2
+  },
+  "clips": [
+    {
+      "slug": "01-gitscope-workspace",
+      "label": "Meet GitScope: Dockable Visual Git Inspection",
+      "offsetSec": 11.6,
+      "maxDurationSec": 9.2
+    },
+    {
+      "slug": "02-git-untangle",
+      "label": "Untangling a Monster Commit (git untangle)",
+      "offsetSec": 0.9,
+      "maxDurationSec": 8.8
+    },
+    {
+      "slug": "03-git-mcs",
+      "label": "Minimum Change Scripts (git mcs)",
+      "offsetSec": 11.6,
+      "maxDurationSec": 10.2
+    },
+    {
+      "slug": "04-git-review",
+      "label": "Git-Native Code Reviews in Git Notes",
+      "offsetSec": 9.8,
+      "maxDurationSec": 11.4
+    },
+    {
+      "slug": "05-ai-code-review",
+      "label": "AI Code Reviews & Full-Codebase Audits",
+      "offsetSec": 9.4,
+      "maxDurationSec": 9.5
+    },
+    {
+      "slug": "06-git-chat-workflows",
+      "label": "Everyday AI Git Workflows (git chat)",
+      "offsetSec": 11.4,
+      "maxDurationSec": 11.1
+    },
+    {
+      "slug": "07-git-mcp",
+      "label": "Connecting AI Agents with git mcp",
+      "offsetSec": 16.8,
+      "maxDurationSec": 9.4
+    },
+    {
+      "slug": "08-config-hooks-replay",
+      "label": "Workspace Config, Hooks & Cassette Replay",
+      "offsetSec": 22.5,
+      "maxDurationSec": 8.6
+    }
+  ]
+}

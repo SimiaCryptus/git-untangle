@@ -3,54 +3,126 @@
   "slug": "08-config-hooks-replay",
   "title": "Episode 8 — Workspace Config, Hooks & Deterministic LLM Replay",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T09:14:12.266Z",
-  "clockOriginEpochMs": 1796894030624,
+  "generatedAt": "2026-12-10T11:37:55.817Z",
+  "clockOriginEpochMs": 1796902600664,
   "viewport": {
     "width": 1440,
     "height": 1000
   },
   "video": {
-    "durationMs": 21642
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 69760,
+    "rawVideoDurationMs": 69240
   },
   "segments": {
-    "introSplash": null,
+    "introSplash": {
+      "startMs": 3,
+      "endMs": 2490,
+      "durationMs": 2487,
+      "label": "Config, Hooks & Replay"
+    },
     "gameplay": {
-      "startMs": 0,
-      "endMs": 21642,
-      "durationMs": 21642,
+      "startMs": 2490,
+      "endMs": 65416,
+      "durationMs": 62926,
       "label": "gameplay"
     },
-    "outroSplash": null,
+    "outroSplash": {
+      "startMs": 65416,
+      "endMs": 69302,
+      "durationMs": 3886,
+      "label": "Explore git-untangle · GitScope"
+    },
     "sections": [
       {
         "title": "Episode 8: GitScope Config UI, Git Hooks manager, and deterministic cassette replay",
         "status": "passed",
         "startMs": 0,
-        "endMs": 21624,
-        "durationMs": 21684
+        "endMs": 69303,
+        "durationMs": 69370
       }
     ]
   },
   "events": [
     {
+      "kind": "splash_intro",
+      "label": "Config, Hooks & Replay",
+      "startMs": 3,
+      "endMs": 2490,
+      "box": {
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
+      },
+      "data": {
+        "badge": "Episode 8",
+        "title": "Config, Hooks & Replay",
+        "subtitle": "Manage repository settings and Git hooks visually in GitScope, and record LLM cassettes for deterministic CI.",
+        "commands": [
+          "Config UI",
+          "Git Hooks",
+          "git config",
+          "--record-llm / --replay-llm"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2487
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2943,
+      "endMs": 13663,
+      "durationMs": 10720,
+      "data": {
+        "cueIndex": 1,
+        "text": "Configure models, verification commands, MCS tool allowlists, and Git hooks visually in GitScope—while keeping credentials safely isolated in environment variables.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 14169,
+      "endMs": 24569,
+      "durationMs": 10400,
+      "data": {
+        "cueIndex": 2,
+        "text": "Opening the Config view surfaces repository and global git settings side by side, including untangle.verifyCommand and untangle.mcsAllowTools.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 3
+    },
+    {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 451,
-      "endMs": 1067,
+      "startMs": 15099,
+      "endMs": 15692,
       "point": {
-        "x": 132.6,
+        "x": 133.6,
         "y": 28.5,
-        "normX": 0.0921,
+        "normX": 0.0928,
         "normY": 0.0285
       },
       "box": {
         "x": 24,
         "y": 7.3,
-        "width": 217.2,
+        "width": 219.1,
         "height": 42.5,
         "normX": 0.0167,
         "normY": 0.0073,
-        "normWidth": 0.1508,
+        "normWidth": 0.1522,
         "normHeight": 0.0425
       },
       "target": {
@@ -60,47 +132,49 @@
         "text": "gitscope History"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 14169
       },
-      "id": 1,
-      "durationMs": 616
+      "id": 4,
+      "durationMs": 593
     },
     {
       "kind": "click",
       "label": "Config",
-      "startMs": 1067,
-      "endMs": 1474,
+      "startMs": 16726,
+      "endMs": 17287,
       "point": {
-        "x": 136.5,
-        "y": 394.6,
-        "normX": 0.0948,
-        "normY": 0.3946
+        "x": 140,
+        "y": 411.3,
+        "normX": 0.0972,
+        "normY": 0.4113
       },
       "box": {
-        "x": 34.7,
-        "y": 376.2,
-        "width": 203.7,
-        "height": 36.9,
-        "normX": 0.0241,
-        "normY": 0.3762,
-        "normWidth": 0.1415,
-        "normHeight": 0.0369
+        "x": 35,
+        "y": 392.3,
+        "width": 210,
+        "height": 38,
+        "normX": 0.0243,
+        "normY": 0.3923,
+        "normWidth": 0.1458,
+        "normHeight": 0.038
       },
       "target": {
         "tag": "button",
         "text": "Config"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 15692
       },
-      "id": 2,
-      "durationMs": 407
+      "id": 5,
+      "durationMs": 561
     },
     {
       "kind": "click",
       "label": "Untangle Pipeline",
-      "startMs": 1482,
-      "endMs": 1603,
+      "startMs": 18024,
+      "endMs": 18610,
       "point": {
         "x": 148,
         "y": 486.9,
@@ -123,30 +197,45 @@
         "text": "Untangle Pipeline"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 17300
       },
-      "id": 3,
-      "durationMs": 121
+      "id": 6,
+      "durationMs": 586
     },
     {
       "kind": "screenshot",
       "label": "config-view",
-      "startMs": 1646,
-      "endMs": 1856,
+      "startMs": 25039,
+      "endMs": 25174,
       "data": {
         "slug": "config-view",
         "narrative": "GitScope Config view displaying untangle.* settings and MCS tool allowlist.",
         "imageRelPath": "screenshots/01-config-view.png",
         "index": 1
       },
-      "id": 4,
-      "durationMs": 210
+      "id": 7,
+      "durationMs": 135
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 25174,
+      "endMs": 33094,
+      "durationMs": 7920,
+      "data": {
+        "cueIndex": 3,
+        "text": "Switching to the Git Hooks category lets you inspect, edit, or toggle repository hooks like pre-commit directly from the UI.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 8
     },
     {
       "kind": "click",
       "label": "Git Hooks",
-      "startMs": 1856,
-      "endMs": 1928,
+      "startMs": 25874,
+      "endMs": 26465,
       "point": {
         "x": 148,
         "y": 273.1,
@@ -169,16 +258,17 @@
         "text": "Git Hooks"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 25174
       },
-      "id": 5,
-      "durationMs": 72
+      "id": 9,
+      "durationMs": 591
     },
     {
       "kind": "click",
       "label": "pre-commit",
-      "startMs": 1978,
-      "endMs": 2063,
+      "startMs": 27187,
+      "endMs": 27761,
       "point": {
         "x": 355.5,
         "y": 451,
@@ -201,30 +291,45 @@
         "text": "pre-commit"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 26475
       },
-      "id": 6,
-      "durationMs": 85
+      "id": 10,
+      "durationMs": 574
     },
     {
       "kind": "screenshot",
       "label": "hooks-view",
-      "startMs": 2068,
-      "endMs": 2244,
+      "startMs": 33564,
+      "endMs": 33702,
       "data": {
         "slug": "hooks-view",
         "narrative": "GitScope Hooks manager inspecting the repository pre-commit hook.",
         "imageRelPath": "screenshots/02-hooks-view.png",
         "index": 2
       },
-      "id": 7,
-      "durationMs": 176
+      "id": 11,
+      "durationMs": 138
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 33702,
+      "endMs": 43462,
+      "durationMs": 9760,
+      "data": {
+        "cueIndex": 4,
+        "text": "Back in the terminal, you can verify effective git config precedence and record or replay LLM cassettes for completely deterministic, offline CI runs.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 12
     },
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 2244,
-      "endMs": 2333,
+      "startMs": 34483,
+      "endMs": 35019,
       "point": {
         "x": 132.6,
         "y": 28.5,
@@ -248,47 +353,81 @@
         "text": "gitscope Config"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 33702
       },
-      "id": 8,
-      "durationMs": 89
+      "id": 13,
+      "durationMs": 536
     },
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 2333,
-      "endMs": 2710,
+      "startMs": 35950,
+      "endMs": 36467,
       "point": {
-        "x": 136.5,
-        "y": 313.2,
-        "normX": 0.0948,
-        "normY": 0.3132
+        "x": 140,
+        "y": 327.3,
+        "normX": 0.0972,
+        "normY": 0.3273
       },
       "box": {
-        "x": 34.7,
-        "y": 294.7,
-        "width": 203.7,
-        "height": 36.9,
-        "normX": 0.0241,
-        "normY": 0.2947,
-        "normWidth": 0.1415,
-        "normHeight": 0.0369
+        "x": 35,
+        "y": 308.3,
+        "width": 210,
+        "height": 38,
+        "normX": 0.0243,
+        "normY": 0.3083,
+        "normWidth": 0.1458,
+        "normHeight": 0.038
       },
       "target": {
         "tag": "button",
         "text": "Terminal"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 35019
       },
-      "id": 9,
-      "durationMs": 377
+      "id": 14,
+      "durationMs": 517
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 37179,
+      "endMs": 37371,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 36492
+      },
+      "id": 15,
+      "durationMs": 192
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 2714,
-      "endMs": 2739,
+      "startMs": 37371,
+      "endMs": 39253,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -312,14 +451,14 @@
       "data": {
         "text": "git config --local --get-regexp ^untangle\\."
       },
-      "id": 10,
-      "durationMs": 25
+      "id": 16,
+      "durationMs": 1882
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 2739,
-      "endMs": 2809,
+      "startMs": 39909,
+      "endMs": 40219,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -342,16 +481,49 @@
         "text": "Run command"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 39253
       },
-      "id": 11,
-      "durationMs": 70
+      "id": 17,
+      "durationMs": 310
+    },
+    {
+      "kind": "click",
+      "label": "Git command",
+      "startMs": 41460,
+      "endMs": 41648,
+      "point": {
+        "x": 693.5,
+        "y": 555.8,
+        "normX": 0.4816,
+        "normY": 0.5558
+      },
+      "box": {
+        "x": 102.2,
+        "y": 536,
+        "width": 1182.5,
+        "height": 39.5,
+        "normX": 0.071,
+        "normY": 0.536,
+        "normWidth": 0.8212,
+        "normHeight": 0.0395
+      },
+      "target": {
+        "tag": "input",
+        "ariaLabel": "Git command"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 40807
+      },
+      "id": 18,
+      "durationMs": 188
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 2898,
-      "endMs": 2940,
+      "startMs": 41648,
+      "endMs": 44318,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -375,27 +547,27 @@
       "data": {
         "text": "git untangle HEAD~1 --no-llm --record-llm /tmp/demo-cassette.jsonl"
       },
-      "id": 12,
-      "durationMs": 42
+      "id": 19,
+      "durationMs": 2670
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 2940,
-      "endMs": 3065,
+      "startMs": 44976,
+      "endMs": 45295,
       "point": {
         "x": 1346.9,
-        "y": 554.8,
+        "y": 555.8,
         "normX": 0.9353,
-        "normY": 0.5548
+        "normY": 0.5558
       },
       "box": {
         "x": 1294.7,
-        "y": 536.5,
+        "y": 537.5,
         "width": 104.3,
         "height": 36.5,
         "normX": 0.8991,
-        "normY": 0.5365,
+        "normY": 0.5375,
         "normWidth": 0.0724,
         "normHeight": 0.0365
       },
@@ -405,24 +577,59 @@
         "text": "Run command"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 44318
       },
-      "id": 13,
-      "durationMs": 125
+      "id": 20,
+      "durationMs": 319
     },
     {
       "kind": "screenshot",
       "label": "terminal-config-cassette",
-      "startMs": 21454,
-      "endMs": 21623,
+      "startMs": 65273,
+      "endMs": 65413,
       "data": {
         "slug": "terminal-config-cassette",
         "narrative": "Verifying local untangle.* config and recording a deterministic cassette.",
         "imageRelPath": "screenshots/03-terminal-config-cassette.png",
         "index": 3
       },
-      "id": 14,
-      "durationMs": 169
+      "id": 21,
+      "durationMs": 140
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore git-untangle · GitScope",
+      "startMs": 65416,
+      "endMs": 69302,
+      "box": {
+        "x": 168.4,
+        "y": 234.1,
+        "width": 1103.2,
+        "height": 567.8,
+        "normX": 0.1169,
+        "normY": 0.2341,
+        "normWidth": 0.7661,
+        "normHeight": 0.5678
+      },
+      "data": {
+        "heading": "Explore git-untangle · GitScope",
+        "repoUrl": "https://github.com/SimiaCryptus/git-untangle",
+        "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
+        "theme": "highContrast",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 22,
+      "durationMs": 3886
     }
   ]
 }

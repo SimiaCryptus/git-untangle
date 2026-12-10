@@ -3,7 +3,7 @@
   "slug": "01-gitscope-workspace",
   "title": "Episode 1 — Meet GitScope: Dockable Visual Git Inspection",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T09:13:18.103Z",
+  "generatedAt": "2026-12-10T11:29:39.659Z",
   "theme": "highContrast",
   "stats": {
     "sectionsTotal": 1,
@@ -11,7 +11,16 @@
     "sectionsFailed": 0,
     "screenshots": 4
   },
-  "video": null,
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 52.6,
+    "cueCount": 5
+  },
   "timelineRelPath": "timeline.json",
   "sections": [
     {
@@ -47,7 +56,7 @@
           "alt": "Working files view displaying live unstaged workspace edits."
         }
       ],
-      "durationMs": 5414
+      "durationMs": 52332
     }
   ]
 }

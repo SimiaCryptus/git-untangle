@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Episode 3 — Compressing Bulk Refactors with Minimum Change Scripts (git mcs)</title>
+  <meta name="demo-duration" content="76.4s" />
+  <meta name="demo-tts-provider" content="elevenlabs" />
+  <meta name="demo-cue-count" content="6" />
   <meta name="demo-timeline" content="timeline.json" />
   <link rel="stylesheet" href="../../themes.css" />
   <link rel="stylesheet" href="../../demo.css" />
@@ -18,16 +21,25 @@
       </div>
       <h1>Episode 3 — Compressing Bulk Refactors with Minimum Change Scripts (git mcs)</h1>
       <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-10T09:13:31.978Z</li>
+        <li><strong>Generated:</strong> 2026-12-10T11:32:12.755Z</li>
         <li><strong>Tests:</strong> 1/1 passed</li>
         <li><strong>Screenshots:</strong> 4</li>
         <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
+        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (76.4s, 6 cues via <code>elevenlabs</code>)</li>
+        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
       </ul>
     </div>
   </header>
   <main>
+    <section class="video-section">
+      <h2>Narrated Video</h2>
+      <video class="video-player" controls preload="metadata" src="video.mp4">
+        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+      </video>
+      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
+    </section>
     <section class="report-section">
-      <h2>1. Episode 3: Derive, verify, inspect, and split Minimum Change Scripts <span class="status-badge passed">PASS (8.8s)</span></h2>
+      <h2>1. Episode 3: Derive, verify, inspect, and split Minimum Change Scripts <span class="status-badge passed">PASS (76.0s)</span></h2>
         <figure class="screenshot-card">
           <figcaption>Bulk rename commit spanning 8 documentation files before MCS compression.</figcaption>
           <img src="screenshots/01-noisy-bulk-rename.png" alt="Bulk rename commit spanning 8 documentation files before MCS compression." loading="lazy" />
@@ -38,12 +50,12 @@
   Model: openai::demo-model (2 calls)
   Tokens: 240 input + 160 output = 400 total
   Estimated cost: unknown (unrecognized model pricing)
-[git-mcs] 69807cb217 (92471e120a..69807cb217): baseline=17479 -&gt; body=162 + residual=133 = total=295 (1.7%) [verified]</code></pre>
+[git-mcs] 9b5664cbbd (82d25db79e..9b5664cbbd): baseline=17479 -&gt; body=162 + residual=133 = total=295 (1.7%) [verified]</code></pre>
         </div>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git mcs show HEAD --stats</code></div>
-          <pre><code>commit:   69807cb217d91384928fc83fdf6cf2a6712706f5
-base:     92471e120a02bc35bdfd0ee005cd33034599f3d0
+          <pre><code>commit:   9b5664cbbdd24379faaf22670a81a622a9e7253b
+base:     82d25db79e6be2b6e811281a0738a96bab4299c1
 metric:   bytes
 baseline: 17479
 body:     162
@@ -55,7 +67,7 @@ model:    openai::demo-model</code></pre>
         </div>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git mcs verify HEAD</code></div>
-          <pre><code>OK: MCS note for 69807cb217 verified exact tree 9f48bb7d60</code></pre>
+          <pre><code>OK: MCS note for 9b5664cbbd verified exact tree 540be6e510</code></pre>
         </div>
         <figure class="screenshot-card">
           <figcaption>Deriving, inspecting compression stats, and verifying the Minimum Change Script.</figcaption>
@@ -67,7 +79,7 @@ model:    openai::demo-model</code></pre>
         </figure>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git mcs split HEAD</code></div>
-          <pre><code>69807cb217  SPLIT    body=c89de07fb6 -&gt; residual=d938c8299d  Bulk rename git-untangle to git-untangle-suite across docs</code></pre>
+          <pre><code>9b5664cbbd  SPLIT    body=cc07331da7 -&gt; residual=a2cc6c8279  Bulk rename git-untangle to git-untangle-suite across docs</code></pre>
         </div>
         <figure class="screenshot-card">
           <figcaption>Isolated mcs:residual commit showing only the single hand-edited line in README.md.</figcaption>

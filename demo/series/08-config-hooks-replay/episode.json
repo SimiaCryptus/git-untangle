@@ -3,7 +3,7 @@
   "slug": "08-config-hooks-replay",
   "title": "Episode 8 — Workspace Config, Hooks & Deterministic LLM Replay",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T09:14:12.267Z",
+  "generatedAt": "2026-12-10T11:37:55.818Z",
   "theme": "highContrast",
   "stats": {
     "sectionsTotal": 1,
@@ -11,7 +11,16 @@
     "sectionsFailed": 0,
     "screenshots": 3
   },
-  "video": null,
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 69.76,
+    "cueCount": 4
+  },
   "timelineRelPath": "timeline.json",
   "sections": [
     {
@@ -38,7 +47,7 @@
         {
           "kind": "command",
           "text": "git untangle HEAD~1 --no-llm --record-llm /tmp/demo-cassette.jsonl",
-          "output": "[git-untangle] Analyzing a3833497af (6f2122af55..a3833497af)\n[git-untangle] Stage 1: parsed 3 file(s) into 3 change item(s)\n[git-untangle] Stage 2-3: built DAG with 3 operation(s) and 0 dependency edge(s)\n[git-untangle] Stage 4: verifying intermediate states with `cargo check --quiet`\n[git-untangle] Stage 4 verification: passed\n[git-untangle] Created branch `untangle/a3833497af` (3 item commit(s), 1 merge commit(s))\n[git-untangle] Artifacts written to /tmp/git-scope-demo-eMlRgp/repo.git/worktrees/worktree/untangle/a3833497af"
+          "output": "[git-untangle] Analyzing a180994444 (c36baf10b0..a180994444)\n[git-untangle] Stage 1: parsed 3 file(s) into 3 change item(s)\n[git-untangle] Stage 2-3: built DAG with 3 operation(s) and 0 dependency edge(s)\n[git-untangle] Stage 4: verifying intermediate states with `cargo check --quiet`\n[git-untangle] Stage 4 verification: passed\n[git-untangle] Created branch `untangle/a180994444` (3 item commit(s), 1 merge commit(s))\n[git-untangle] Artifacts written to /tmp/git-scope-demo-fFlG5v/repo.git/worktrees/worktree/untangle/a180994444"
         },
         {
           "kind": "screenshot",
@@ -47,7 +56,7 @@
           "alt": "Verifying local untangle.* config and recording a deterministic cassette."
         }
       ],
-      "durationMs": 21684
+      "durationMs": 69370
     }
   ]
 }
