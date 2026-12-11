@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Episode 4 — Git-Native Code Reviews Stored in Git Notes (git review)</title>
-  <meta name="demo-duration" content="66.8s" />
+  <meta name="demo-duration" content="66.9s" />
   <meta name="demo-tts-provider" content="elevenlabs" />
   <meta name="demo-cue-count" content="5" />
   <meta name="demo-timeline" content="timeline.json" />
@@ -21,11 +21,11 @@
       </div>
       <h1>Episode 4 — Git-Native Code Reviews Stored in Git Notes (git review)</h1>
       <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-10T11:33:25.416Z</li>
+        <li><strong>Generated:</strong> 2026-12-10T14:09:17.760Z</li>
         <li><strong>Tests:</strong> 1/1 passed</li>
         <li><strong>Screenshots:</strong> 3</li>
         <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (66.8s, 5 cues via <code>elevenlabs</code>)</li>
+        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (66.9s, 5 cues via <code>elevenlabs</code>)</li>
         <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
       </ul>
     </div>
@@ -39,23 +39,23 @@
       <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
     </section>
     <section class="report-section">
-      <h2>1. Episode 4: Git-native span-anchored review sessions in CLI, Reviews tab, and History <span class="status-badge passed">PASS (66.4s)</span></h2>
+      <h2>1. Episode 4: Git-native span-anchored review sessions in CLI, Reviews tab, and History <span class="status-badge passed">PASS (66.5s)</span></h2>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git review start api-audit</code></div>
-          <pre><code>Started review session 'api-audit' (refs/notes/review/api-audit.json) at ce6969967b5b
+          <pre><code>Started review session 'api-audit' (refs/notes/review/api-audit.json) at 4060c6a66405
 Active review session: api-audit</code></pre>
         </div>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git review add -p README.md --span 1:1-3:1 -m &quot;Confirm suite name is updated in the main heading.&quot;</code></div>
-          <pre><code>Added comment 7b94c7dd-a00a-4c39-a1a6-57b8fbd6b20f in session 'api-audit' on ce6969967b5b README.md:L1:1–L3:1 (modified)</code></pre>
+          <pre><code>Added comment 063b5283-3b1b-4065-b8ad-081661163579 in session 'api-audit' on 4060c6a66405 README.md:L1:1–L3:1 (modified)</code></pre>
         </div>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git review add -p docs/scope-walkthrough.md --span 1:1-4:1 -m &quot;Walkthrough steps match the current CLI.&quot;</code></div>
-          <pre><code>Added comment fab3417c-d8bc-4575-97be-1b963d440671 in session 'api-audit' on ce6969967b5b docs/scope-walkthrough.md:L1:1–L4:1 (modified)</code></pre>
+          <pre><code>Added comment 6baf3a01-a9ac-4523-be9c-c948a7c08e4e in session 'api-audit' on 4060c6a66405 docs/scope-walkthrough.md:L1:1–L4:1 (modified)</code></pre>
         </div>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git review verify</code></div>
-          <pre><code>OK    api-audit  ce6969967b5b  refs/notes/review/api-audit.json
+          <pre><code>OK    api-audit  4060c6a66405  refs/notes/review/api-audit.json
 
 Checked 1 note(s): 0 error(s).</code></pre>
         </div>

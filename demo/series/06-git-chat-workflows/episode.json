@@ -3,7 +3,7 @@
   "slug": "06-git-chat-workflows",
   "title": "Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit & Mergetool",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T11:35:39.075Z",
+  "generatedAt": "2026-12-10T14:11:32.067Z",
   "theme": "highContrast",
   "stats": {
     "sectionsTotal": 1,
@@ -18,7 +18,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 61.04,
+    "durationSec": 61.4,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",
@@ -67,7 +67,7 @@
           "alt": "MCP-driven merge conflict resolution via git chat mergetool."
         }
       ],
-      "durationMs": 60643
+      "durationMs": 61039
     }
   ]
 }

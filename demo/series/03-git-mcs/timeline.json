@@ -3,8 +3,8 @@
   "slug": "03-git-mcs",
   "title": "Episode 3 — Compressing Bulk Refactors with Minimum Change Scripts (git mcs)",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T11:32:12.753Z",
-  "clockOriginEpochMs": 1796902250220,
+  "generatedAt": "2026-12-10T14:08:04.641Z",
+  "clockOriginEpochMs": 1796911601446,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 76360,
-    "rawVideoDurationMs": 75840
+    "durationMs": 76840,
+    "rawVideoDurationMs": 76320
   },
   "segments": {
     "introSplash": {
       "startMs": 2,
-      "endMs": 2523,
-      "durationMs": 2521,
+      "endMs": 2507,
+      "durationMs": 2505,
       "label": "Minimum Change Scripts"
     },
     "gameplay": {
-      "startMs": 2523,
-      "endMs": 72011,
-      "durationMs": 69488,
+      "startMs": 2507,
+      "endMs": 72500,
+      "durationMs": 69993,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 72011,
-      "endMs": 75898,
-      "durationMs": 3887,
+      "startMs": 72500,
+      "endMs": 76386,
+      "durationMs": 3886,
       "label": "Explore git-untangle · GitScope"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 3: Derive, verify, inspect, and split Minimum Change Scripts",
         "status": "passed",
         "startMs": 0,
-        "endMs": 75899,
-        "durationMs": 75964
+        "endMs": 76387,
+        "durationMs": 76453
       }
     ]
   },
@@ -50,16 +50,16 @@
       "kind": "splash_intro",
       "label": "Minimum Change Scripts",
       "startMs": 2,
-      "endMs": 2523,
+      "endMs": 2507,
       "box": {
-        "x": 165.1,
-        "y": 305.5,
-        "width": 1109.7,
-        "height": 410.9,
-        "normX": 0.1147,
-        "normY": 0.3055,
-        "normWidth": 0.7706,
-        "normHeight": 0.4109
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.7,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
       },
       "data": {
         "badge": "Episode 3",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2521
+      "durationMs": 2505
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3038,
-      "endMs": 13438,
+      "startMs": 3219,
+      "endMs": 13619,
       "durationMs": 10400,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "screenshot",
       "label": "noisy-bulk-rename",
-      "startMs": 14030,
-      "endMs": 14240,
+      "startMs": 14139,
+      "endMs": 14341,
       "data": {
         "slug": "noisy-bulk-rename",
         "narrative": "Bulk rename commit spanning 8 documentation files before MCS compression.",
@@ -102,13 +102,13 @@
         "index": 1
       },
       "id": 3,
-      "durationMs": 210
+      "durationMs": 202
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 14241,
-      "endMs": 23761,
+      "startMs": 14341,
+      "endMs": 23861,
       "durationMs": 9520,
       "data": {
         "cueIndex": 2,
@@ -121,8 +121,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 15196,
-      "endMs": 15814,
+      "startMs": 15259,
+      "endMs": 15873,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -147,16 +147,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 14241
+        "glideStartMs": 14341
       },
       "id": 5,
-      "durationMs": 618
+      "durationMs": 614
     },
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 16817,
-      "endMs": 17367,
+      "startMs": 16905,
+      "endMs": 17458,
       "point": {
         "x": 140,
         "y": 327.3,
@@ -179,16 +179,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15815
+        "glideStartMs": 15873
       },
       "id": 6,
-      "durationMs": 550
+      "durationMs": 553
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 18047,
-      "endMs": 18239,
+      "startMs": 18171,
+      "endMs": 18373,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -211,16 +211,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17389
+        "glideStartMs": 17484
       },
       "id": 7,
-      "durationMs": 192
+      "durationMs": 202
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 18239,
-      "endMs": 19980,
+      "startMs": 18373,
+      "endMs": 20112,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -245,13 +245,13 @@
         "text": "git mcs HEAD --model openai::demo-model"
       },
       "id": 8,
-      "durationMs": 1741
+      "durationMs": 1739
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 20655,
-      "endMs": 20976,
+      "startMs": 20788,
+      "endMs": 21107,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -275,16 +275,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19980
+        "glideStartMs": 20113
       },
       "id": 9,
-      "durationMs": 321
+      "durationMs": 319
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 23011,
-      "endMs": 23199,
+      "startMs": 23146,
+      "endMs": 23334,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -307,7 +307,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 22347
+        "glideStartMs": 22478
       },
       "id": 10,
       "durationMs": 188
@@ -315,8 +315,8 @@
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 23199,
-      "endMs": 24445,
+      "startMs": 23334,
+      "endMs": 24592,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -341,13 +341,13 @@
         "text": "git mcs show HEAD --stats"
       },
       "id": 11,
-      "durationMs": 1246
+      "durationMs": 1258
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 25116,
-      "endMs": 25437,
+      "startMs": 25258,
+      "endMs": 25584,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -371,16 +371,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 24445
+        "glideStartMs": 24592
       },
       "id": 12,
-      "durationMs": 321
+      "durationMs": 326
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 26700,
-      "endMs": 26889,
+      "startMs": 26829,
+      "endMs": 27020,
       "point": {
         "x": 693.5,
         "y": 712.7,
@@ -403,16 +403,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 26030
+        "glideStartMs": 26168
       },
       "id": 13,
-      "durationMs": 189
+      "durationMs": 191
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 26889,
-      "endMs": 27939,
+      "startMs": 27020,
+      "endMs": 28046,
       "point": {
         "x": 693.5,
         "y": 712.7,
@@ -437,13 +437,13 @@
         "text": "git mcs verify HEAD"
       },
       "id": 14,
-      "durationMs": 1050
+      "durationMs": 1026
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 28606,
-      "endMs": 28930,
+      "startMs": 28723,
+      "endMs": 29048,
       "point": {
         "x": 1346.9,
         "y": 712.7,
@@ -467,16 +467,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 27939
+        "glideStartMs": 28046
       },
       "id": 15,
-      "durationMs": 324
+      "durationMs": 325
     },
     {
       "kind": "screenshot",
       "label": "terminal-mcs",
-      "startMs": 29504,
-      "endMs": 29629,
+      "startMs": 29797,
+      "endMs": 29924,
       "data": {
         "slug": "terminal-mcs",
         "narrative": "Deriving, inspecting compression stats, and verifying the Minimum Change Script.",
@@ -484,13 +484,13 @@
         "index": 2
       },
       "id": 16,
-      "durationMs": 125
+      "durationMs": 127
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 29629,
-      "endMs": 39549,
+      "startMs": 29924,
+      "endMs": 39844,
       "durationMs": 9920,
       "data": {
         "cueIndex": 3,
@@ -503,8 +503,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 30319,
-      "endMs": 30837,
+      "startMs": 30592,
+      "endMs": 31110,
       "point": {
         "x": 136.3,
         "y": 28.5,
@@ -529,7 +529,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 29629
+        "glideStartMs": 29925
       },
       "id": 18,
       "durationMs": 518
@@ -537,8 +537,8 @@
     {
       "kind": "click",
       "label": "History",
-      "startMs": 31686,
-      "endMs": 32325,
+      "startMs": 31920,
+      "endMs": 32571,
       "point": {
         "x": 140,
         "y": 117.3,
@@ -561,16 +561,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 30837
+        "glideStartMs": 31110
       },
       "id": 19,
-      "durationMs": 639
+      "durationMs": 651
     },
     {
       "kind": "click",
       "label": "Bulk rename git-untangle to git-untangle-suite across docs MCS 98.3% demo/scope-",
-      "startMs": 33336,
-      "endMs": 33919,
+      "startMs": 33569,
+      "endMs": 34151,
       "point": {
         "x": 495.3,
         "y": 218,
@@ -594,16 +594,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 32376
+        "glideStartMs": 32625
       },
       "id": 20,
-      "durationMs": 583
+      "durationMs": 582
     },
     {
       "kind": "click",
       "label": "Notes",
-      "startMs": 34830,
-      "endMs": 35498,
+      "startMs": 35086,
+      "endMs": 35788,
       "point": {
         "x": 1141.5,
         "y": 173.3,
@@ -628,16 +628,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 33919
+        "glideStartMs": 34151
       },
       "id": 21,
-      "durationMs": 668
+      "durationMs": 702
     },
     {
       "kind": "screenshot",
       "label": "history-mcs-note",
-      "startMs": 40040,
-      "endMs": 40293,
+      "startMs": 40343,
+      "endMs": 40559,
       "data": {
         "slug": "history-mcs-note",
         "narrative": "MCS badge and syntax-highlighted sed script in the Commit Inspector Notes tab.",
@@ -645,13 +645,13 @@
         "index": 3
       },
       "id": 22,
-      "durationMs": 253
+      "durationMs": 216
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 40293,
-      "endMs": 50053,
+      "startMs": 40559,
+      "endMs": 50319,
       "durationMs": 9760,
       "data": {
         "cueIndex": 4,
@@ -664,8 +664,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 41244,
-      "endMs": 41859,
+      "startMs": 41527,
+      "endMs": 42144,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -690,16 +690,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 40293
+        "glideStartMs": 40559
       },
       "id": 24,
-      "durationMs": 615
+      "durationMs": 617
     },
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 42915,
-      "endMs": 43464,
+      "startMs": 43185,
+      "endMs": 43688,
       "point": {
         "x": 140,
         "y": 327.3,
@@ -722,16 +722,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 41860
+        "glideStartMs": 42144
       },
       "id": 25,
-      "durationMs": 549
+      "durationMs": 503
     },
     {
       "kind": "click",
       "label": "Clear output",
-      "startMs": 44152,
-      "endMs": 44518,
+      "startMs": 44363,
+      "endMs": 44728,
       "point": {
         "x": 1360.4,
         "y": 97.5,
@@ -754,16 +754,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 43464
+        "glideStartMs": 43688
       },
       "id": 26,
-      "durationMs": 366
+      "durationMs": 365
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 45235,
-      "endMs": 45423,
+      "startMs": 45454,
+      "endMs": 45645,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -786,16 +786,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 44535
+        "glideStartMs": 44745
       },
       "id": 27,
-      "durationMs": 188
+      "durationMs": 191
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 45423,
-      "endMs": 46422,
+      "startMs": 45645,
+      "endMs": 46635,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -820,13 +820,13 @@
         "text": "git mcs split HEAD"
       },
       "id": 28,
-      "durationMs": 999
+      "durationMs": 990
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 47084,
-      "endMs": 47402,
+      "startMs": 47301,
+      "endMs": 47621,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -850,16 +850,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 46422
+        "glideStartMs": 46635
       },
       "id": 29,
-      "durationMs": 318
+      "durationMs": 320
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 50511,
-      "endMs": 58911,
+      "startMs": 50778,
+      "endMs": 59178,
       "durationMs": 8400,
       "data": {
         "cueIndex": 5,
@@ -872,8 +872,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 51205,
-      "endMs": 51722,
+      "startMs": 51476,
+      "endMs": 52005,
       "point": {
         "x": 136.3,
         "y": 28.5,
@@ -898,16 +898,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 50511
+        "glideStartMs": 50779
       },
       "id": 31,
-      "durationMs": 517
+      "durationMs": 529
     },
     {
       "kind": "click",
       "label": "History",
-      "startMs": 52584,
-      "endMs": 53215,
+      "startMs": 52822,
+      "endMs": 53461,
       "point": {
         "x": 140,
         "y": 117.3,
@@ -930,16 +930,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 51723
+        "glideStartMs": 52006
       },
       "id": 32,
-      "durationMs": 631
+      "durationMs": 639
     },
     {
       "kind": "click",
       "label": "Bulk rename git-untangle to git-untangle-suite across docs [mcs:residual] MCS-Sp",
-      "startMs": 54127,
-      "endMs": 54709,
+      "startMs": 54418,
+      "endMs": 55025,
       "point": {
         "x": 495.3,
         "y": 218,
@@ -963,16 +963,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 53237
+        "glideStartMs": 53492
       },
       "id": 33,
-      "durationMs": 582
+      "durationMs": 607
     },
     {
       "kind": "click",
       "label": "Files 1",
-      "startMs": 55605,
-      "endMs": 56180,
+      "startMs": 55914,
+      "endMs": 56486,
       "point": {
         "x": 1077.6,
         "y": 173.3,
@@ -997,16 +997,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 54709
+        "glideStartMs": 55025
       },
       "id": 34,
-      "durationMs": 575
+      "durationMs": 572
     },
     {
       "kind": "click",
       "label": "README.md M",
-      "startMs": 57051,
-      "endMs": 57720,
+      "startMs": 57352,
+      "endMs": 58067,
       "point": {
         "x": 1195.3,
         "y": 255,
@@ -1029,16 +1029,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 56180
+        "glideStartMs": 56487
       },
       "id": 35,
-      "durationMs": 669
+      "durationMs": 715
     },
     {
       "kind": "click",
       "label": "Next change",
-      "startMs": 58744,
-      "endMs": 59430,
+      "startMs": 59145,
+      "endMs": 59797,
       "point": {
         "x": 1195.2,
         "y": 585.5,
@@ -1062,16 +1062,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 57744
+        "glideStartMs": 58090
       },
       "id": 36,
-      "durationMs": 686
+      "durationMs": 652
     },
     {
       "kind": "click",
       "label": "Details",
-      "startMs": 60346,
-      "endMs": 60827,
+      "startMs": 60747,
+      "endMs": 61254,
       "point": {
         "x": 1013.7,
         "y": 173.3,
@@ -1096,16 +1096,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 59430
+        "glideStartMs": 59797
       },
       "id": 37,
-      "durationMs": 481
+      "durationMs": 507
     },
     {
       "kind": "screenshot",
       "label": "mcs-split-residual",
-      "startMs": 60847,
-      "endMs": 61059,
+      "startMs": 61270,
+      "endMs": 61541,
       "data": {
         "slug": "mcs-split-residual",
         "narrative": "Isolated mcs:residual commit showing only the single hand-edited line in README.md.",
@@ -1113,13 +1113,13 @@
         "index": 4
       },
       "id": 38,
-      "durationMs": 212
+      "durationMs": 271
     },
     {
       "kind": "narration",
       "label": "cue-6",
-      "startMs": 61059,
-      "endMs": 71219,
+      "startMs": 61541,
+      "endMs": 71701,
       "durationMs": 10160,
       "data": {
         "cueIndex": 6,
@@ -1132,8 +1132,8 @@
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · GitScope",
-      "startMs": 72011,
-      "endMs": 75898,
+      "startMs": 72500,
+      "endMs": 76386,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -1161,7 +1161,7 @@
         }
       },
       "id": 40,
-      "durationMs": 3887
+      "durationMs": 3886
     }
   ]
 }

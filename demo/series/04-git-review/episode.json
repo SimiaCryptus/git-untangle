@@ -3,7 +3,7 @@
   "slug": "04-git-review",
   "title": "Episode 4 — Git-Native Code Reviews Stored in Git Notes (git review)",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T11:33:25.416Z",
+  "generatedAt": "2026-12-10T14:09:17.760Z",
   "theme": "highContrast",
   "stats": {
     "sectionsTotal": 1,
@@ -18,7 +18,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 66.84,
+    "durationSec": 66.88,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",
@@ -30,22 +30,22 @@
         {
           "kind": "command",
           "text": "git review start api-audit",
-          "output": "Started review session 'api-audit' (refs/notes/review/api-audit.json) at ce6969967b5b\nActive review session: api-audit"
+          "output": "Started review session 'api-audit' (refs/notes/review/api-audit.json) at 4060c6a66405\nActive review session: api-audit"
         },
         {
           "kind": "command",
           "text": "git review add -p README.md --span 1:1-3:1 -m \"Confirm suite name is updated in the main heading.\"",
-          "output": "Added comment 7b94c7dd-a00a-4c39-a1a6-57b8fbd6b20f in session 'api-audit' on ce6969967b5b README.md:L1:1–L3:1 (modified)"
+          "output": "Added comment 063b5283-3b1b-4065-b8ad-081661163579 in session 'api-audit' on 4060c6a66405 README.md:L1:1–L3:1 (modified)"
         },
         {
           "kind": "command",
           "text": "git review add -p docs/scope-walkthrough.md --span 1:1-4:1 -m \"Walkthrough steps match the current CLI.\"",
-          "output": "Added comment fab3417c-d8bc-4575-97be-1b963d440671 in session 'api-audit' on ce6969967b5b docs/scope-walkthrough.md:L1:1–L4:1 (modified)"
+          "output": "Added comment 6baf3a01-a9ac-4523-be9c-c948a7c08e4e in session 'api-audit' on 4060c6a66405 docs/scope-walkthrough.md:L1:1–L4:1 (modified)"
         },
         {
           "kind": "command",
           "text": "git review verify",
-          "output": "OK    api-audit  ce6969967b5b  refs/notes/review/api-audit.json\n\nChecked 1 note(s): 0 error(s)."
+          "output": "OK    api-audit  4060c6a66405  refs/notes/review/api-audit.json\n\nChecked 1 note(s): 0 error(s)."
         },
         {
           "kind": "screenshot",
@@ -66,7 +66,7 @@
           "alt": "History view showing active review banner and persisted review notes."
         }
       ],
-      "durationMs": 66440
+      "durationMs": 66495
     }
   ]
 }

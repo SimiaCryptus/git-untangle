@@ -2469,32 +2469,32 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
 
     // Commit 1 (baseline)
     fs::write(
-        r.join("math.rs"),
+        r.join("tools.rs"),
         "pub fn div(a: i32, b: i32) -> i32 {\n    if b == 0 { return 0; }\n    a / b\n}\n",
     )
     .unwrap();
     fs::write(r.join("helper.rs"), "pub const MAX_VAL: i32 = 100;\n").unwrap();
-    git(r, &["add", "math.rs", "helper.rs"]);
+    git(r, &["add", "tools.rs", "helper.rs"]);
     git(r, &["commit", "-m", "feat: add initial math and helper"]);
     let c1 = git(r, &["rev-parse", "HEAD"]);
 
-    // Commit 2 (introduces a bug in math.rs: removes zero check)
+    // Commit 2 (introduces a bug in tools.rs: removes zero check)
     fs::write(
-        r.join("math.rs"),
+        r.join("tools.rs"),
         "pub fn div(a: i32, b: i32) -> i32 {\n    a / b\n}\n",
     )
     .unwrap();
-    git(r, &["add", "math.rs"]);
+    git(r, &["add", "tools.rs"]);
     git(r, &["commit", "-m", "refactor: simplify div"]);
     let c2 = git(r, &["rev-parse", "HEAD"]);
 
-    // Commit 3 (HEAD: touches math.rs again)
+    // Commit 3 (HEAD: touches tools.rs again)
     fs::write(
-        r.join("math.rs"),
+        r.join("tools.rs"),
         "pub fn div(a: i32, b: i32) -> i32 {\n    // fast path\n    a / b\n}\n",
     )
     .unwrap();
-    git(r, &["add", "math.rs"]);
+    git(r, &["add", "tools.rs"]);
     git(r, &["commit", "-m", "docs: add comment to div"]);
     let c3 = git(r, &["rev-parse", "HEAD"]);
 
@@ -2557,7 +2557,7 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
             let envelope = if req_str.contains("custom-audit") {
                 if !has_tool_result {
                     assert!(
-                        req_str.contains("math.rs"),
+                        req_str.contains("tools.rs"),
                         "initial prompt must contain changed file list"
                     );
                     assert!(
@@ -2570,13 +2570,13 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
                                 "type": "tool_use",
                                 "id": "tu_rev2_patch",
                                 "name": "git_diff_patch",
-                                "input": { "path": "math.rs" }
+                                "input": { "path": "tools.rs" }
                             },
                             {
                                 "type": "tool_use",
                                 "id": "tu_rev2_before",
                                 "name": "git_diff_show_file",
-                                "input": { "path": "math.rs", "side": "before" }
+                                "input": { "path": "tools.rs", "side": "before" }
                             },
                             {
                                 "type": "tool_use",
@@ -2598,7 +2598,7 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
                             "id": "tu_rev2_comment",
                             "name": "review_add_comment",
                             "input": {
-                                "path": "math.rs",
+                                "path": "tools.rs",
                                 "start_line": 2,
                                 "end_line": 2,
                                 "side": "original",
@@ -2619,7 +2619,7 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
             } else if !has_tool_result {
                 // Test 1: HEAD vs HEAD^1
                 assert!(
-                    req_str.contains("math.rs"),
+                    req_str.contains("tools.rs"),
                     "initial prompt must contain file change list"
                 );
                 assert!(
@@ -2632,19 +2632,19 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
                             "type": "tool_use",
                             "id": "tu_rev1_patch",
                             "name": "git_diff_patch",
-                            "input": { "path": "math.rs" }
+                            "input": { "path": "tools.rs" }
                         },
                         {
                             "type": "tool_use",
                             "id": "tu_rev1_before",
                             "name": "git_diff_show_file",
-                            "input": { "path": "math.rs", "side": "before" }
+                            "input": { "path": "tools.rs", "side": "before" }
                         },
                         {
                             "type": "tool_use",
                             "id": "tu_rev1_after",
                             "name": "git_diff_show_file",
-                            "input": { "path": "math.rs", "side": "after" }
+                            "input": { "path": "tools.rs", "side": "after" }
                         }
                     ],
                     "stop_reason": "tool_use"
@@ -2660,7 +2660,7 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
                         "id": "tu_rev1_comment",
                         "name": "review_add_comment",
                         "input": {
-                            "path": "math.rs",
+                            "path": "tools.rs",
                             "start_line": 2,
                             "end_line": 3,
                             "side": "modified",
@@ -2673,7 +2673,7 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
                 serde_json::json!({
                     "content": [{
                         "type": "text",
-                        "text": "Review complete: added 1 comment on math.rs."
+                        "text": "Review complete: added 1 comment on tools.rs."
                     }],
                     "stop_reason": "end_turn"
                 })
@@ -2709,7 +2709,7 @@ fn test_git_chat_review_creates_review_via_mcp_and_warns_dirty() {
         stderr1.contains("warning: working tree is not clean"),
         "expected dirty working tree warning, got:\n{stderr1}"
     );
-    assert!(stdout1.contains("Review complete: added 1 comment on math.rs."));
+    assert!(stdout1.contains("Review complete: added 1 comment on tools.rs."));
 
     let expected_session = format!("review-{}", &c3[..7]);
     let note1 = git(

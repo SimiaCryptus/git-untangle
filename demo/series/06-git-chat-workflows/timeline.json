@@ -3,8 +3,8 @@
   "slug": "06-git-chat-workflows",
   "title": "Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit & Mergetool",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T11:35:39.073Z",
-  "clockOriginEpochMs": 1796902472926,
+  "generatedAt": "2026-12-10T14:11:32.066Z",
+  "clockOriginEpochMs": 1796911825267,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 61040,
-    "rawVideoDurationMs": 60520
+    "durationMs": 61400,
+    "rawVideoDurationMs": 60880
   },
   "segments": {
     "introSplash": {
       "startMs": 2,
-      "endMs": 2518,
-      "durationMs": 2516,
+      "endMs": 2506,
+      "durationMs": 2504,
       "label": "Everyday AI Git Workflows"
     },
     "gameplay": {
-      "startMs": 2518,
-      "endMs": 56698,
-      "durationMs": 54180,
+      "startMs": 2506,
+      "endMs": 57102,
+      "durationMs": 54596,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 56698,
-      "endMs": 60572,
-      "durationMs": 3874,
+      "startMs": 57102,
+      "endMs": 60970,
+      "durationMs": 3868,
       "label": "Explore git-untangle · GitScope"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 6: git chat log, diff, commit, and mergetool workflows",
         "status": "passed",
         "startMs": 0,
-        "endMs": 60573,
-        "durationMs": 60643
+        "endMs": 60971,
+        "durationMs": 61039
       }
     ]
   },
@@ -50,16 +50,16 @@
       "kind": "splash_intro",
       "label": "Everyday AI Git Workflows",
       "startMs": 2,
-      "endMs": 2518,
+      "endMs": 2506,
       "box": {
-        "x": 165.1,
-        "y": 305.5,
-        "width": 1109.7,
-        "height": 410.9,
-        "normX": 0.1147,
-        "normY": 0.3055,
-        "normWidth": 0.7706,
-        "normHeight": 0.4109
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.7,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
       },
       "data": {
         "badge": "Episode 6",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2516
+      "durationMs": 2504
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2940,
-      "endMs": 13340,
+      "startMs": 3417,
+      "endMs": 13817,
       "durationMs": 10400,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 13841,
-      "endMs": 24401,
+      "startMs": 14304,
+      "endMs": 24864,
       "durationMs": 10560,
       "data": {
         "cueIndex": 2,
@@ -107,8 +107,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 14781,
-      "endMs": 15368,
+      "startMs": 15213,
+      "endMs": 15836,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -133,16 +133,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 13841
+        "glideStartMs": 14304
       },
       "id": 4,
-      "durationMs": 587
+      "durationMs": 623
     },
     {
       "kind": "click",
       "label": "Chat",
-      "startMs": 16387,
-      "endMs": 16947,
+      "startMs": 16827,
+      "endMs": 17437,
       "point": {
         "x": 140,
         "y": 369.3,
@@ -165,16 +165,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15368
+        "glideStartMs": 15837
       },
       "id": 5,
-      "durationMs": 560
+      "durationMs": 610
     },
     {
       "kind": "click",
       "label": "History / Log git chat log Explore commit history, pickaxe search (-S/-G), blame",
-      "startMs": 17652,
-      "endMs": 18094,
+      "startMs": 18126,
+      "endMs": 18556,
       "point": {
         "x": 732.3,
         "y": 242.1,
@@ -198,16 +198,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 16956
+        "glideStartMs": 17447
       },
       "id": 6,
-      "durationMs": 442
+      "durationMs": 430
     },
     {
       "kind": "click",
       "label": "click",
-      "startMs": 18841,
-      "endMs": 19037,
+      "startMs": 19313,
+      "endMs": 19509,
       "point": {
         "x": 865,
         "y": 893.8,
@@ -229,7 +229,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 18119
+        "glideStartMs": 18574
       },
       "id": 7,
       "durationMs": 196
@@ -237,8 +237,8 @@
     {
       "kind": "type",
       "label": "type",
-      "startMs": 19037,
-      "endMs": 19988,
+      "startMs": 19509,
+      "endMs": 20458,
       "point": {
         "x": 865,
         "y": 893.8,
@@ -262,13 +262,13 @@
         "text": "openai::demo-model"
       },
       "id": 8,
-      "durationMs": 951
+      "durationMs": 949
     },
     {
       "kind": "click",
       "label": "click",
-      "startMs": 20709,
-      "endMs": 20904,
+      "startMs": 21210,
+      "endMs": 21409,
       "point": {
         "x": 865,
         "y": 748.3,
@@ -291,16 +291,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 20006
+        "glideStartMs": 20481
       },
       "id": 9,
-      "durationMs": 195
+      "durationMs": 199
     },
     {
       "kind": "type",
       "label": "type",
-      "startMs": 20904,
-      "endMs": 22872,
+      "startMs": 21409,
+      "endMs": 23370,
       "point": {
         "x": 865,
         "y": 1069.3,
@@ -325,13 +325,13 @@
         "text": "When was telemetry added and on which branch?"
       },
       "id": 10,
-      "durationMs": 1968
+      "durationMs": 1961
     },
     {
       "kind": "click",
       "label": "Start Chat Session",
-      "startMs": 23560,
-      "endMs": 24056,
+      "startMs": 24097,
+      "endMs": 24582,
       "point": {
         "x": 1317.3,
         "y": 874.5,
@@ -355,16 +355,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 22872
+        "glideStartMs": 23370
       },
       "id": 11,
-      "durationMs": 496
+      "durationMs": 485
     },
     {
       "kind": "screenshot",
       "label": "chat-log",
-      "startMs": 24869,
-      "endMs": 24987,
+      "startMs": 25329,
+      "endMs": 25453,
       "data": {
         "slug": "chat-log",
         "narrative": "GitScope Chat in History / Log mode answering codebase archaeology questions via MCP.",
@@ -372,13 +372,13 @@
         "index": 1
       },
       "id": 12,
-      "durationMs": 118
+      "durationMs": 124
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 24987,
-      "endMs": 33707,
+      "startMs": 25453,
+      "endMs": 34173,
       "durationMs": 8720,
       "data": {
         "cueIndex": 3,
@@ -391,8 +391,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 25658,
-      "endMs": 26173,
+      "startMs": 26126,
+      "endMs": 26643,
       "point": {
         "x": 127.9,
         "y": 28.5,
@@ -417,16 +417,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 24987
+        "glideStartMs": 25453
       },
       "id": 14,
-      "durationMs": 515
+      "durationMs": 517
     },
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 27028,
-      "endMs": 27535,
+      "startMs": 27501,
+      "endMs": 28008,
       "point": {
         "x": 140,
         "y": 327.3,
@@ -449,7 +449,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 26173
+        "glideStartMs": 26643
       },
       "id": 15,
       "durationMs": 507
@@ -457,8 +457,8 @@
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 28248,
-      "endMs": 28442,
+      "startMs": 28719,
+      "endMs": 28914,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -481,16 +481,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 27557
+        "glideStartMs": 28029
       },
       "id": 16,
-      "durationMs": 194
+      "durationMs": 195
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 28442,
-      "endMs": 31224,
+      "startMs": 28914,
+      "endMs": 31691,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -515,13 +515,13 @@
         "text": "git chat --model openai::demo-model --prompt \"Summarize this diff\" diff HEAD~2..HEAD"
       },
       "id": 17,
-      "durationMs": 2782
+      "durationMs": 2777
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 31883,
-      "endMs": 32198,
+      "startMs": 32360,
+      "endMs": 32683,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -545,16 +545,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 31224
+        "glideStartMs": 31691
       },
       "id": 18,
-      "durationMs": 315
+      "durationMs": 323
     },
     {
       "kind": "screenshot",
       "label": "terminal-chat-diff",
-      "startMs": 34168,
-      "endMs": 34319,
+      "startMs": 34638,
+      "endMs": 34767,
       "data": {
         "slug": "terminal-chat-diff",
         "narrative": "Scoped diff summary via git chat diff.",
@@ -562,13 +562,13 @@
         "index": 2
       },
       "id": 19,
-      "durationMs": 151
+      "durationMs": 129
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 34319,
-      "endMs": 42239,
+      "startMs": 34767,
+      "endMs": 42687,
       "durationMs": 7920,
       "data": {
         "cueIndex": 4,
@@ -581,8 +581,8 @@
     {
       "kind": "click",
       "label": "Clear output",
-      "startMs": 34984,
-      "endMs": 35348,
+      "startMs": 35438,
+      "endMs": 35805,
       "point": {
         "x": 1360.4,
         "y": 97.5,
@@ -605,16 +605,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 34319
+        "glideStartMs": 34767
       },
       "id": 21,
-      "durationMs": 364
+      "durationMs": 367
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 36041,
-      "endMs": 36224,
+      "startMs": 36509,
+      "endMs": 36690,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -637,16 +637,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 35368
+        "glideStartMs": 35823
       },
       "id": 22,
-      "durationMs": 183
+      "durationMs": 181
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 36224,
-      "endMs": 38392,
+      "startMs": 36690,
+      "endMs": 38856,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -671,13 +671,13 @@
         "text": "git chat --model openai::demo-model commit --dry-run"
       },
       "id": 23,
-      "durationMs": 2168
+      "durationMs": 2166
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 39031,
-      "endMs": 39345,
+      "startMs": 39500,
+      "endMs": 39813,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -701,16 +701,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 38392
+        "glideStartMs": 38856
       },
       "id": 24,
-      "durationMs": 314
+      "durationMs": 313
     },
     {
       "kind": "screenshot",
       "label": "terminal-chat-commit",
-      "startMs": 42703,
-      "endMs": 42840,
+      "startMs": 43153,
+      "endMs": 43282,
       "data": {
         "slug": "terminal-chat-commit",
         "narrative": "AI-drafted conventional commit message via git chat commit --dry-run.",
@@ -718,13 +718,13 @@
         "index": 3
       },
       "id": 25,
-      "durationMs": 137
+      "durationMs": 129
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 42840,
-      "endMs": 53000,
+      "startMs": 43282,
+      "endMs": 53442,
       "durationMs": 10160,
       "data": {
         "cueIndex": 5,
@@ -737,8 +737,8 @@
     {
       "kind": "click",
       "label": "Clear output",
-      "startMs": 43516,
-      "endMs": 43878,
+      "startMs": 43936,
+      "endMs": 44298,
       "point": {
         "x": 1360.4,
         "y": 97.5,
@@ -761,7 +761,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 42840
+        "glideStartMs": 43282
       },
       "id": 27,
       "durationMs": 362
@@ -769,8 +769,8 @@
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 44579,
-      "endMs": 44762,
+      "startMs": 44990,
+      "endMs": 45170,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -793,16 +793,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 43899
+        "glideStartMs": 44314
       },
       "id": 28,
-      "durationMs": 183
+      "durationMs": 180
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 44762,
-      "endMs": 46526,
+      "startMs": 45170,
+      "endMs": 46938,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -827,13 +827,13 @@
         "text": "git reset HEAD docs/release-checklist.md"
       },
       "id": 29,
-      "durationMs": 1764
+      "durationMs": 1768
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 47164,
-      "endMs": 47481,
+      "startMs": 47581,
+      "endMs": 47896,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -857,16 +857,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 46526
+        "glideStartMs": 46938
       },
       "id": 30,
-      "durationMs": 317
+      "durationMs": 315
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 48723,
-      "endMs": 48909,
+      "startMs": 49126,
+      "endMs": 49312,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -889,7 +889,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 48071
+        "glideStartMs": 48482
       },
       "id": 31,
       "durationMs": 186
@@ -897,8 +897,8 @@
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 48909,
-      "endMs": 50283,
+      "startMs": 49312,
+      "endMs": 50691,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -923,13 +923,13 @@
         "text": "git merge conflict/config-port"
       },
       "id": 32,
-      "durationMs": 1374
+      "durationMs": 1379
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 51016,
-      "endMs": 51349,
+      "startMs": 51411,
+      "endMs": 51743,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -953,16 +953,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 50283
+        "glideStartMs": 50691
       },
       "id": 33,
-      "durationMs": 333
+      "durationMs": 332
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 52040,
-      "endMs": 52220,
+      "startMs": 52438,
+      "endMs": 52620,
       "point": {
         "x": 693.5,
         "y": 628.8,
@@ -985,16 +985,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 51375
+        "glideStartMs": 51766
       },
       "id": 34,
-      "durationMs": 180
+      "durationMs": 182
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 52220,
-      "endMs": 55037,
+      "startMs": 52620,
+      "endMs": 55425,
       "point": {
         "x": 693.5,
         "y": 628.8,
@@ -1019,13 +1019,13 @@
         "text": "git chat --model openai::demo-model --prompt \"Resolve all conflicts and stage\" mergetool"
       },
       "id": 35,
-      "durationMs": 2817
+      "durationMs": 2805
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 55687,
-      "endMs": 55995,
+      "startMs": 56082,
+      "endMs": 56398,
       "point": {
         "x": 1346.9,
         "y": 628.8,
@@ -1049,16 +1049,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 55037
+        "glideStartMs": 55425
       },
       "id": 36,
-      "durationMs": 308
+      "durationMs": 316
     },
     {
       "kind": "screenshot",
       "label": "terminal-chat-mergetool",
-      "startMs": 56570,
-      "endMs": 56695,
+      "startMs": 56974,
+      "endMs": 57099,
       "data": {
         "slug": "terminal-chat-mergetool",
         "narrative": "MCP-driven merge conflict resolution via git chat mergetool.",
@@ -1071,8 +1071,8 @@
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · GitScope",
-      "startMs": 56698,
-      "endMs": 60572,
+      "startMs": 57102,
+      "endMs": 60970,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -1100,7 +1100,7 @@
         }
       },
       "id": 38,
-      "durationMs": 3874
+      "durationMs": 3868
     }
   ]
 }

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Episode 8 — Workspace Config, Hooks &amp; Deterministic LLM Replay</title>
-  <meta name="demo-duration" content="69.8s" />
+  <meta name="demo-duration" content="70.7s" />
   <meta name="demo-tts-provider" content="elevenlabs" />
   <meta name="demo-cue-count" content="4" />
   <meta name="demo-timeline" content="timeline.json" />
@@ -21,11 +21,11 @@
       </div>
       <h1>Episode 8 — Workspace Config, Hooks &amp; Deterministic LLM Replay</h1>
       <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-10T11:37:55.818Z</li>
+        <li><strong>Generated:</strong> 2026-12-10T14:13:50.236Z</li>
         <li><strong>Tests:</strong> 1/1 passed</li>
         <li><strong>Screenshots:</strong> 3</li>
         <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (69.8s, 4 cues via <code>elevenlabs</code>)</li>
+        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (70.7s, 4 cues via <code>elevenlabs</code>)</li>
         <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
       </ul>
     </div>
@@ -39,7 +39,7 @@
       <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
     </section>
     <section class="report-section">
-      <h2>1. Episode 8: GitScope Config UI, Git Hooks manager, and deterministic cassette replay <span class="status-badge passed">PASS (69.4s)</span></h2>
+      <h2>1. Episode 8: GitScope Config UI, Git Hooks manager, and deterministic cassette replay <span class="status-badge passed">PASS (70.3s)</span></h2>
         <figure class="screenshot-card">
           <figcaption>GitScope Config view displaying untangle.* settings and MCS tool allowlist.</figcaption>
           <img src="screenshots/01-config-view.png" alt="GitScope Config view displaying untangle.* settings and MCS tool allowlist." loading="lazy" />
@@ -55,13 +55,13 @@ untangle.mcsallowtools sed,awk,jq,ast-grep</code></pre>
         </div>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git untangle HEAD~1 --no-llm --record-llm /tmp/demo-cassette.jsonl</code></div>
-          <pre><code>[git-untangle] Analyzing a180994444 (c36baf10b0..a180994444)
+          <pre><code>[git-untangle] Analyzing 7be9439506 (7d5c576bb0..7be9439506)
 [git-untangle] Stage 1: parsed 3 file(s) into 3 change item(s)
 [git-untangle] Stage 2-3: built DAG with 3 operation(s) and 0 dependency edge(s)
 [git-untangle] Stage 4: verifying intermediate states with `cargo check --quiet`
 [git-untangle] Stage 4 verification: passed
-[git-untangle] Created branch `untangle/a180994444` (3 item commit(s), 1 merge commit(s))
-[git-untangle] Artifacts written to /tmp/git-scope-demo-fFlG5v/repo.git/worktrees/worktree/untangle/a180994444</code></pre>
+[git-untangle] Created branch `untangle/7be9439506` (3 item commit(s), 1 merge commit(s))
+[git-untangle] Artifacts written to /tmp/git-scope-demo-LJ506U/repo.git/worktrees/worktree/untangle/7be9439506</code></pre>
         </div>
         <figure class="screenshot-card">
           <figcaption>Verifying local untangle.* config and recording a deterministic cassette.</figcaption>

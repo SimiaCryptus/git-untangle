@@ -3,8 +3,8 @@
   "slug": "05-ai-code-review",
   "title": "Episode 5 — AI Code Reviews & Full-Codebase Audits (git chat review)",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T11:34:32.049Z",
-  "clockOriginEpochMs": 1796902405927,
+  "generatedAt": "2026-12-10T14:10:24.659Z",
+  "clockOriginEpochMs": 1796911758213,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 60960,
-    "rawVideoDurationMs": 60440
+    "durationMs": 61160,
+    "rawVideoDurationMs": 60640
   },
   "segments": {
     "introSplash": {
-      "startMs": 1,
-      "endMs": 2513,
-      "durationMs": 2512,
+      "startMs": 2,
+      "endMs": 2508,
+      "durationMs": 2506,
       "label": "AI Code Reviews & Audits"
     },
     "gameplay": {
-      "startMs": 2513,
-      "endMs": 56680,
-      "durationMs": 54167,
+      "startMs": 2508,
+      "endMs": 56795,
+      "durationMs": 54287,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 56680,
-      "endMs": 60551,
-      "durationMs": 3871,
+      "startMs": 56795,
+      "endMs": 60683,
+      "durationMs": 3888,
       "label": "Explore git-untangle · GitScope"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 5: AI code review via MCP tools, Reviews tab inspection, and chat handoff",
         "status": "passed",
         "startMs": 0,
-        "endMs": 60552,
-        "durationMs": 60618
+        "endMs": 60684,
+        "durationMs": 60751
       }
     ]
   },
@@ -49,12 +49,12 @@
     {
       "kind": "splash_intro",
       "label": "AI Code Reviews & Audits",
-      "startMs": 1,
-      "endMs": 2513,
+      "startMs": 2,
+      "endMs": 2508,
       "box": {
         "x": 166.1,
         "y": 308,
-        "width": 1107.8,
+        "width": 1107.7,
         "height": 410.2,
         "normX": 0.1154,
         "normY": 0.308,
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2512
+      "durationMs": 2506
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2937,
-      "endMs": 11257,
+      "startMs": 2927,
+      "endMs": 11247,
       "durationMs": 8320,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 11751,
-      "endMs": 20551,
+      "startMs": 11749,
+      "endMs": 20549,
       "durationMs": 8800,
       "data": {
         "cueIndex": 2,
@@ -107,8 +107,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 12662,
-      "endMs": 13279,
+      "startMs": 12727,
+      "endMs": 13342,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -133,16 +133,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 11751
+        "glideStartMs": 11750
       },
       "id": 4,
-      "durationMs": 617
+      "durationMs": 615
     },
     {
       "kind": "click",
       "label": "Chat",
-      "startMs": 14294,
-      "endMs": 14855,
+      "startMs": 14375,
+      "endMs": 14947,
       "point": {
         "x": 140,
         "y": 369.3,
@@ -165,16 +165,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 13280
+        "glideStartMs": 13342
       },
       "id": 5,
-      "durationMs": 561
+      "durationMs": 572
     },
     {
       "kind": "click",
       "label": "Code Review git chat review Perform a review, inspect or update comments, recoll",
-      "startMs": 15555,
-      "endMs": 15989,
+      "startMs": 15683,
+      "endMs": 16117,
       "point": {
         "x": 732.3,
         "y": 371.7,
@@ -198,7 +198,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 14865
+        "glideStartMs": 14963
       },
       "id": 6,
       "durationMs": 434
@@ -206,8 +206,8 @@
     {
       "kind": "click",
       "label": "click",
-      "startMs": 16708,
-      "endMs": 16913,
+      "startMs": 16860,
+      "endMs": 17063,
       "point": {
         "x": 607.5,
         "y": 541.3,
@@ -229,16 +229,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 16012
+        "glideStartMs": 16141
       },
       "id": 7,
-      "durationMs": 205
+      "durationMs": 203
     },
     {
       "kind": "type",
       "label": "type",
-      "startMs": 16913,
-      "endMs": 17705,
+      "startMs": 17063,
+      "endMs": 17850,
       "point": {
         "x": 607.5,
         "y": 541.3,
@@ -262,13 +262,13 @@
         "text": "ai-code-review"
       },
       "id": 8,
-      "durationMs": 792
+      "durationMs": 787
     },
     {
       "kind": "click",
       "label": "click",
-      "startMs": 18425,
-      "endMs": 18605,
+      "startMs": 18550,
+      "endMs": 18752,
       "point": {
         "x": 1122.5,
         "y": 541.3,
@@ -290,16 +290,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17724
+        "glideStartMs": 17871
       },
       "id": 9,
-      "durationMs": 180
+      "durationMs": 202
     },
     {
       "kind": "type",
       "label": "type",
-      "startMs": 18606,
-      "endMs": 19034,
+      "startMs": 18752,
+      "endMs": 19174,
       "point": {
         "x": 1122.5,
         "y": 541.3,
@@ -323,13 +323,13 @@
         "text": "HEAD"
       },
       "id": 10,
-      "durationMs": 428
+      "durationMs": 422
     },
     {
       "kind": "click",
       "label": "click",
-      "startMs": 19771,
-      "endMs": 19930,
+      "startMs": 19908,
+      "endMs": 20073,
       "point": {
         "x": 865,
         "y": 735.8,
@@ -351,16 +351,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19051
+        "glideStartMs": 19197
       },
       "id": 11,
-      "durationMs": 159
+      "durationMs": 165
     },
     {
       "kind": "type",
       "label": "type",
-      "startMs": 19930,
-      "endMs": 20874,
+      "startMs": 20073,
+      "endMs": 21009,
       "point": {
         "x": 865,
         "y": 735.8,
@@ -384,13 +384,13 @@
         "text": "openai::demo-model"
       },
       "id": 12,
-      "durationMs": 944
+      "durationMs": 936
     },
     {
       "kind": "click",
       "label": "click",
-      "startMs": 21593,
-      "endMs": 21799,
+      "startMs": 21753,
+      "endMs": 21919,
       "point": {
         "x": 865,
         "y": 890.3,
@@ -413,16 +413,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 20895
+        "glideStartMs": 21030
       },
       "id": 13,
-      "durationMs": 206
+      "durationMs": 166
     },
     {
       "kind": "type",
       "label": "type",
-      "startMs": 21799,
-      "endMs": 24213,
+      "startMs": 21919,
+      "endMs": 24314,
       "point": {
         "x": 865,
         "y": 911.3,
@@ -447,13 +447,13 @@
         "text": "Review HEAD against our rubric and attach inline comments."
       },
       "id": 14,
-      "durationMs": 2414
+      "durationMs": 2395
     },
     {
       "kind": "click",
       "label": "Start Chat Session",
-      "startMs": 24916,
-      "endMs": 25404,
+      "startMs": 25045,
+      "endMs": 25526,
       "point": {
         "x": 1317.3,
         "y": 874.5,
@@ -477,16 +477,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 24213
+        "glideStartMs": 24314
       },
       "id": 15,
-      "durationMs": 488
+      "durationMs": 481
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 25404,
-      "endMs": 34204,
+      "startMs": 25526,
+      "endMs": 34326,
       "durationMs": 8800,
       "data": {
         "cueIndex": 3,
@@ -499,8 +499,8 @@
     {
       "kind": "screenshot",
       "label": "chat-ai-review",
-      "startMs": 34676,
-      "endMs": 34795,
+      "startMs": 34792,
+      "endMs": 34918,
       "data": {
         "slug": "chat-ai-review",
         "narrative": "GitScope Chat executing MCP review tools and persisting inline comments.",
@@ -508,13 +508,13 @@
         "index": 1
       },
       "id": 17,
-      "durationMs": 119
+      "durationMs": 126
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 34795,
-      "endMs": 43355,
+      "startMs": 34918,
+      "endMs": 43478,
       "durationMs": 8560,
       "data": {
         "cueIndex": 4,
@@ -527,8 +527,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 35476,
-      "endMs": 35997,
+      "startMs": 35589,
+      "endMs": 36114,
       "point": {
         "x": 127.9,
         "y": 28.5,
@@ -553,16 +553,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 34796
+        "glideStartMs": 34919
       },
       "id": 19,
-      "durationMs": 521
+      "durationMs": 525
     },
     {
       "kind": "click",
       "label": "Reviews",
-      "startMs": 36909,
-      "endMs": 37442,
+      "startMs": 37012,
+      "endMs": 37533,
       "point": {
         "x": 140,
         "y": 159.3,
@@ -585,16 +585,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 35998
+        "glideStartMs": 36114
       },
       "id": 20,
-      "durationMs": 533
+      "durationMs": 521
     },
     {
       "kind": "click",
       "label": "ai-code-review 2 comments · 1 commit",
-      "startMs": 38177,
-      "endMs": 38688,
+      "startMs": 38291,
+      "endMs": 38831,
       "point": {
         "x": 175.1,
         "y": 195.9,
@@ -618,16 +618,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 37462
+        "glideStartMs": 37553
       },
       "id": 21,
-      "durationMs": 511
+      "durationMs": 540
     },
     {
       "kind": "click",
       "label": "AI Review: Documentation branding is consistent; consider linking the Reviews ta",
-      "startMs": 39429,
-      "endMs": 40053,
+      "startMs": 39580,
+      "endMs": 40210,
       "point": {
         "x": 559.4,
         "y": 412,
@@ -651,16 +651,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 38698
+        "glideStartMs": 38842
       },
       "id": 22,
-      "durationMs": 624
+      "durationMs": 630
     },
     {
       "kind": "screenshot",
       "label": "reviews-ai-findings",
-      "startMs": 43826,
-      "endMs": 44001,
+      "startMs": 43949,
+      "endMs": 44127,
       "data": {
         "slug": "reviews-ai-findings",
         "narrative": "Reviews tab displaying AI-authored comments with live Monaco preview.",
@@ -668,13 +668,13 @@
         "index": 2
       },
       "id": 23,
-      "durationMs": 175
+      "durationMs": 178
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 44001,
-      "endMs": 56081,
+      "startMs": 44127,
+      "endMs": 56207,
       "durationMs": 12080,
       "data": {
         "cueIndex": 5,
@@ -687,8 +687,8 @@
     {
       "kind": "click",
       "label": "Chat about this review",
-      "startMs": 44731,
-      "endMs": 45332,
+      "startMs": 44844,
+      "endMs": 45448,
       "point": {
         "x": 175.1,
         "y": 815.5,
@@ -712,16 +712,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 44001
+        "glideStartMs": 44127
       },
       "id": 25,
-      "durationMs": 601
+      "durationMs": 604
     },
     {
       "kind": "screenshot",
       "label": "chat-about-review",
-      "startMs": 56549,
-      "endMs": 56674,
+      "startMs": 56671,
+      "endMs": 56790,
       "data": {
         "slug": "chat-about-review",
         "narrative": "One-click handoff from Reviews tab back into Chat.",
@@ -729,13 +729,13 @@
         "index": 3
       },
       "id": 26,
-      "durationMs": 125
+      "durationMs": 119
     },
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · GitScope",
-      "startMs": 56680,
-      "endMs": 60551,
+      "startMs": 56795,
+      "endMs": 60683,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -763,7 +763,7 @@
         }
       },
       "id": 27,
-      "durationMs": 3871
+      "durationMs": 3888
     }
   ]
 }

@@ -3,7 +3,7 @@
   "slug": "03-git-mcs",
   "title": "Episode 3 — Compressing Bulk Refactors with Minimum Change Scripts (git mcs)",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T11:32:12.755Z",
+  "generatedAt": "2026-12-10T14:08:04.643Z",
   "theme": "highContrast",
   "stats": {
     "sectionsTotal": 1,
@@ -18,7 +18,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 76.36,
+    "durationSec": 76.84,
     "cueCount": 6
   },
   "timelineRelPath": "timeline.json",
@@ -36,17 +36,17 @@
         {
           "kind": "command",
           "text": "git mcs HEAD --model openai::demo-model",
-          "output": "AI Cost Report (git-mcs):\n  Model: openai::demo-model (2 calls)\n  Tokens: 240 input + 160 output = 400 total\n  Estimated cost: unknown (unrecognized model pricing)\n[git-mcs] 9b5664cbbd (82d25db79e..9b5664cbbd): baseline=17479 -> body=162 + residual=133 = total=295 (1.7%) [verified]"
+          "output": "AI Cost Report (git-mcs):\n  Model: openai::demo-model (2 calls)\n  Tokens: 240 input + 160 output = 400 total\n  Estimated cost: unknown (unrecognized model pricing)\n[git-mcs] 5bc33be770 (1e4b353585..5bc33be770): baseline=17479 -> body=162 + residual=133 = total=295 (1.7%) [verified]"
         },
         {
           "kind": "command",
           "text": "git mcs show HEAD --stats",
-          "output": "commit:   9b5664cbbdd24379faaf22670a81a622a9e7253b\nbase:     82d25db79e6be2b6e811281a0738a96bab4299c1\nmetric:   bytes\nbaseline: 17479\nbody:     162\nresidual: 133\ntotal:    295\nratio:    0.0169\ntools:    sed,mv\nmodel:    openai::demo-model"
+          "output": "commit:   5bc33be770c299286f8caadc93fbfc4a57f6d053\nbase:     1e4b35358502bd6ffdec3cffc94b5a01d30a84d8\nmetric:   bytes\nbaseline: 17479\nbody:     162\nresidual: 133\ntotal:    295\nratio:    0.0169\ntools:    sed,mv\nmodel:    openai::demo-model"
         },
         {
           "kind": "command",
           "text": "git mcs verify HEAD",
-          "output": "OK: MCS note for 9b5664cbbd verified exact tree 540be6e510"
+          "output": "OK: MCS note for 5bc33be770 verified exact tree ac34eb515b"
         },
         {
           "kind": "screenshot",
@@ -63,7 +63,7 @@
         {
           "kind": "command",
           "text": "git mcs split HEAD",
-          "output": "9b5664cbbd  SPLIT    body=cc07331da7 -> residual=a2cc6c8279  Bulk rename git-untangle to git-untangle-suite across docs"
+          "output": "5bc33be770  SPLIT    body=b235fcc34a -> residual=89e85f4dc7  Bulk rename git-untangle to git-untangle-suite across docs"
         },
         {
           "kind": "screenshot",
@@ -72,7 +72,7 @@
           "alt": "Isolated mcs:residual commit showing only the single hand-edited line in README.md."
         }
       ],
-      "durationMs": 75964
+      "durationMs": 76453
     }
   ]
 }

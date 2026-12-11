@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T11:37:56.391Z",
+  "generatedAt": "2026-12-10T14:13:50.841Z",
   "episodes": [
     {
       "slug": "01-gitscope-workspace",
       "title": "Episode 1 — Meet GitScope: Dockable Visual Git Inspection",
       "duration": "52.6s",
-      "durationSec": 52.6,
+      "durationSec": 52.64,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -20,8 +20,8 @@
     {
       "slug": "02-git-untangle",
       "title": "Episode 2 — Untangling a Monster Commit with git untangle",
-      "duration": "64.3s",
-      "durationSec": 64.28,
+      "duration": "64.2s",
+      "durationSec": 64.16,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -34,8 +34,8 @@
     {
       "slug": "03-git-mcs",
       "title": "Episode 3 — Compressing Bulk Refactors with Minimum Change Scripts (git mcs)",
-      "duration": "76.4s",
-      "durationSec": 76.36,
+      "duration": "76.8s",
+      "durationSec": 76.84,
       "provider": "elevenlabs",
       "cueCount": 6,
       "hasVideo": true,
@@ -48,8 +48,8 @@
     {
       "slug": "04-git-review",
       "title": "Episode 4 — Git-Native Code Reviews Stored in Git Notes (git review)",
-      "duration": "66.8s",
-      "durationSec": 66.84,
+      "duration": "66.9s",
+      "durationSec": 66.88,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -62,8 +62,8 @@
     {
       "slug": "05-ai-code-review",
       "title": "Episode 5 — AI Code Reviews & Full-Codebase Audits (git chat review)",
-      "duration": "61.0s",
-      "durationSec": 60.96,
+      "duration": "61.2s",
+      "durationSec": 61.16,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -76,8 +76,8 @@
     {
       "slug": "06-git-chat-workflows",
       "title": "Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit & Mergetool",
-      "duration": "61.0s",
-      "durationSec": 61.04,
+      "duration": "61.4s",
+      "durationSec": 61.4,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -104,8 +104,8 @@
     {
       "slug": "08-config-hooks-replay",
       "title": "Episode 8 — Workspace Config, Hooks & Deterministic LLM Replay",
-      "duration": "69.8s",
-      "durationSec": 69.76,
+      "duration": "70.7s",
+      "durationSec": 70.68,
       "provider": "elevenlabs",
       "cueCount": 4,
       "hasVideo": true,

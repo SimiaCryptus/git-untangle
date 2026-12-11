@@ -1,7 +1,7 @@
 {
   "version": 1,
   "historyId": "d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8",
-  "currentRevision": "5baa9cf1-541d-470f-84dc-a5838a3ad5b7",
+  "currentRevision": "10239394-5024-4ec0-983c-0d092ecdb32d",
   "pendingChanges": false,
   "files": {
     "build-composition.mjs": {
@@ -113,8 +113,8 @@
       "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/15/15e006f637cf9e8a47fc53ca93dc786cd763497005be11b394634bd0d29ce768"
     },
     "index.html": {
-      "hash": "270417f9cdfe8dc92536939ed8a148629c461087e2e32c54cb7b65e37b1d990c",
-      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/27/270417f9cdfe8dc92536939ed8a148629c461087e2e32c54cb7b65e37b1d990c"
+      "hash": "56b9df2df6e8eea6ff02851e25194f96dc498be30a3e64b5adf9417c64f2cbc3",
+      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/56/56b9df2df6e8eea6ff02851e25194f96dc498be30a3e64b5adf9417c64f2cbc3"
     },
     "render.sh": {
       "hash": "cf11979c68eedffd8db6c96bf31e6d705b4e26a89cd553c4f06002eb9bc092da",
@@ -125,36 +125,36 @@
       "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/dc/dc23e26721db395d92698a8c988868dc542eb6af0bcd896611777f1a0776ff89"
     },
     "assets/clips/01-gitscope-workspace.mp4": {
-      "hash": "870cd9c56e8f2e6dbbd071eeec6878c698575bdbecbf8e352ee42c1bca9112a2",
-      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/87/870cd9c56e8f2e6dbbd071eeec6878c698575bdbecbf8e352ee42c1bca9112a2"
+      "hash": "3fd3dd863e43c704688926fb790e068aad1d3d81593ff8bc3b7ed5d159011d42",
+      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/3f/3fd3dd863e43c704688926fb790e068aad1d3d81593ff8bc3b7ed5d159011d42"
     },
     "assets/clips/02-git-untangle.mp4": {
-      "hash": "5990c54988629d327e7f852deaeb41a154ad8b89ad96f0a904010ac0e53332c9",
-      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/59/5990c54988629d327e7f852deaeb41a154ad8b89ad96f0a904010ac0e53332c9"
+      "hash": "08f2fa4880d6c5a32195b09458e4d1948b1809efc9d8e2fb14c4168677156711",
+      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/08/08f2fa4880d6c5a32195b09458e4d1948b1809efc9d8e2fb14c4168677156711"
     },
     "assets/clips/03-git-mcs.mp4": {
-      "hash": "2c33318bf3e7b21278dd5fb9ddd02d8dba48c0e9c5fdf44afe4ca7eadf8002bb",
-      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/2c/2c33318bf3e7b21278dd5fb9ddd02d8dba48c0e9c5fdf44afe4ca7eadf8002bb"
+      "hash": "ac75b09c5b03366d5797233f435276edcaad5a3632e469f88e150de1550d8653",
+      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/ac/ac75b09c5b03366d5797233f435276edcaad5a3632e469f88e150de1550d8653"
     },
     "assets/clips/04-git-review.mp4": {
-      "hash": "3c5499af2246a559d4300444f3261811f08303ab15b97a6fead44dfa5f087f84",
-      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/3c/3c5499af2246a559d4300444f3261811f08303ab15b97a6fead44dfa5f087f84"
+      "hash": "77fbd4c89e3223a4d4d004f3e74032db1b10691f67f577548557442e10a40c3d",
+      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/77/77fbd4c89e3223a4d4d004f3e74032db1b10691f67f577548557442e10a40c3d"
     },
     "assets/clips/05-ai-code-review.mp4": {
-      "hash": "3b7c688cc3a032237d5480389cc5d95f661b047c4fac3786d9728b5480ed2fc1",
-      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/3b/3b7c688cc3a032237d5480389cc5d95f661b047c4fac3786d9728b5480ed2fc1"
+      "hash": "a754629fc50c5ad039f3c02b0b773065ba7b26e87518bf522cbc5032a5a3c6ce",
+      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/a7/a754629fc50c5ad039f3c02b0b773065ba7b26e87518bf522cbc5032a5a3c6ce"
     },
     "assets/clips/06-git-chat-workflows.mp4": {
-      "hash": "55c4d4422d3993b27bd79640c3c86ceae5193119de7a36ccc0d4f38e8ac6381a",
-      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/55/55c4d4422d3993b27bd79640c3c86ceae5193119de7a36ccc0d4f38e8ac6381a"
+      "hash": "99baeaae5b32cdbc3665eb9f55687243ee1087cfce446bcdc0bdab1c0fc30f29",
+      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/99/99baeaae5b32cdbc3665eb9f55687243ee1087cfce446bcdc0bdab1c0fc30f29"
     },
     "assets/clips/07-git-mcp.mp4": {
-      "hash": "a10737cd1ddbdf302147637eb95cb9940254d5c447e3dc289ec955d847cb0854",
-      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/a1/a10737cd1ddbdf302147637eb95cb9940254d5c447e3dc289ec955d847cb0854"
+      "hash": "01393420cd2daa931d3efefab13cbc5c7e0759168b6ebc036e34ac44d2179bfe",
+      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/01/01393420cd2daa931d3efefab13cbc5c7e0759168b6ebc036e34ac44d2179bfe"
     },
     "assets/clips/08-config-hooks-replay.mp4": {
-      "hash": "62e0ee656c5cb4c5fa6658d06fd09816ea60be3883533a7d04dd13215052950c",
-      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/62/62e0ee656c5cb4c5fa6658d06fd09816ea60be3883533a7d04dd13215052950c"
+      "hash": "72b8a5791740f9749dbcc60b7ddb1e5c8ca3296e1f517cd4863b94befd44e056",
+      "content": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/72/72b8a5791740f9749dbcc60b7ddb1e5c8ca3296e1f517cd4863b94befd44e056"
     }
   },
   "revisions": {
@@ -474,12 +474,59 @@
           "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/27/270417f9cdfe8dc92536939ed8a148629c461087e2e32c54cb7b65e37b1d990c"
         }
       }
+    },
+    "10239394-5024-4ec0-983c-0d092ecdb32d": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1796912033188,
+      "endedAt": 1796912033815,
+      "files": {
+        "assets/clips/01-gitscope-workspace.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/87/870cd9c56e8f2e6dbbd071eeec6878c698575bdbecbf8e352ee42c1bca9112a2",
+          "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/3f/3fd3dd863e43c704688926fb790e068aad1d3d81593ff8bc3b7ed5d159011d42"
+        },
+        "assets/clips/02-git-untangle.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/59/5990c54988629d327e7f852deaeb41a154ad8b89ad96f0a904010ac0e53332c9",
+          "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/08/08f2fa4880d6c5a32195b09458e4d1948b1809efc9d8e2fb14c4168677156711"
+        },
+        "assets/clips/03-git-mcs.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/2c/2c33318bf3e7b21278dd5fb9ddd02d8dba48c0e9c5fdf44afe4ca7eadf8002bb",
+          "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/ac/ac75b09c5b03366d5797233f435276edcaad5a3632e469f88e150de1550d8653"
+        },
+        "assets/clips/04-git-review.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/3c/3c5499af2246a559d4300444f3261811f08303ab15b97a6fead44dfa5f087f84",
+          "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/77/77fbd4c89e3223a4d4d004f3e74032db1b10691f67f577548557442e10a40c3d"
+        },
+        "assets/clips/05-ai-code-review.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/3b/3b7c688cc3a032237d5480389cc5d95f661b047c4fac3786d9728b5480ed2fc1",
+          "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/a7/a754629fc50c5ad039f3c02b0b773065ba7b26e87518bf522cbc5032a5a3c6ce"
+        },
+        "assets/clips/06-git-chat-workflows.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/55/55c4d4422d3993b27bd79640c3c86ceae5193119de7a36ccc0d4f38e8ac6381a",
+          "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/99/99baeaae5b32cdbc3665eb9f55687243ee1087cfce446bcdc0bdab1c0fc30f29"
+        },
+        "assets/clips/07-git-mcp.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/a1/a10737cd1ddbdf302147637eb95cb9940254d5c447e3dc289ec955d847cb0854",
+          "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/01/01393420cd2daa931d3efefab13cbc5c7e0759168b6ebc036e34ac44d2179bfe"
+        },
+        "assets/clips/08-config-hooks-replay.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/62/62e0ee656c5cb4c5fa6658d06fd09816ea60be3883533a7d04dd13215052950c",
+          "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/72/72b8a5791740f9749dbcc60b7ddb1e5c8ca3296e1f517cd4863b94befd44e056"
+        },
+        "index.html": {
+          "before": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/27/270417f9cdfe8dc92536939ed8a148629c461087e2e32c54cb7b65e37b1d990c",
+          "after": "/home/andrew/.cache/hyperframes/history/d8bf5840-94a1-455f-b7a4-2bcd88d0b5d8/blobs/56/56b9df2df6e8eea6ff02851e25194f96dc498be30a3e64b5adf9417c64f2cbc3"
+        }
+      }
     }
   },
   "checks": {
     "latest": {
-      "revision": "5baa9cf1-541d-470f-84dc-a5838a3ad5b7",
-      "id": "b2ce89f7-29b2-4e86-b97c-76ce6ed2ace6"
+      "revision": "10239394-5024-4ec0-983c-0d092ecdb32d",
+      "id": "251fdbd9-2a74-4056-a9aa-492f6608f9bc"
     },
     "revisions": {
       "fae9e259-2c51-4f66-b571-68623d501261": [
@@ -524,7 +571,6 @@
         {
           "id": "d425a06d-63d8-404c-ae90-27771980f8a8",
           "scope": "project",
-          "report": "/home/andrew/code/cognotik-sites/Tools/tools/git-untangle/demo/main-video/.hyperframes/artifacts/checks/d425a06d-63d8-404c-ae90-27771980f8a8.json",
           "metadata": {
             "ok": true,
             "browserSkipped": false,
@@ -554,7 +600,9 @@
           "revision": "58844e1f-d46b-489b-9c94-55d7c2b1061d",
           "inputFingerprint": "502a38df29341c57da24c180d4a036d83c3086c9d064e245e592fd022ff8bcbe",
           "inputScope": "local-project-files",
-          "attribution": "recorded-revision"
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "26b05cf9-bef8-4433-be5c-132974c6f510"
         }
       ],
       "5baa9cf1-541d-470f-84dc-a5838a3ad5b7": [
@@ -590,6 +638,43 @@
           "contentHash": "59bae9e871b87925766c0d2d3df26d086d06595cf34aed20e84c568806dfad45",
           "revision": "5baa9cf1-541d-470f-84dc-a5838a3ad5b7",
           "inputFingerprint": "57995419b88818729df698b333d610dbb641fdaf15be09f2fd58ffcd44b52f81",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "10239394-5024-4ec0-983c-0d092ecdb32d": [
+        {
+          "id": "251fdbd9-2a74-4056-a9aa-492f6608f9bc",
+          "scope": "project",
+          "report": "/home/andrew/code/cognotik-sites/Tools/tools/git-untangle/demo/main-video/.hyperframes/artifacts/checks/251fdbd9-2a74-4056-a9aa-492f6608f9bc.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1796912045563,
+          "contentHash": "59bae9e871b87925766c0d2d3df26d086d06595cf34aed20e84c568806dfad45",
+          "revision": "10239394-5024-4ec0-983c-0d092ecdb32d",
+          "inputFingerprint": "1ef2f7cdf1a991fd0d8581e2457581b5b2998cf50aa676148fc0c5471b5268e1",
           "inputScope": "local-project-files",
           "attribution": "recorded-revision"
         }
@@ -634,10 +719,7 @@
     ]
   },
   "snapshots": {
-    "latest": {
-      "revision": "58844e1f-d46b-489b-9c94-55d7c2b1061d",
-      "id": "0b5231b0-2a8f-4b7c-808c-a8cb0d606a55-3"
-    },
+    "latest": null,
     "revisions": {
       "fae9e259-2c51-4f66-b571-68623d501261": [
         {
@@ -750,7 +832,6 @@
         {
           "scope": "full",
           "id": "0b5231b0-2a8f-4b7c-808c-a8cb0d606a55-0",
-          "image": "/home/andrew/code/cognotik-sites/Tools/tools/git-untangle/demo/main-video/.hyperframes/artifacts/snapshots/d12e16f8-5aa2-4319-89ed-039d51be689f/frame-00-at-4.65s.png",
           "time": 4.65,
           "metadata": {
             "width": 1920,
@@ -765,12 +846,13 @@
           "revision": "58844e1f-d46b-489b-9c94-55d7c2b1061d",
           "inputFingerprint": "502a38df29341c57da24c180d4a036d83c3086c9d064e245e592fd022ff8bcbe",
           "inputScope": "local-project-files",
-          "attribution": "recorded-revision"
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "26b05cf9-bef8-4433-be5c-132974c6f510"
         },
         {
           "scope": "full",
           "id": "0b5231b0-2a8f-4b7c-808c-a8cb0d606a55-1",
-          "image": "/home/andrew/code/cognotik-sites/Tools/tools/git-untangle/demo/main-video/.hyperframes/artifacts/snapshots/d12e16f8-5aa2-4319-89ed-039d51be689f/frame-01-at-13.5s.png",
           "time": 13.5,
           "metadata": {
             "width": 1920,
@@ -785,12 +867,13 @@
           "revision": "58844e1f-d46b-489b-9c94-55d7c2b1061d",
           "inputFingerprint": "502a38df29341c57da24c180d4a036d83c3086c9d064e245e592fd022ff8bcbe",
           "inputScope": "local-project-files",
-          "attribution": "recorded-revision"
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "26b05cf9-bef8-4433-be5c-132974c6f510"
         },
         {
           "scope": "full",
           "id": "0b5231b0-2a8f-4b7c-808c-a8cb0d606a55-2",
-          "image": "/home/andrew/code/cognotik-sites/Tools/tools/git-untangle/demo/main-video/.hyperframes/artifacts/snapshots/d12e16f8-5aa2-4319-89ed-039d51be689f/frame-02-at-83.2s.png",
           "time": 83.2,
           "metadata": {
             "width": 1920,
@@ -805,12 +888,13 @@
           "revision": "58844e1f-d46b-489b-9c94-55d7c2b1061d",
           "inputFingerprint": "502a38df29341c57da24c180d4a036d83c3086c9d064e245e592fd022ff8bcbe",
           "inputScope": "local-project-files",
-          "attribution": "recorded-revision"
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "26b05cf9-bef8-4433-be5c-132974c6f510"
         },
         {
           "scope": "full",
           "id": "0b5231b0-2a8f-4b7c-808c-a8cb0d606a55-3",
-          "image": "/home/andrew/code/cognotik-sites/Tools/tools/git-untangle/demo/main-video/.hyperframes/artifacts/snapshots/d12e16f8-5aa2-4319-89ed-039d51be689f/frame-03-at-84.95s.png",
           "time": 84.95,
           "metadata": {
             "width": 1920,
@@ -825,7 +909,9 @@
           "revision": "58844e1f-d46b-489b-9c94-55d7c2b1061d",
           "inputFingerprint": "502a38df29341c57da24c180d4a036d83c3086c9d064e245e592fd022ff8bcbe",
           "inputScope": "local-project-files",
-          "attribution": "recorded-revision"
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "26b05cf9-bef8-4433-be5c-132974c6f510"
         }
       ]
     },
@@ -833,15 +919,15 @@
   },
   "renders": {
     "latest": {
-      "id": "050ee0b6-78e5-4c1f-8690-83f7b914089b",
-      "completedAt": 1796902741064,
+      "id": "26b05cf9-bef8-4433-be5c-132974c6f510",
+      "completedAt": 1796912097120,
       "output": "/home/andrew/code/cognotik-sites/Tools/tools/git-untangle/demo/demo.mp4",
       "status": "completed",
-      "revision": "5baa9cf1-541d-470f-84dc-a5838a3ad5b7"
+      "revision": "10239394-5024-4ec0-983c-0d092ecdb32d"
     },
     "retainedRevisions": [
-      "5baa9cf1-541d-470f-84dc-a5838a3ad5b7",
-      "58844e1f-d46b-489b-9c94-55d7c2b1061d"
+      "10239394-5024-4ec0-983c-0d092ecdb32d",
+      "5baa9cf1-541d-470f-84dc-a5838a3ad5b7"
     ]
   },
   "pendingArtifactCleanup": []

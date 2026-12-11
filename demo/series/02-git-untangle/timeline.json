@@ -3,8 +3,8 @@
   "slug": "02-git-untangle",
   "title": "Episode 2 — Untangling a Monster Commit with git untangle",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T11:30:49.864Z",
-  "clockOriginEpochMs": 1796902180155,
+  "generatedAt": "2026-12-10T14:06:40.919Z",
+  "clockOriginEpochMs": 1796911531240,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 64280,
-    "rawVideoDurationMs": 63760
+    "durationMs": 64160,
+    "rawVideoDurationMs": 63640
   },
   "segments": {
     "introSplash": {
       "startMs": 2,
-      "endMs": 2503,
-      "durationMs": 2501,
+      "endMs": 2505,
+      "durationMs": 2503,
       "label": "Untangling a Monster Commit"
     },
     "gameplay": {
-      "startMs": 2503,
-      "endMs": 59899,
-      "durationMs": 57396,
+      "startMs": 2505,
+      "endMs": 59785,
+      "durationMs": 57280,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 59899,
-      "endMs": 63790,
-      "durationMs": 3891,
+      "startMs": 59785,
+      "endMs": 63687,
+      "durationMs": 3902,
       "label": "Explore git-untangle · GitScope"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 2: Untangling a monster commit into atomic DAG commits via refs/replace",
         "status": "passed",
         "startMs": 0,
-        "endMs": 63792,
-        "durationMs": 63857
+        "endMs": 63688,
+        "durationMs": 63756
       }
     ]
   },
@@ -50,11 +50,11 @@
       "kind": "splash_intro",
       "label": "Untangling a Monster Commit",
       "startMs": 2,
-      "endMs": 2503,
+      "endMs": 2505,
       "box": {
         "x": 166.1,
         "y": 308,
-        "width": 1107.8,
+        "width": 1107.7,
         "height": 410.2,
         "normX": 0.1154,
         "normY": 0.308,
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2501
+      "durationMs": 2503
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3425,
-      "endMs": 11425,
+      "startMs": 3293,
+      "endMs": 11293,
       "durationMs": 8000,
       "data": {
         "cueIndex": 1,
@@ -92,9 +92,9 @@
     },
     {
       "kind": "click",
-      "label": "Tangled: add scope guide, demo config, and telemetry helper GitScope Demo 7b2f72",
-      "startMs": 4566,
-      "endMs": 5167,
+      "label": "Tangled: add scope guide, demo config, and telemetry helper GitScope Demo 87ca3a",
+      "startMs": 4619,
+      "endMs": 5214,
       "point": {
         "x": 495.3,
         "y": 280,
@@ -114,20 +114,20 @@
       "target": {
         "tag": "button",
         "className": "commit-row",
-        "text": "Tangled: add scope guide, demo config, and telemetry helper GitScope Demo 7b2f72"
+        "text": "Tangled: add scope guide, demo config, and telemetry helper GitScope Demo 87ca3a"
       },
       "data": {
         "button": "left",
-        "glideStartMs": 3425
+        "glideStartMs": 3293
       },
       "id": 3,
-      "durationMs": 601
+      "durationMs": 595
     },
     {
       "kind": "click",
       "label": "Files 3",
-      "startMs": 6027,
-      "endMs": 6654,
+      "startMs": 6046,
+      "endMs": 6671,
       "point": {
         "x": 1078.6,
         "y": 173.3,
@@ -152,16 +152,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 5167
+        "glideStartMs": 5215
       },
       "id": 4,
-      "durationMs": 627
+      "durationMs": 625
     },
     {
       "kind": "screenshot",
       "label": "tangled-commit",
-      "startMs": 11909,
-      "endMs": 12140,
+      "startMs": 11781,
+      "endMs": 12019,
       "data": {
         "slug": "tangled-commit",
         "narrative": "Tangled commit mixing docs, config, and Rust source in one commit.",
@@ -169,13 +169,13 @@
         "index": 1
       },
       "id": 5,
-      "durationMs": 231
+      "durationMs": 238
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 12140,
-      "endMs": 23180,
+      "startMs": 12019,
+      "endMs": 23059,
       "durationMs": 11040,
       "data": {
         "cueIndex": 2,
@@ -188,8 +188,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 13063,
-      "endMs": 13671,
+      "startMs": 12978,
+      "endMs": 13586,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -214,7 +214,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 12141
+        "glideStartMs": 12019
       },
       "id": 7,
       "durationMs": 608
@@ -222,8 +222,8 @@
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 14713,
-      "endMs": 15258,
+      "startMs": 14594,
+      "endMs": 15141,
       "point": {
         "x": 140,
         "y": 327.3,
@@ -246,16 +246,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 13672
+        "glideStartMs": 13586
       },
       "id": 8,
-      "durationMs": 545
+      "durationMs": 547
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 15947,
-      "endMs": 16145,
+      "startMs": 15868,
+      "endMs": 16074,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -278,16 +278,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15292
+        "glideStartMs": 15177
       },
       "id": 9,
-      "durationMs": 198
+      "durationMs": 206
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 16145,
-      "endMs": 18270,
+      "startMs": 16074,
+      "endMs": 18193,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -312,13 +312,13 @@
         "text": "git untangle HEAD~1 --no-llm --emit branch,replace"
       },
       "id": 10,
-      "durationMs": 2125
+      "durationMs": 2119
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 18945,
-      "endMs": 19264,
+      "startMs": 18861,
+      "endMs": 19182,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -326,9 +326,9 @@
         "normY": 0.5558
       },
       "box": {
-        "x": 1294.7,
+        "x": 1294.8,
         "y": 537.5,
-        "width": 104.3,
+        "width": 104.2,
         "height": 36.5,
         "normX": 0.8991,
         "normY": 0.5375,
@@ -342,16 +342,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 18270
+        "glideStartMs": 18193
       },
       "id": 11,
-      "durationMs": 319
+      "durationMs": 321
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 23637,
-      "endMs": 35957,
+      "startMs": 23517,
+      "endMs": 35837,
       "durationMs": 12320,
       "data": {
         "cueIndex": 3,
@@ -364,8 +364,8 @@
     {
       "kind": "screenshot",
       "label": "terminal-untangle",
-      "startMs": 36428,
-      "endMs": 36563,
+      "startMs": 36307,
+      "endMs": 36448,
       "data": {
         "slug": "terminal-untangle",
         "narrative": "Terminal output from git untangle emitting atomic branch and refs/replace.",
@@ -373,13 +373,13 @@
         "index": 2
       },
       "id": 13,
-      "durationMs": 135
+      "durationMs": 141
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 36563,
-      "endMs": 49123,
+      "startMs": 36448,
+      "endMs": 49008,
       "durationMs": 12560,
       "data": {
         "cueIndex": 4,
@@ -392,8 +392,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 37237,
-      "endMs": 37756,
+      "startMs": 37140,
+      "endMs": 37657,
       "point": {
         "x": 136.3,
         "y": 28.5,
@@ -418,16 +418,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 36563
+        "glideStartMs": 36448
       },
       "id": 15,
-      "durationMs": 519
+      "durationMs": 517
     },
     {
       "kind": "click",
       "label": "History",
-      "startMs": 38672,
-      "endMs": 39310,
+      "startMs": 38513,
+      "endMs": 39165,
       "point": {
         "x": 140,
         "y": 117.3,
@@ -450,16 +450,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 37756
+        "glideStartMs": 37657
       },
       "id": 16,
-      "durationMs": 638
+      "durationMs": 652
     },
     {
       "kind": "click",
       "label": "Add demo_telemetry.rs: add_file crates/commit-untangle-core/src/demo_telemetry.r",
-      "startMs": 40266,
-      "endMs": 40857,
+      "startMs": 40129,
+      "endMs": 40725,
       "point": {
         "x": 495.3,
         "y": 488,
@@ -483,16 +483,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 39376
+        "glideStartMs": 39234
       },
       "id": 17,
-      "durationMs": 591
+      "durationMs": 596
     },
     {
       "kind": "click",
       "label": "Files 1",
-      "startMs": 41721,
-      "endMs": 42288,
+      "startMs": 41603,
+      "endMs": 42188,
       "point": {
         "x": 1077.6,
         "y": 173.3,
@@ -517,16 +517,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 40857
+        "glideStartMs": 40725
       },
       "id": 18,
-      "durationMs": 567
+      "durationMs": 585
     },
     {
       "kind": "click",
       "label": "crates/commit-untangle-core/src/demo_telemetry.rs A",
-      "startMs": 43188,
-      "endMs": 43844,
+      "startMs": 43083,
+      "endMs": 43747,
       "point": {
         "x": 1195.3,
         "y": 255,
@@ -549,16 +549,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 42288
+        "glideStartMs": 42188
       },
       "id": 19,
-      "durationMs": 656
+      "durationMs": 664
     },
     {
       "kind": "click",
       "label": "Details",
-      "startMs": 44747,
-      "endMs": 45223,
+      "startMs": 44634,
+      "endMs": 45121,
       "point": {
         "x": 1013.7,
         "y": 173.3,
@@ -583,16 +583,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 43861
+        "glideStartMs": 43762
       },
       "id": 20,
-      "durationMs": 476
+      "durationMs": 487
     },
     {
       "kind": "screenshot",
       "label": "untangled-history",
-      "startMs": 49617,
-      "endMs": 49826,
+      "startMs": 49498,
+      "endMs": 49715,
       "data": {
         "slug": "untangled-history",
         "narrative": "Exploded atomic commits in History with isolated diff in Monaco.",
@@ -600,13 +600,13 @@
         "index": 3
       },
       "id": 21,
-      "durationMs": 209
+      "durationMs": 217
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 49826,
-      "endMs": 59106,
+      "startMs": 49715,
+      "endMs": 58995,
       "durationMs": 9280,
       "data": {
         "cueIndex": 5,
@@ -619,8 +619,8 @@
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · GitScope",
-      "startMs": 59899,
-      "endMs": 63790,
+      "startMs": 59785,
+      "endMs": 63687,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -637,18 +637,18 @@
         "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
         "theme": "highContrast",
         "qrBox": {
-          "x": 945.6,
-          "y": 377.6,
-          "width": 254.1,
-          "height": 280.7,
-          "normX": 0.6566,
-          "normY": 0.3776,
-          "normWidth": 0.1765,
-          "normHeight": 0.2807
+          "x": 946.5,
+          "y": 372.2,
+          "width": 255.2,
+          "height": 281.9,
+          "normX": 0.6573,
+          "normY": 0.3722,
+          "normWidth": 0.1772,
+          "normHeight": 0.2819
         }
       },
       "id": 23,
-      "durationMs": 3891
+      "durationMs": 3902
     }
   ]
 }

@@ -3,8 +3,8 @@
   "slug": "01-gitscope-workspace",
   "title": "Episode 1 — Meet GitScope: Dockable Visual Git Inspection",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T11:29:39.657Z",
-  "clockOriginEpochMs": 1796902122349,
+  "generatedAt": "2026-12-10T14:05:30.845Z",
+  "clockOriginEpochMs": 1796911473425,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 52600,
-    "rawVideoDurationMs": 52080
+    "durationMs": 52640,
+    "rawVideoDurationMs": 52120
   },
   "segments": {
     "introSplash": {
-      "startMs": 13,
-      "endMs": 2563,
-      "durationMs": 2550,
+      "startMs": 15,
+      "endMs": 2560,
+      "durationMs": 2545,
       "label": "Meet GitScope"
     },
     "gameplay": {
-      "startMs": 2563,
-      "endMs": 48332,
-      "durationMs": 45769,
+      "startMs": 2560,
+      "endMs": 48267,
+      "durationMs": 45707,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 48332,
-      "endMs": 52222,
-      "durationMs": 3890,
+      "startMs": 48267,
+      "endMs": 52164,
+      "durationMs": 3897,
       "label": "Explore git-untangle · GitScope"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 1: Meet GitScope — dockable panels, diff/file viewer, branch compare, and working files",
         "status": "passed",
         "startMs": 0,
-        "endMs": 52223,
-        "durationMs": 52332
+        "endMs": 52166,
+        "durationMs": 52278
       }
     ]
   },
@@ -49,17 +49,17 @@
     {
       "kind": "splash_intro",
       "label": "Meet GitScope",
-      "startMs": 13,
-      "endMs": 2563,
+      "startMs": 15,
+      "endMs": 2560,
       "box": {
-        "x": 164.3,
-        "y": 303.4,
-        "width": 1111.5,
-        "height": 411.6,
-        "normX": 0.1141,
-        "normY": 0.3034,
-        "normWidth": 0.7718,
-        "normHeight": 0.4116
+        "x": 165.1,
+        "y": 305.5,
+        "width": 1109.7,
+        "height": 410.9,
+        "normX": 0.1147,
+        "normY": 0.3055,
+        "normWidth": 0.7706,
+        "normHeight": 0.4109
       },
       "data": {
         "badge": "Episode 1",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2550
+      "durationMs": 2545
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3673,
-      "endMs": 13513,
+      "startMs": 3611,
+      "endMs": 13451,
       "durationMs": 9840,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "screenshot",
       "label": "history-overview",
-      "startMs": 14025,
-      "endMs": 14237,
+      "startMs": 13958,
+      "endMs": 14170,
       "data": {
         "slug": "history-overview",
         "narrative": "GitScope History workspace with Commit Graph, Commit Inspector, and Monaco diff editor.",
@@ -107,8 +107,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 14238,
-      "endMs": 22718,
+      "startMs": 14171,
+      "endMs": 22651,
       "durationMs": 8480,
       "data": {
         "cueIndex": 2,
@@ -121,8 +121,8 @@
     {
       "kind": "click",
       "label": "Columns",
-      "startMs": 15143,
-      "endMs": 16065,
+      "startMs": 15053,
+      "endMs": 15997,
       "point": {
         "x": 1219.3,
         "y": 87.5,
@@ -146,16 +146,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 14238
+        "glideStartMs": 14171
       },
       "id": 5,
-      "durationMs": 922
+      "durationMs": 944
     },
     {
       "kind": "click",
       "label": "Default",
-      "startMs": 17006,
-      "endMs": 17754,
+      "startMs": 16997,
+      "endMs": 17743,
       "point": {
         "x": 1136.8,
         "y": 87.5,
@@ -179,16 +179,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 16066
+        "glideStartMs": 15997
       },
       "id": 6,
-      "durationMs": 748
+      "durationMs": 746
     },
     {
       "kind": "click",
       "label": "Float Commit inspector",
-      "startMs": 18775,
-      "endMs": 19806,
+      "startMs": 18762,
+      "endMs": 19775,
       "point": {
         "x": 1337,
         "y": 133.5,
@@ -212,16 +212,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17754
+        "glideStartMs": 17743
       },
       "id": 7,
-      "durationMs": 1031
+      "durationMs": 1013
     },
     {
       "kind": "click",
       "label": "Dock Commit inspector",
-      "startMs": 20850,
-      "endMs": 21615,
+      "startMs": 20782,
+      "endMs": 21577,
       "point": {
         "x": 1019.4,
         "y": 87.5,
@@ -245,16 +245,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19824
+        "glideStartMs": 19795
       },
       "id": 8,
-      "durationMs": 765
+      "durationMs": 795
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 23189,
-      "endMs": 32229,
+      "startMs": 23119,
+      "endMs": 32159,
       "durationMs": 9040,
       "data": {
         "cueIndex": 3,
@@ -267,8 +267,8 @@
     {
       "kind": "click",
       "label": "Next change",
-      "startMs": 24178,
-      "endMs": 24946,
+      "startMs": 24117,
+      "endMs": 24895,
       "point": {
         "x": 704,
         "y": 585.5,
@@ -292,24 +292,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 23189
+        "glideStartMs": 23119
       },
       "id": 10,
-      "durationMs": 768
+      "durationMs": 778
     },
     {
       "kind": "click",
       "label": "File",
-      "startMs": 25848,
-      "endMs": 26713,
+      "startMs": 25749,
+      "endMs": 26615,
       "point": {
         "x": 609.6,
         "y": 585.5,
-        "normX": 0.4233,
+        "normX": 0.4234,
         "normY": 0.5855
       },
       "box": {
-        "x": 593.2,
+        "x": 593.3,
         "y": 575,
         "width": 32.7,
         "height": 21,
@@ -324,24 +324,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 24946
+        "glideStartMs": 24895
       },
       "id": 11,
-      "durationMs": 865
+      "durationMs": 866
     },
     {
       "kind": "click",
       "label": "Diff",
-      "startMs": 27630,
-      "endMs": 28278,
+      "startMs": 27574,
+      "endMs": 28242,
       "point": {
-        "x": 589.9,
+        "x": 590,
         "y": 585.5,
         "normX": 0.4097,
         "normY": 0.5855
       },
       "box": {
-        "x": 573.1,
+        "x": 573.2,
         "y": 575,
         "width": 33.6,
         "height": 21,
@@ -356,16 +356,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 26738
+        "glideStartMs": 26638
       },
       "id": 12,
-      "durationMs": 648
+      "durationMs": 668
     },
     {
       "kind": "click",
       "label": "Focus file history",
-      "startMs": 29297,
-      "endMs": 30196,
+      "startMs": 29218,
+      "endMs": 30134,
       "point": {
         "x": 772.9,
         "y": 585.5,
@@ -377,7 +377,7 @@
         "y": 571,
         "width": 91.8,
         "height": 29,
-        "normX": 0.5048,
+        "normX": 0.5049,
         "normY": 0.571,
         "normWidth": 0.0638,
         "normHeight": 0.029
@@ -390,16 +390,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 28300
+        "glideStartMs": 28261
       },
       "id": 13,
-      "durationMs": 899
+      "durationMs": 916
     },
     {
       "kind": "click",
       "label": "Clear filter",
-      "startMs": 30980,
-      "endMs": 31547,
+      "startMs": 30938,
+      "endMs": 31507,
       "point": {
         "x": 885.7,
         "y": 170.5,
@@ -423,16 +423,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 30207
+        "glideStartMs": 30143
       },
       "id": 14,
-      "durationMs": 567
+      "durationMs": 569
     },
     {
       "kind": "screenshot",
       "label": "diff-and-file-focus",
-      "startMs": 32715,
-      "endMs": 32960,
+      "startMs": 32649,
+      "endMs": 32886,
       "data": {
         "slug": "diff-and-file-focus",
         "narrative": "Monaco Diff/File viewer with hunk navigation and file history focus.",
@@ -440,13 +440,13 @@
         "index": 2
       },
       "id": 15,
-      "durationMs": 245
+      "durationMs": 237
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 32960,
-      "endMs": 39200,
+      "startMs": 32886,
+      "endMs": 39126,
       "durationMs": 6240,
       "data": {
         "cueIndex": 4,
@@ -459,8 +459,8 @@
     {
       "kind": "click",
       "label": "Compare branches",
-      "startMs": 33824,
-      "endMs": 34427,
+      "startMs": 33743,
+      "endMs": 34339,
       "point": {
         "x": 185.3,
         "y": 133.5,
@@ -483,16 +483,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 32960
+        "glideStartMs": 32886
       },
       "id": 17,
-      "durationMs": 603
+      "durationMs": 596
     },
     {
       "kind": "select",
       "label": "Base branch",
-      "startMs": 34452,
-      "endMs": 35828,
+      "startMs": 34372,
+      "endMs": 35814,
       "point": {
         "x": 149.4,
         "y": 178.5,
@@ -518,13 +518,13 @@
         "value": "feature/telemetry"
       },
       "id": 18,
-      "durationMs": 1376
+      "durationMs": 1442
     },
     {
       "kind": "screenshot",
       "label": "compare-branches",
-      "startMs": 39669,
-      "endMs": 39842,
+      "startMs": 39595,
+      "endMs": 39771,
       "data": {
         "slug": "compare-branches",
         "narrative": "Compare branches mode inspecting demo/scope-case-study against feature/telemetry.",
@@ -532,13 +532,13 @@
         "index": 3
       },
       "id": 19,
-      "durationMs": 173
+      "durationMs": 176
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 39842,
-      "endMs": 47682,
+      "startMs": 39771,
+      "endMs": 47611,
       "durationMs": 7840,
       "data": {
         "cueIndex": 5,
@@ -551,8 +551,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 40589,
-      "endMs": 41122,
+      "startMs": 40544,
+      "endMs": 41081,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -577,16 +577,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 39842
+        "glideStartMs": 39771
       },
       "id": 21,
-      "durationMs": 533
+      "durationMs": 537
     },
     {
       "kind": "click",
       "label": "Working files 1",
-      "startMs": 42023,
-      "endMs": 42561,
+      "startMs": 42008,
+      "endMs": 42573,
       "point": {
         "x": 140,
         "y": 201.3,
@@ -609,16 +609,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 41122
+        "glideStartMs": 41081
       },
       "id": 22,
-      "durationMs": 538
+      "durationMs": 565
     },
     {
       "kind": "screenshot",
       "label": "working-files",
-      "startMs": 48155,
-      "endMs": 48316,
+      "startMs": 48084,
+      "endMs": 48249,
       "data": {
         "slug": "working-files",
         "narrative": "Working files view displaying live unstaged workspace edits.",
@@ -626,13 +626,13 @@
         "index": 4
       },
       "id": 23,
-      "durationMs": 161
+      "durationMs": 165
     },
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · GitScope",
-      "startMs": 48332,
-      "endMs": 52222,
+      "startMs": 48267,
+      "endMs": 52164,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -660,7 +660,7 @@
         }
       },
       "id": 24,
-      "durationMs": 3890
+      "durationMs": 3897
     }
   ]
 }
