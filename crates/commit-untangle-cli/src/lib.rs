@@ -14,6 +14,7 @@ pub mod review;
 pub mod scope;
 pub mod scope_chat;
 pub mod scope_config;
+pub mod scope_watchers;
 pub mod viewer;
 
 use std::collections::{BTreeSet, HashMap};

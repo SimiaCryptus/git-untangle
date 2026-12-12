@@ -195,6 +195,7 @@ dependencies = [
  "commit-untangle-git",
  "commit-untangle-llm",
  "indexmap",
+ "libc",
  "serde",
  "serde_json",
  "tokio",

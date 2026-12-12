@@ -22,6 +22,9 @@ use crate::scope_chat::{
 use crate::scope_config::{
     ScopeConfigManager, SetConfigRequest, SetProviderConfigRequest, UnsetConfigRequest,
 };
+use crate::scope_watchers::{
+    RestartWatcherRequest, ScopeWatcherManager, StartWatcherRequest,
+};
 use crate::{emit_cost_report, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 mod embedded_assets {
@@ -3683,6 +3686,7 @@ pub struct ScopeServer {
     repo: Arc<ScopeRepo>,
     config: Arc<ScopeConfigManager>,
     chat: Arc<ChatSessionManager>,
+    watchers: Arc<ScopeWatcherManager>,
     assets_dir: Option<PathBuf>,
 }
 
@@ -3701,19 +3705,34 @@ impl ScopeServer {
         let addr = listener
             .local_addr()
             .map_err(|e| format!("failed to read local address: {e}"))?;
+        let repo = Arc::new(ScopeRepo::new(toplevel.clone(), commit_limit));
         let config = Arc::new(ScopeConfigManager::new(toplevel.clone()));
         let chat = Arc::new(ChatSessionManager::new(
-            toplevel.clone(),
+            toplevel,
             Arc::clone(&config),
         ));
+        let watchers = Arc::new(ScopeWatcherManager::new(Arc::clone(&repo)));
         Ok(Self {
             listener,
             addr,
-            repo: Arc::new(ScopeRepo::new(toplevel, commit_limit)),
+            repo,
             config,
             chat,
+            watchers,
             assets_dir,
         })
+    }
+
+    pub fn with_watchers_manager(mut self, watchers: ScopeWatcherManager) -> Self {
+        self.watchers = Arc::new(watchers);
+        self
+    }
+
+    pub fn with_watchers_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.watchers = Arc::new(
+            ScopeWatcherManager::new(Arc::clone(&self.repo)).with_watchers_dir(dir),
+        );
+        self
     }
 
     pub fn addr(&self) -> SocketAddr {
@@ -3736,6 +3755,10 @@ impl ScopeServer {
         &self.chat
     }
 
+    pub fn watchers(&self) -> &ScopeWatcherManager {
+        &self.watchers
+    }
+
     pub fn has_ui_assets(&self) -> bool {
         if let Some(ref dir) = self.assets_dir {
             return dir.join("index.html").is_file();
@@ -3753,9 +3776,10 @@ impl ScopeServer {
             let repo = Arc::clone(&self.repo);
             let config = Arc::clone(&self.config);
             let chat = Arc::clone(&self.chat);
+            let watchers = Arc::clone(&self.watchers);
             let assets_dir = self.assets_dir.clone();
             tokio::spawn(async move {
-                let _ = handle_connection(stream, repo, config, chat, assets_dir).await;
+                let _ = handle_connection(stream, repo, config, chat, watchers, assets_dir).await;
             });
         }
     }
@@ -3766,6 +3790,7 @@ async fn handle_connection(
     repo: Arc<ScopeRepo>,
     config: Arc<ScopeConfigManager>,
     chat: Arc<ChatSessionManager>,
+    watchers: Arc<ScopeWatcherManager>,
     assets_dir: Option<PathBuf>,
 ) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream);
@@ -3871,6 +3896,7 @@ async fn handle_connection(
             "embeddedUi": embedded_assets::EMBEDDED_UI_AVAILABLE,
             "chat": true,
             "config": true,
+            "watchers": true,
         });
         let bytes = serde_json::to_vec(&payload).unwrap_or_default();
         return write_http_response(
@@ -3886,6 +3912,10 @@ async fn handle_connection(
 
     if path == "/api/config" || path.starts_with("/api/config/") {
         return handle_config_api(stream, &method, &path, &raw_target, &body, config).await;
+    }
+
+    if path == "/api/watchers" || path.starts_with("/api/watchers/") {
+        return handle_watchers_api(stream, &method, &path, &raw_target, &body, watchers).await;
     }
 
     if path.starts_with("/api/chat") {
@@ -4144,6 +4174,197 @@ async fn handle_config_api(
                     .await
             }
         };
+    }
+
+    write_json_response(
+        stream,
+        404,
+        "Not Found",
+        &json!({ "error": "Not Found" }),
+        head_only,
+    )
+    .await
+}
+
+async fn handle_watchers_api(
+    stream: &mut TcpStream,
+    method: &str,
+    path: &str,
+    raw_target: &str,
+    body: &[u8],
+    watchers: Arc<ScopeWatcherManager>,
+) -> std::io::Result<()> {
+    let head_only = method == "HEAD";
+
+    if path == "/api/watchers" && (method == "GET" || head_only) {
+        let mgr = Arc::clone(&watchers);
+        let result = tokio::task::spawn_blocking(move || mgr.snapshot())
+            .await
+            .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        return match result {
+            Ok(snap) => write_json_response(stream, 200, "OK", &snap, head_only).await,
+            Err(msg) => {
+                write_json_response(
+                    stream,
+                    500,
+                    "Internal Server Error",
+                    &json!({ "error": msg }),
+                    head_only,
+                )
+                .await
+            }
+        };
+    }
+
+    if path == "/api/watchers/start" && method == "POST" {
+        let req: StartWatcherRequest = match serde_json::from_slice(body) {
+            Ok(r) => r,
+            Err(e) => {
+                return write_json_response(
+                    stream,
+                    400,
+                    "Bad Request",
+                    &json!({ "error": format!("Invalid JSON body: {e}") }),
+                    false,
+                )
+                .await;
+            }
+        };
+        let mgr = Arc::clone(&watchers);
+        let result = tokio::task::spawn_blocking(move || mgr.start_watcher(req))
+            .await
+            .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+        return match result {
+            Ok(resp) => write_json_response(stream, 200, "OK", &resp, false).await,
+            Err(msg) => {
+                write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                    .await
+            }
+        };
+    }
+
+    if let Some(rest) = path.strip_prefix("/api/watchers/") {
+        let (raw_id, sub) = match rest.split_once('/') {
+            Some((id, tail)) => (id, Some(tail)),
+            None => (rest, None),
+        };
+        let id = percent_decode_query_value(raw_id);
+
+        if sub == Some("stop") && method == "POST" {
+            let mgr = Arc::clone(&watchers);
+            let result = tokio::task::spawn_blocking(move || mgr.stop_watcher(&id))
+                .await
+                .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+            return match result {
+                Ok(resp) => write_json_response(stream, 200, "OK", &resp, false).await,
+                Err(msg) => {
+                    write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                        .await
+                }
+            };
+        }
+
+        if sub == Some("flush") && method == "POST" {
+            let mgr = Arc::clone(&watchers);
+            let result = tokio::task::spawn_blocking(move || mgr.flush_watcher(&id))
+                .await
+                .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+            return match result {
+                Ok(resp) => write_json_response(stream, 200, "OK", &resp, false).await,
+                Err(msg) => {
+                    write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                        .await
+                }
+            };
+        }
+
+        if sub == Some("sync") && method == "POST" {
+            let mgr = Arc::clone(&watchers);
+            let result = tokio::task::spawn_blocking(move || mgr.sync_watcher(&id))
+                .await
+                .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+            return match result {
+                Ok(resp) => write_json_response(stream, 200, "OK", &resp, false).await,
+                Err(msg) => {
+                    write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                        .await
+                }
+            };
+        }
+
+        if sub == Some("restart") && method == "POST" {
+            let req: RestartWatcherRequest = if body.is_empty() {
+                RestartWatcherRequest::default()
+            } else {
+                match serde_json::from_slice(body) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        return write_json_response(
+                            stream,
+                            400,
+                            "Bad Request",
+                            &json!({ "error": format!("Invalid JSON body: {e}") }),
+                            false,
+                        )
+                        .await;
+                    }
+                }
+            };
+            let mgr = Arc::clone(&watchers);
+            let result = tokio::task::spawn_blocking(move || mgr.restart_watcher(&id, req))
+                .await
+                .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+            return match result {
+                Ok(resp) => write_json_response(stream, 200, "OK", &resp, false).await,
+                Err(msg) => {
+                    write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                        .await
+                }
+            };
+        }
+
+        if sub == Some("logs") && (method == "GET" || head_only) {
+            let lines = raw_target
+                .split_once('?')
+                .map(|(_, q)| q)
+                .unwrap_or("")
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .find(|(k, _)| *k == "lines")
+                .and_then(|(_, v)| v.parse::<usize>().ok())
+                .unwrap_or(200);
+            let mgr = Arc::clone(&watchers);
+            let result = tokio::task::spawn_blocking(move || mgr.read_logs(&id, lines))
+                .await
+                .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+            return match result {
+                Ok(resp) => write_json_response(stream, 200, "OK", &resp, head_only).await,
+                Err(msg) => {
+                    write_json_response(
+                        stream,
+                        404,
+                        "Not Found",
+                        &json!({ "error": msg }),
+                        head_only,
+                    )
+                    .await
+                }
+            };
+        }
+
+        if sub.is_none() && method == "DELETE" {
+            let mgr = Arc::clone(&watchers);
+            let result = tokio::task::spawn_blocking(move || mgr.delete_watcher(&id))
+                .await
+                .unwrap_or_else(|e| Err(format!("Internal error: {e}")));
+            return match result {
+                Ok(resp) => write_json_response(stream, 200, "OK", &resp, false).await,
+                Err(msg) => {
+                    write_json_response(stream, 400, "Bad Request", &json!({ "error": msg }), false)
+                        .await
+                }
+            };
+        }
     }
 
     write_json_response(

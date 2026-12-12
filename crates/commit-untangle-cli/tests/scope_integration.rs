@@ -838,3 +838,131 @@ fn scope_rpc_supports_branch_switch_rebase_untangle_and_mcs() {
         }
     }
 }
+
+
+#[test]
+fn scope_http_watchers_api_lifecycle() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    rt.block_on(async {
+    let (_tmp, root) = init_test_repo();
+    let watchers_tmp = TempDir::new("scope-watchers-test").expect("watchers tempdir");
+    let watchers_dir = watchers_tmp.path().to_path_buf();
+
+    let server = ScopeServer::bind(root.clone(), "127.0.0.1", 0, None, 200)
+        .await
+        .expect("bind server")
+        .with_watchers_dir(watchers_dir.clone());
+    let addr = server.addr();
+    let handle = tokio::spawn(async move {
+        let _ = server.serve().await;
+    });
+
+    // 1. Health check advertises watchers support
+    let (status, _, health_body) =
+        http_request(addr, "GET /api/health HTTP/1.1\r\nHost: localhost\r\n\r\n").await;
+    assert_eq!(status, 200);
+    let health: Value = serde_json::from_str(&health_body).expect("health json");
+    assert_eq!(health["watchers"], json!(true));
+
+    // 2. Initial GET /api/watchers returns empty watcher list
+    let (status, _, body) =
+        http_request(addr, "GET /api/watchers HTTP/1.1\r\nHost: localhost\r\n\r\n").await;
+    assert_eq!(status, 200);
+    let snap: Value = serde_json::from_str(&body).expect("watchers snapshot json");
+    assert_eq!(snap["currentBranch"], json!("main"));
+    assert_eq!(snap["watchers"].as_array().unwrap().len(), 0);
+
+    // 3. Reject invalid watcher ID (path traversal)
+    let (status, _, _) = http_request(
+        addr,
+        "DELETE /api/watchers/..%2Fescape HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    )
+    .await;
+    assert_eq!(status, 400);
+
+    // 4. If Linux and git-fs-watcher + git-watch binaries are available, exercise full daemon lifecycle
+    let supported = snap["supported"].as_bool().unwrap_or(false);
+    let has_bins = snap["watcherBin"].is_string() && snap["gitWatchBin"].is_string();
+    if supported && has_bins {
+        // Start a local watcher targeting `main-watch`
+        let start_payload = serde_json::to_string(&json!({
+            "watchBranch": "main-watch",
+            "debounce": "200ms",
+            "maxWait": "1s",
+            "minInterval": "100ms"
+        }))
+        .unwrap();
+        let start_req = format!(
+            "POST /api/watchers/start HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            start_payload.len(),
+            start_payload
+        );
+        let (status, _, start_body) = http_request(addr, &start_req).await;
+        assert_eq!(status, 200, "start failed: {start_body}");
+        let start_json: Value = serde_json::from_str(&start_body).unwrap();
+        assert_eq!(start_json["ok"], json!(true));
+        let watchers = start_json["snapshot"]["watchers"].as_array().unwrap();
+        assert_eq!(watchers.len(), 1);
+        let watcher = &watchers[0];
+        assert_eq!(watcher["running"], json!(true));
+        assert_eq!(watcher["watchBranch"], json!("main-watch"));
+        assert_eq!(watcher["isCurrentRepo"], json!(true));
+        let id = watcher["id"].as_str().unwrap().to_owned();
+
+        // Modify a file and trigger immediate SIGUSR1 flush
+        std::fs::write(root.join("watched.txt"), "hello from watcher test\n").unwrap();
+        let flush_req = format!(
+            "POST /api/watchers/{id}/flush HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"
+        );
+        let (status, _, flush_body) = http_request(addr, &flush_req).await;
+        assert_eq!(status, 200, "flush failed: {flush_body}");
+
+        // Read logs
+        let logs_req = format!(
+            "GET /api/watchers/{id}/logs?lines=50 HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        );
+        let (status, _, logs_body) = http_request(addr, &logs_req).await;
+        assert_eq!(status, 200, "logs failed: {logs_body}");
+        let logs_json: Value = serde_json::from_str(&logs_body).unwrap();
+        assert_eq!(logs_json["exists"], json!(true));
+
+        // Refuse deleting while running
+        let del_running_req = format!(
+            "DELETE /api/watchers/{id} HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        );
+        let (status, _, _) = http_request(addr, &del_running_req).await;
+        assert_eq!(status, 400);
+
+        // Stop the watcher
+        let stop_req = format!(
+            "POST /api/watchers/{id}/stop HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"
+        );
+        let (status, _, stop_body) = http_request(addr, &stop_req).await;
+        assert_eq!(status, 200, "stop failed: {stop_body}");
+        let stop_json: Value = serde_json::from_str(&stop_body).unwrap();
+        assert_eq!(stop_json["snapshot"]["watchers"][0]["running"], json!(false));
+
+        // One-shot sync while stopped
+        std::fs::write(root.join("watched.txt"), "updated after stop\n").unwrap();
+        let sync_req = format!(
+            "POST /api/watchers/{id}/sync HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"
+        );
+        let (status, _, sync_body) = http_request(addr, &sync_req).await;
+        assert_eq!(status, 200, "sync failed: {sync_body}");
+
+        // Delete the stopped watcher
+        let del_req = format!(
+            "DELETE /api/watchers/{id} HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        );
+        let (status, _, del_body) = http_request(addr, &del_req).await;
+        assert_eq!(status, 200, "delete failed: {del_body}");
+        let del_json: Value = serde_json::from_str(&del_body).unwrap();
+        assert_eq!(del_json["snapshot"]["watchers"].as_array().unwrap().len(), 0);
+    }
+
+    handle.abort();
+    });
+}
