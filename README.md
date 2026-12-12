@@ -1,8 +1,22 @@
 # `git-untangle`
 
+[![CI](https://github.com/SimiaCryptus/git-untangle/actions/workflows/ci.yml/badge.svg)](https://github.com/SimiaCryptus/git-untangle/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](Cargo.toml)
+[![GitScope Web App](https://img.shields.io/badge/app-gitscope.cognotik.com-0ea5e9.svg)](https://gitscope.cognotik.com/)
+
 > **Git is the execution substrate, Rust owns the invariants, and the LLM proposes semantic graph edits.**
 
 `git-untangle` decomposes a large or tangled Git commit—or a multi-commit range (`A..B`, `A...B`)—into an ordered DAG of coherent, atomic operations, optionally refined by an LLM and verified via intermediate builds, while guaranteeing byte-for-byte final tree equivalence (`HEAD^{tree} == tip^{tree}`).
+
+For a non-technical overview and visual walkthrough, see [COGNOTIK.md](COGNOTIK.md) or launch [GitScope](https://gitscope.cognotik.com/).
+
+## Architecture
+
+- `crates/commit-untangle-core`: Pure deterministic engine (zero-context hunk algebra, mechanical detectors, TF-bounded Jaccard + Union-Find clustering, Tarjan SCC contraction, MDL scoring, review note schemas).
+- `crates/commit-untangle-git`: Git execution substrate (diff extraction, worktree isolation, DAG commit materialization, Git notes, restricted-`PATH` MCS runner).
+- `crates/commit-untangle-llm`: Multi-provider LLM client (Anthropic, Gemini, OpenAI, OpenRouter, Ollama) with JSONL cassette record/replay.
+- `crates/commit-untangle-cli`: CLI binaries (`git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-scope`, `git-mcp`) and embedded GitScope HTTP server.
+- `gitscope/`: Local-first React/TypeScript/Vite visual Git PWA & embedded server UI.
 
 ## Installation
 
@@ -210,8 +224,14 @@ Credentials are read strictly from environment variables (never `.git/config` or
 
 ### Specifications & Standards
 
+- [Model & Algorithm Specification](docs/model.md) — Non-code, non-UX domain model, formal invariants, decomposition pipeline, and MCS MDL formulation.
+- [Data, Schema & Configuration Formats](docs/format.md) — `*_graph.json` schema, `refs/notes/mcs`, `refs/notes/review/*.json`, MCP toolsets/config, LLM cassettes, and `config.toml`.
 - [Command Documentation Standard & Quality Rubric](docs/COMMAND_DOC_STANDARD.md) — Standard format, required sections, and 24-point quality rubric for command docs.
-- [Algorithm Specification](algorithm.md) — Formal invariants, zero-context hunk algebra, clustering, SCC contraction, repair cascade, and DAG emission.
+- [Full Algorithm Specification](algorithm.md) — Extended mathematical invariants, zero-context hunk algebra, clustering, SCC contraction, repair cascade, and DAG emission.
 - [Software Design & Architecture](design.md) — 4-crate workspace layout, proposal algebra, and implementation milestones.
 - [Minimum Change Script (`git mcs`) Plan](MCS-plan.md) — Iterative MDL script derivation, restricted-`PATH` sandbox, heredoc residuals, and Git notes storage.
 - [Code Review Sessions](code-review.md) — Git notes schema and UI/CLI behavior for `refs/notes/review/<name>.json`.
+
+## License
+
+Dual-licensed under **MIT OR Apache-2.0** (see `Cargo.toml`). The embedded `gitscope/` workspace is licensed under the [MIT License](gitscope/LICENSE).

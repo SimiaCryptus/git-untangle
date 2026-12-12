@@ -1,21 +1,24 @@
 {
     "id": "git-untangle",
     "title": "Git Untangle",
-    "pitch": "A tool to help you untangle your git history and make it more readable.",
+    "description": "Decompose tangled Git commits and branches into verified atomic DAGs, derive Minimum Change Scripts, and explore history locally in the GitScope visual workspace.",
     "tags": [
         "git",
         "history",
-        "tool",
+        "refactoring",
         "visualization",
+        "rust",
         "typescript",
         "pwa"
     ],
     "category": "tool",
     "href": "https://gitscope.cognotik.com/",
-    "readme": "TOOL-README.md",
+    "readme": "COGNOTIK.md",
     "demo": "demo/series/index.html",
     "video": "demo/demo.mp4",
     "thumbnail": "logo.svg",
+    "author": "SimiaCryptus",
+    "license": "MIT OR Apache-2.0",
     "section": "tools",
     "icon": "UT",
     "launchLabel": "Open GitScope UI"
