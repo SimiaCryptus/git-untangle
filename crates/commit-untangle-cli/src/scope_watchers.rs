@@ -589,7 +589,7 @@ impl ScopeWatcherManager {
         let size_bytes = fs::metadata(&record.log_file).map(|m| m.len()).unwrap_or(0);
         let raw = fs::read_to_string(&record.log_file)
             .map_err(|e| format!("failed to read log {}: {e}", record.log_file.display()))?;
-        let all_lines: Vec<String> = raw.lines().map(|l| l.to_owned()).collect();
+        let all_lines: Vec<String> = raw.lines().map(strip_ansi_escapes).collect();
         let total_lines = all_lines.len();
         let start = total_lines.saturating_sub(clamped);
         Ok(WatcherLogsResponseDto {
@@ -958,4 +958,77 @@ fn send_sigusr1(pid: u32) -> Result<(), String> {
 #[cfg(not(unix))]
 fn send_sigusr1(_pid: u32) -> Result<(), String> {
     Err("flushing git-fs-watcher daemons is only supported on Linux".to_owned())
+}
+
+/// Strips ANSI/VT100 escape sequences (CSI, OSC, and 2-byte ESC sequences) from a log line.
+fn strip_ansi_escapes(input: &str) -> String {
+    if !input.contains('\x1b') {
+        return input.to_owned();
+    }
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == 0x1b {
+            i += 1;
+            if i >= bytes.len() {
+                break;
+            }
+            match bytes[i] {
+                // CSI: ESC [ ... final byte in 0x40..=0x7E
+                b'[' => {
+                    i += 1;
+                    while i < bytes.len() && !(0x40..=0x7e).contains(&bytes[i]) {
+                        i += 1;
+                    }
+                    if i < bytes.len() {
+                        i += 1;
+                    }
+                }
+                // OSC: ESC ] ... terminated by BEL (0x07) or ST (ESC \)
+                b']' => {
+                    i += 1;
+                    while i < bytes.len() {
+                        if bytes[i] == 0x07 {
+                            i += 1;
+                            break;
+                        }
+                        if bytes[i] == 0x1b && i + 1 < bytes.len() && bytes[i + 1] == b'\\' {
+                            i += 2;
+                            break;
+                        }
+                        i += 1;
+                    }
+                }
+                // Other 2-byte ESC sequence
+                _ => {
+                    i += 1;
+                }
+            }
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_ansi_escapes;
+
+    #[test]
+    fn strips_tracing_ansi_sequences() {
+        let raw = "\x1b[2m2026-12-13T10:38:59.085944Z\x1b[0m \x1b[33m WARN\x1b[0m skipping file exceeding max_file_size_bytes \x1b[3mpath\x1b[0m\x1b[2m=\x1b[0mtools/git-untangle/target/debug/dep-graph.bin \x1b[3msize_bytes\x1b[0m\x1b[2m=\x1b[0m13262759 \x1b[3mlimit_bytes\x1b[0m\x1b[2m=\x1b[0m5242880";
+        assert_eq!(
+            strip_ansi_escapes(raw),
+            "2026-12-13T10:38:59.085944Z  WARN skipping file exceeding max_file_size_bytes path=tools/git-untangle/target/debug/dep-graph.bin size_bytes=13262759 limit_bytes=5242880"
+        );
+    }
+
+    #[test]
+    fn preserves_plain_and_utf8_lines() {
+        let plain = "2026-12-13T10:38:59Z INFO synced — ✓ 3 files";
+        assert_eq!(strip_ansi_escapes(plain), plain);
+    }
 }
