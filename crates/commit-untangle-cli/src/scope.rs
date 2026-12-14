@@ -5,10 +5,11 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
 use commit_untangle_git::GitCliBackend;
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -34,6 +35,12 @@ mod embedded_assets {
 const DEFAULT_COMMIT_LIMIT: usize = 500;
 const MAX_EDITABLE_FILE_BYTES: usize = 1024 * 1024;
 const MAX_HTTP_BODY_BYTES: usize = 8 * 1024 * 1024;
+const MAX_HTTP_HEADERS: usize = 100;
+const MAX_HTTP_HEADER_LINE_BYTES: usize = 16 * 1024;
+const HTTP_READ_TIMEOUT: Duration = Duration::from_secs(15);
+const SESSION_COOKIE_NAME: &str = "git_scope_session";
+const OTP_QUERY_PARAM: &str = "otp";
+const RANDOM_TOKEN_BYTES: usize = 32;
 const REVIEW_NOTES_PREFIX: &str = "refs/notes/review/";
 const REVIEW_NOTE_SUFFIX: &str = ".json";
 
@@ -3677,12 +3684,263 @@ impl ScopeRepo {
 }
 
 // ---------------------------------------------------------------------------
-// Embedded HTTP/1.1 Server
 // ---------------------------------------------------------------------------
+// Embedded HTTP/1.1 Server + OTP Session Authentication
+// ---------------------------------------------------------------------------
+
+struct ScopeAuth {
+    pending_otp: Mutex<Option<String>>,
+    sessions: Mutex<HashSet<String>>,
+    bound_addr: SocketAddr,
+}
+
+impl ScopeAuth {
+    fn new(bound_addr: SocketAddr) -> (Self, String) {
+        let otp = generate_random_token();
+        let auth = Self {
+            pending_otp: Mutex::new(Some(otp.clone())),
+            sessions: Mutex::new(HashSet::new()),
+            bound_addr,
+        };
+        (auth, otp)
+    }
+
+    fn redeem_otp(&self, candidate: &str) -> Option<String> {
+        let mut guard = self.pending_otp.lock().unwrap();
+        let expected = guard.as_deref()?;
+        if !constant_time_eq(expected.as_bytes(), candidate.as_bytes()) {
+            return None;
+        }
+        *guard = None;
+        let session_token = generate_random_token();
+        self.sessions.lock().unwrap().insert(session_token.clone());
+        Some(session_token)
+    }
+
+    fn is_valid_session(&self, candidate: &str) -> bool {
+        let guard = self.sessions.lock().unwrap();
+        let mut matched = false;
+        for tok in guard.iter() {
+            if constant_time_eq(tok.as_bytes(), candidate.as_bytes()) {
+                matched = true;
+            }
+        }
+        matched
+    }
+
+    fn bound_addr(&self) -> SocketAddr {
+        self.bound_addr
+    }
+}
+
+fn generate_random_token() -> String {
+    let mut bytes = [0u8; RANDOM_TOKEN_BYTES];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn is_allowed_host(host_header: &str, bound_addr: SocketAddr) -> bool {
+    let trimmed = host_header.trim();
+    if trimmed.is_empty()
+        || trimmed
+            .bytes()
+            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+    {
+        return false;
+    }
+
+    let (host_part, port_part) = if let Some(rest) = trimmed.strip_prefix('[') {
+        let Some(end) = rest.find(']') else {
+            return false;
+        };
+        let host = &trimmed[..=end + 1];
+        let after = &rest[end + 1..];
+        if after.is_empty() {
+            (host, None)
+        } else if let Some(p) = after.strip_prefix(':') {
+            (host, Some(p))
+        } else {
+            return false;
+        }
+    } else if let Some((h, p)) = trimmed.split_once(':') {
+        if p.contains(':') {
+            return false;
+        }
+        (h, Some(p))
+    } else {
+        (trimmed, None)
+    };
+
+    if let Some(p) = port_part {
+        let Ok(parsed_port) = p.parse::<u16>() else {
+            return false;
+        };
+        if bound_addr.ip().is_loopback() && parsed_port != bound_addr.port() {
+            return false;
+        }
+    }
+
+    let host_lower = host_part.to_ascii_lowercase();
+    if bound_addr.ip().is_loopback() {
+        let bound_ip = bound_addr.ip().to_string();
+        let bound_ip_bracketed = format!("[{bound_ip}]");
+        matches!(host_lower.as_str(), "localhost" | "127.0.0.1" | "[::1]")
+            || host_lower == bound_ip
+            || host_lower == bound_ip_bracketed
+    } else if bound_addr.ip().is_unspecified() {
+        !host_lower.is_empty()
+    } else {
+        let bound_ip = bound_addr.ip().to_string();
+        let bound_ip_bracketed = format!("[{bound_ip}]");
+        matches!(host_lower.as_str(), "localhost" | "127.0.0.1" | "[::1]")
+            || host_lower == bound_ip
+            || host_lower == bound_ip_bracketed
+    }
+}
+
+fn is_allowed_origin(origin: &str, bound_addr: SocketAddr) -> bool {
+    let trimmed = origin.trim();
+    let authority = if let Some(rest) = trimmed.strip_prefix("http://") {
+        rest
+    } else if let Some(rest) = trimmed.strip_prefix("https://") {
+        rest
+    } else {
+        return false;
+    };
+    if authority.contains('/') || authority.contains('?') || authority.contains('#') {
+        return false;
+    }
+    is_allowed_host(authority, bound_addr)
+}
+
+fn extract_session_cookie(cookie_headers: &[String]) -> Option<String> {
+    for header in cookie_headers {
+        for pair in header.split(';') {
+            if let Some((name, val)) = pair.trim().split_once('=') {
+                if name.trim() == SESSION_COOKIE_NAME {
+                    let token = val.trim();
+                    if !token.is_empty() {
+                        return Some(token.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_otp_and_sanitize_redirect(path: &str, raw_target: &str) -> (Option<String>, String) {
+    let mut otp: Option<String> = None;
+    let mut kept_params: Vec<&str> = Vec::new();
+    if let Some((_, query)) = raw_target.split_once('?') {
+        for pair in query.split('&') {
+            if pair.is_empty() {
+                continue;
+            }
+            let (k, v) = match pair.split_once('=') {
+                Some((k, v)) => (k, Some(v)),
+                None => (pair, None),
+            };
+            if k == OTP_QUERY_PARAM {
+                if otp.is_none() {
+                    if let Some(raw_val) = v {
+                        otp = Some(percent_decode_query_value(raw_val));
+                    }
+                }
+            } else {
+                kept_params.push(pair);
+            }
+        }
+    }
+
+    let safe_redirect_path = if path.starts_with('/')
+        && !path.starts_with("//")
+        && !path.contains('\\')
+        && !path.bytes().any(|b| b.is_ascii_control())
+    {
+        path
+    } else {
+        "/"
+    };
+
+    let location = if kept_params.is_empty() {
+        safe_redirect_path.to_owned()
+    } else {
+        format!("{safe_redirect_path}?{}", kept_params.join("&"))
+    };
+
+    (otp, location)
+}
+
+fn html_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+async fn read_bounded_line(
+    reader: &mut BufReader<TcpStream>,
+    max_bytes: usize,
+) -> std::io::Result<Option<String>> {
+    let mut buf = Vec::new();
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            break;
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            let take = pos + 1;
+            if buf.len().saturating_add(take) > max_bytes {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "HTTP header line too long",
+                ));
+            }
+            buf.extend_from_slice(&available[..take]);
+            reader.consume(take);
+            break;
+        }
+        let len = available.len();
+        if buf.len().saturating_add(len) > max_bytes {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "HTTP header line too long",
+            ));
+        }
+        buf.extend_from_slice(available);
+        reader.consume(len);
+    }
+    Ok(Some(String::from_utf8_lossy(&buf).into_owned()))
+}
 
 pub struct ScopeServer {
     listener: TcpListener,
     addr: SocketAddr,
+    initial_otp: String,
+    auth: Arc<ScopeAuth>,
     repo: Arc<ScopeRepo>,
     config: Arc<ScopeConfigManager>,
     chat: Arc<ChatSessionManager>,
@@ -3705,6 +3963,8 @@ impl ScopeServer {
         let addr = listener
             .local_addr()
             .map_err(|e| format!("failed to read local address: {e}"))?;
+        let (auth, initial_otp) = ScopeAuth::new(addr);
+        let auth = Arc::new(auth);
         let repo = Arc::new(ScopeRepo::new(toplevel.clone(), commit_limit));
         let config = Arc::new(ScopeConfigManager::new(toplevel.clone()));
         let chat = Arc::new(ChatSessionManager::new(
@@ -3715,6 +3975,8 @@ impl ScopeServer {
         Ok(Self {
             listener,
             addr,
+            initial_otp,
+            auth,
             repo,
             config,
             chat,
@@ -3739,8 +4001,19 @@ impl ScopeServer {
         self.addr
     }
 
+    /// Initial launch URL containing the single-use OTP token.
     pub fn url(&self) -> String {
+        format!("http://{}/?{OTP_QUERY_PARAM}={}", self.addr, self.initial_otp)
+    }
+
+    /// Base URL without the one-time login query parameter.
+    pub fn base_url(&self) -> String {
         format!("http://{}/", self.addr)
+    }
+
+    /// The initial single-use OTP token generated when this server bound.
+    pub fn otp(&self) -> &str {
+        &self.initial_otp
     }
 
     pub fn repo(&self) -> &ScopeRepo {
@@ -3773,13 +4046,15 @@ impl ScopeServer {
                 .accept()
                 .await
                 .map_err(|e| format!("accept error: {e}"))?;
+            let auth = Arc::clone(&self.auth);
             let repo = Arc::clone(&self.repo);
             let config = Arc::clone(&self.config);
             let chat = Arc::clone(&self.chat);
             let watchers = Arc::clone(&self.watchers);
             let assets_dir = self.assets_dir.clone();
             tokio::spawn(async move {
-                let _ = handle_connection(stream, repo, config, chat, watchers, assets_dir).await;
+                let _ = handle_connection(stream, auth, repo, config, chat, watchers, assets_dir)
+                    .await;
             });
         }
     }
@@ -3787,6 +4062,7 @@ impl ScopeServer {
 
 async fn handle_connection(
     stream: TcpStream,
+    auth: Arc<ScopeAuth>,
     repo: Arc<ScopeRepo>,
     config: Arc<ScopeConfigManager>,
     chat: Arc<ChatSessionManager>,
@@ -3794,11 +4070,38 @@ async fn handle_connection(
     assets_dir: Option<PathBuf>,
 ) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream);
-    let mut request_line = String::new();
-    let n = reader.read_line(&mut request_line).await?;
-    if n == 0 {
-        return Ok(());
-    }
+    let request_line = match tokio::time::timeout(
+        HTTP_READ_TIMEOUT,
+        read_bounded_line(&mut reader, MAX_HTTP_HEADER_LINE_BYTES),
+    )
+    .await
+    {
+        Ok(Ok(Some(line))) => line,
+        Ok(Ok(None)) => return Ok(()),
+        Ok(Err(_)) => {
+            return write_http_response(
+                reader.get_mut(),
+                431,
+                "Request Header Fields Too Large",
+                "text/plain; charset=utf-8",
+                b"Request Header Fields Too Large",
+                false,
+            )
+            .await;
+        }
+        Err(_) => {
+            return write_http_response(
+                reader.get_mut(),
+                408,
+                "Request Timeout",
+                "text/plain; charset=utf-8",
+                b"Request Timeout",
+                false,
+            )
+            .await;
+        }
+    };
+
     let parts: Vec<&str> = request_line.split_whitespace().collect();
     if parts.len() < 2 {
         return write_http_response(
@@ -3817,35 +4120,150 @@ async fn handle_connection(
 
     let mut content_length: usize = 0;
     let mut chunked = false;
+    let mut host_header: Option<String> = None;
+    let mut origin_header: Option<String> = None;
+    let mut sec_fetch_site: Option<String> = None;
+    let mut cookie_headers: Vec<String> = Vec::new();
+    let mut header_count: usize = 0;
+
     loop {
-        let mut line = String::new();
-        let read = reader.read_line(&mut line).await?;
-        if read == 0 || line == "\r\n" || line == "\n" {
+        let line = match tokio::time::timeout(
+            HTTP_READ_TIMEOUT,
+            read_bounded_line(&mut reader, MAX_HTTP_HEADER_LINE_BYTES),
+        )
+        .await
+        {
+            Ok(Ok(Some(line))) => line,
+            Ok(Ok(None)) => break,
+            Ok(Err(_)) => {
+                return write_http_response(
+                    reader.get_mut(),
+                    431,
+                    "Request Header Fields Too Large",
+                    "text/plain; charset=utf-8",
+                    b"Request Header Fields Too Large",
+                    false,
+                )
+                .await;
+            }
+            Err(_) => {
+                return write_http_response(
+                    reader.get_mut(),
+                    408,
+                    "Request Timeout",
+                    "text/plain; charset=utf-8",
+                    b"Request Timeout",
+                    false,
+                )
+                .await;
+            }
+        };
+        if line == "\r\n" || line == "\n" {
             break;
+        }
+        header_count += 1;
+        if header_count > MAX_HTTP_HEADERS {
+            return write_http_response(
+                reader.get_mut(),
+                431,
+                "Request Header Fields Too Large",
+                "text/plain; charset=utf-8",
+                b"Too many HTTP headers",
+                false,
+            )
+            .await;
         }
         if let Some((k, v)) = line.split_once(':') {
             let key = k.trim().to_ascii_lowercase();
             let val = v.trim();
-            if key == "content-length" {
-                content_length = val.parse::<usize>().unwrap_or(0);
-            } else if key == "transfer-encoding" && val.to_ascii_lowercase().contains("chunked") {
-                chunked = true;
+            match key.as_str() {
+                "content-length" => match val.parse::<usize>() {
+                    Ok(len) => content_length = len,
+                    Err(_) => {
+                        return write_http_response(
+                            reader.get_mut(),
+                            400,
+                            "Bad Request",
+                            "text/plain; charset=utf-8",
+                            b"Invalid Content-Length",
+                            false,
+                        )
+                        .await;
+                    }
+                },
+                "transfer-encoding" => {
+                    if val.to_ascii_lowercase().contains("chunked") {
+                        chunked = true;
+                    }
+                }
+                "host" => host_header = Some(val.to_owned()),
+                "origin" => origin_header = Some(val.to_owned()),
+                "sec-fetch-site" => sec_fetch_site = Some(val.to_owned()),
+                "cookie" => cookie_headers.push(val.to_owned()),
+                _ => {}
             }
         }
     }
 
+    // DNS rebinding defense: validate Host header against bound address.
+    let bound_addr = auth.bound_addr();
+    let host_valid = host_header
+        .as_deref()
+        .is_some_and(|h| is_allowed_host(h, bound_addr));
+    if !host_valid {
+        return write_http_response(
+            reader.get_mut(),
+            403,
+            "Forbidden",
+            "text/plain; charset=utf-8",
+            b"Forbidden: invalid Host header",
+            method == "HEAD",
+        )
+        .await;
+    }
+
+    // Read body before handling authenticated API requests (enforce size + timeout).
     let mut body = Vec::new();
     if chunked {
         loop {
-            let mut size_line = String::new();
-            if reader.read_line(&mut size_line).await? == 0 {
-                break;
-            }
+            let size_line = match tokio::time::timeout(
+                HTTP_READ_TIMEOUT,
+                read_bounded_line(&mut reader, MAX_HTTP_HEADER_LINE_BYTES),
+            )
+            .await
+            {
+                Ok(Ok(Some(l))) => l,
+                Ok(Ok(None)) => break,
+                _ => {
+                    return write_http_response(
+                        reader.get_mut(),
+                        400,
+                        "Bad Request",
+                        "text/plain; charset=utf-8",
+                        b"Malformed chunked body",
+                        false,
+                    )
+                    .await;
+                }
+            };
             let hex_part = size_line.trim().split(';').next().unwrap_or("0");
-            let chunk_size = usize::from_str_radix(hex_part, 16).unwrap_or(0);
+            let Ok(chunk_size) = usize::from_str_radix(hex_part, 16) else {
+                return write_http_response(
+                    reader.get_mut(),
+                    400,
+                    "Bad Request",
+                    "text/plain; charset=utf-8",
+                    b"Invalid chunk size",
+                    false,
+                )
+                .await;
+            };
             if chunk_size == 0 {
-                let mut trailer = String::new();
-                let _ = reader.read_line(&mut trailer).await;
+                let _ = tokio::time::timeout(
+                    HTTP_READ_TIMEOUT,
+                    read_bounded_line(&mut reader, MAX_HTTP_HEADER_LINE_BYTES),
+                )
+                .await;
                 break;
             }
             if body.len().saturating_add(chunk_size) > MAX_HTTP_BODY_BYTES {
@@ -3853,7 +4271,7 @@ async fn handle_connection(
                     reader.get_mut(),
                     413,
                     "Payload Too Large",
-                    "application/json",
+                    "application/json; charset=utf-8",
                     br#"{"error":"Request body too large"}"#,
                     false,
                 )
@@ -3861,9 +4279,22 @@ async fn handle_connection(
             }
             let start = body.len();
             body.resize(start + chunk_size, 0);
-            reader.read_exact(&mut body[start..]).await?;
+            if tokio::time::timeout(HTTP_READ_TIMEOUT, reader.read_exact(&mut body[start..]))
+                .await
+                .is_err()
+            {
+                return write_http_response(
+                    reader.get_mut(),
+                    408,
+                    "Request Timeout",
+                    "text/plain; charset=utf-8",
+                    b"Request Timeout",
+                    false,
+                )
+                .await;
+            }
             let mut crlf = [0u8; 2];
-            let _ = reader.read_exact(&mut crlf).await;
+            let _ = tokio::time::timeout(HTTP_READ_TIMEOUT, reader.read_exact(&mut crlf)).await;
         }
     } else if content_length > 0 {
         if content_length > MAX_HTTP_BODY_BYTES {
@@ -3871,20 +4302,98 @@ async fn handle_connection(
                 reader.get_mut(),
                 413,
                 "Payload Too Large",
-                "application/json",
+                "application/json; charset=utf-8",
                 br#"{"error":"Request body too large"}"#,
                 false,
             )
             .await;
         }
         body.resize(content_length, 0);
-        reader.read_exact(&mut body).await?;
+        match tokio::time::timeout(HTTP_READ_TIMEOUT, reader.read_exact(&mut body)).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(e)) => return Err(e),
+            Err(_) => {
+                return write_http_response(
+                    reader.get_mut(),
+                    408,
+                    "Request Timeout",
+                    "text/plain; charset=utf-8",
+                    b"Request Timeout",
+                    false,
+                )
+                .await;
+            }
+        }
     }
 
     let stream = reader.get_mut();
+    let head_only = method == "HEAD";
+
+    // Authenticate via session cookie or initial single-use OTP link.
+    let session_cookie = extract_session_cookie(&cookie_headers);
+    let authenticated = session_cookie
+        .as_deref()
+        .is_some_and(|tok| auth.is_valid_session(tok));
+    let (otp_param, redirect_location) = extract_otp_and_sanitize_redirect(&path, &raw_target);
+
+    if authenticated {
+        // If an already-authenticated browser revisits the startup URL with ?otp=...,
+        // cleanly redirect to strip the query parameter without failing.
+        if method == "GET" && !path.starts_with("/api/") && otp_param.is_some() {
+            return write_redirect_response(stream, &redirect_location, None).await;
+        }
+    } else {
+        if method == "GET" && !path.starts_with("/api/") {
+            if let Some(ref candidate_otp) = otp_param {
+                if let Some(session_token) = auth.redeem_otp(candidate_otp) {
+                    let set_cookie = format!(
+                        "{SESSION_COOKIE_NAME}={session_token}; Path=/; HttpOnly; SameSite=Strict"
+                    );
+                    return write_redirect_response(stream, &redirect_location, Some(&set_cookie))
+                        .await;
+                }
+            }
+        }
+        return write_unauthorized_response(stream, path.starts_with("/api/"), head_only).await;
+    }
+
+    // Defense-in-depth CSRF protection for state-changing or API requests.
+    let is_state_changing = !matches!(method.as_str(), "GET" | "HEAD");
+    if is_state_changing || path.starts_with("/api/") {
+        if let Some(ref origin) = origin_header {
+            if !is_allowed_origin(origin, bound_addr) {
+                return write_forbidden_response(
+                    stream,
+                    path.starts_with("/api/"),
+                    "Forbidden: cross-origin request rejected",
+                    head_only,
+                )
+                .await;
+            }
+        }
+        if let Some(ref fetch_site) = sec_fetch_site {
+            if fetch_site.eq_ignore_ascii_case("cross-site") {
+                return write_forbidden_response(
+                    stream,
+                    path.starts_with("/api/"),
+                    "Forbidden: cross-site request rejected",
+                    head_only,
+                )
+                .await;
+            }
+        }
+    }
 
     if method == "OPTIONS" {
-        return write_http_response(stream, 204, "No Content", "text/plain", b"", false).await;
+        return write_http_response(
+            stream,
+            405,
+            "Method Not Allowed",
+            "text/plain; charset=utf-8",
+            b"Method Not Allowed",
+            false,
+        )
+        .await;
     }
 
     if path == "/api/health" && (method == "GET" || method == "HEAD") {
@@ -3973,7 +4482,6 @@ async fn handle_connection(
         .await;
     }
 
-    let head_only = method == "HEAD";
     if let Some((mime, bytes)) = resolve_ui_asset(&path, assets_dir.as_deref()) {
         return write_http_response(stream, 200, "OK", mime, &bytes, head_only).await;
     }
@@ -3983,15 +4491,15 @@ async fn handle_connection(
         if let Some((mime, bytes)) = resolve_ui_asset("/index.html", assets_dir.as_deref()) {
             return write_http_response(stream, 200, "OK", mime, &bytes, head_only).await;
         }
+        let escaped_repo = html_escape(&repo.toplevel().display().to_string());
         let fallback = format!(
             "<!doctype html><html><head><meta charset=\"utf-8\"><title>git-scope</title></head>\
              <body style=\"font-family:system-ui,sans-serif;background:#101319;color:#e5e7eb;padding:2rem\">\
              <h1>git-scope server is running</h1>\
-             <p>Repository: <code>{}</code></p>\
+             <p>Repository: <code>{escaped_repo}</code></p>\
              <p>The embedded GitScope UI bundle was not present when <code>git-scope</code> was compiled.</p>\
              <pre>cd gitscope &amp;&amp; npm ci &amp;&amp; npm run build:server\ncargo build --bin git-scope</pre>\
-             </body></html>",
-            repo.toplevel().display()
+             </body></html>"
         );
         return write_http_response(
             stream,
@@ -4621,6 +5129,92 @@ fn resolve_ui_asset(url_path: &str, assets_dir: Option<&Path>) -> Option<(&'stat
     embedded_assets::lookup_embedded_asset(normalized).map(|(mime, bytes)| (mime, bytes.to_vec()))
 }
 
+const SECURITY_RESPONSE_HEADERS: &str = "\
+X-Content-Type-Options: nosniff\r\n\
+X-Frame-Options: DENY\r\n\
+Referrer-Policy: no-referrer\r\n\
+Cross-Origin-Resource-Policy: same-origin\r\n";
+
+async fn write_redirect_response(
+    stream: &mut TcpStream,
+    location: &str,
+    set_cookie: Option<&str>,
+) -> std::io::Result<()> {
+    let mut header = format!(
+        "HTTP/1.1 302 Found\r\n\
+         Location: {location}\r\n\
+         Cache-Control: no-store\r\n\
+         {SECURITY_RESPONSE_HEADERS}"
+    );
+    if let Some(cookie) = set_cookie {
+        header.push_str(&format!("Set-Cookie: {cookie}\r\n"));
+    }
+    header.push_str("Content-Length: 0\r\nConnection: close\r\n\r\n");
+    stream.write_all(header.as_bytes()).await?;
+    stream.flush().await
+}
+
+async fn write_unauthorized_response(
+    stream: &mut TcpStream,
+    is_api: bool,
+    head_only: bool,
+) -> std::io::Result<()> {
+    if is_api {
+        write_json_response(
+            stream,
+            401,
+            "Unauthorized",
+            &json!({ "error": "Unauthorized: valid git-scope session cookie required." }),
+            head_only,
+        )
+        .await
+    } else {
+        let body = b"<!doctype html><html><head><meta charset=\"utf-8\"><title>git-scope - Unauthorized</title></head>\
+<body style=\"font-family:system-ui,sans-serif;background:#101319;color:#e5e7eb;padding:2rem\">\
+<h1>Unauthorized</h1>\
+<p>This <code>git-scope</code> session requires the one-time login URL printed in your terminal.</p>\
+<p>If the link has already been used in another browser, restart <code>git-scope</code> to generate a new link.</p>\
+</body></html>";
+        write_http_response(
+            stream,
+            401,
+            "Unauthorized",
+            "text/html; charset=utf-8",
+            body,
+            head_only,
+        )
+        .await
+    }
+}
+
+async fn write_forbidden_response(
+    stream: &mut TcpStream,
+    is_api: bool,
+    message: &str,
+    head_only: bool,
+) -> std::io::Result<()> {
+    if is_api {
+        write_json_response(
+            stream,
+            403,
+            "Forbidden",
+            &json!({ "error": message }),
+            head_only,
+        )
+        .await
+    } else {
+        write_http_response(
+            stream,
+            403,
+            "Forbidden",
+            "text/plain; charset=utf-8",
+            message.as_bytes(),
+            head_only,
+        )
+        .await
+    }
+}
+
 async fn write_http_response(
     stream: &mut TcpStream,
     status: u16,
@@ -4629,17 +5223,21 @@ async fn write_http_response(
     body: &[u8],
     head_only: bool,
 ) -> std::io::Result<()> {
-    let cache =
-        if content_type.starts_with("text/html") || content_type.starts_with("application/json") {
-            "no-cache"
-        } else {
-            "public, max-age=31536000, immutable"
-        };
+    let cache = if status >= 300
+        || content_type.starts_with("text/html")
+        || content_type.starts_with("application/json")
+        || content_type.starts_with("text/plain")
+    {
+        "no-store"
+    } else {
+        "private, max-age=31536000, immutable"
+    };
     let header = format!(
         "HTTP/1.1 {status} {reason}\r\n\
          Content-Type: {content_type}\r\n\
          Content-Length: {}\r\n\
          Cache-Control: {cache}\r\n\
+         {SECURITY_RESPONSE_HEADERS}\
          Connection: close\r\n\r\n",
         body.len()
     );

@@ -223,6 +223,44 @@ async fn http_request(addr: std::net::SocketAddr, req: &str) -> (u16, String, St
     (status, head.to_owned(), body.to_owned())
 }
 
+async fn authenticate_with_otp(addr: std::net::SocketAddr, otp: &str) -> String {
+    let req = format!(
+        "GET /?otp={otp} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+        addr.port()
+    );
+    let (status, head, _body) = http_request(addr, &req).await;
+    assert_eq!(status, 302, "expected 302 redirect on OTP redemption: {head}");
+    let set_cookie = head
+        .lines()
+        .find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            if k.eq_ignore_ascii_case("set-cookie") {
+                Some(v.trim().to_owned())
+            } else {
+                None
+            }
+        })
+        .expect("expected Set-Cookie header");
+    assert!(
+        set_cookie.contains("HttpOnly"),
+        "cookie must be HttpOnly: {set_cookie}"
+    );
+    assert!(
+        set_cookie.contains("SameSite=Strict"),
+        "cookie must be SameSite=Strict: {set_cookie}"
+    );
+    assert!(
+        set_cookie.contains("Path=/"),
+        "cookie must have Path=/: {set_cookie}"
+    );
+    set_cookie
+        .split(';')
+        .next()
+        .expect("cookie pair")
+        .trim()
+        .to_owned()
+}
+
 #[test]
 fn scope_http_server_serves_health_rpc_and_ui() {
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -235,15 +273,21 @@ fn scope_http_server_serves_health_rpc_and_ui() {
             .await
             .expect("bind");
         let addr = server.addr();
+        let otp = server.otp().to_owned();
+        assert!(server.url().contains(&format!("?otp={otp}")));
 
         let handle = tokio::spawn(async move {
             let _ = server.serve().await;
         });
 
+        let cookie = authenticate_with_otp(addr, &otp).await;
+
         // Health endpoint
         let (status, _head, body) = http_request(
             addr,
-            "GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            &format!(
+                "GET /api/health HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
         )
         .await;
         assert_eq!(status, 200);
@@ -254,7 +298,9 @@ fn scope_http_server_serves_health_rpc_and_ui() {
         // Root HTML
         let (status, head, body) = http_request(
             addr,
-            "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            &format!(
+                "GET / HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
         )
         .await;
         assert_eq!(status, 200);
@@ -264,7 +310,7 @@ fn scope_http_server_serves_health_rpc_and_ui() {
         // RPC: list
         let rpc_body = r#"{"method":"list","args":[]}"#;
         let req = format!(
-            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             rpc_body.len(),
             rpc_body
         );
@@ -277,7 +323,7 @@ fn scope_http_server_serves_health_rpc_and_ui() {
         // RPC: snapshot
         let rpc_body = r#"{"method":"snapshot","args":[]}"#;
         let req = format!(
-            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             rpc_body.len(),
             rpc_body
         );
@@ -290,7 +336,7 @@ fn scope_http_server_serves_health_rpc_and_ui() {
         // RPC: unsupported method returns structured error
         let rpc_body = r#"{"method":"demo","args":[]}"#;
         let req = format!(
-            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             rpc_body.len(),
             rpc_body
         );
@@ -298,6 +344,178 @@ fn scope_http_server_serves_health_rpc_and_ui() {
         assert_eq!(status, 200);
         let resp: Value = serde_json::from_str(&body).expect("rpc error json");
         assert!(resp["error"].as_str().unwrap().contains("not supported"));
+
+        handle.abort();
+    });
+}
+
+#[test]
+fn scope_http_server_otp_auth_and_hardening() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
+    rt.block_on(async {
+        let (_tmp, root) = init_test_repo();
+        let server = ScopeServer::bind(root.clone(), "127.0.0.1", 0, None, 500)
+            .await
+            .expect("bind");
+        let addr = server.addr();
+        let otp = server.otp().to_owned();
+        assert_eq!(otp.len(), 64, "expected 256-bit hex OTP");
+
+        let handle = tokio::spawn(async move {
+            let _ = server.serve().await;
+        });
+
+        // 1. Unauthenticated requests to UI and all API routes are rejected with 401
+        for req in [
+            "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            "GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            "GET /api/config HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            "GET /api/watchers HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            "GET /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 27\r\nConnection: close\r\n\r\n{\"method\":\"list\",\"args\":[]}",
+            "OPTIONS /api/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        ] {
+            let (status, head, _body) = http_request(addr, req).await;
+            assert_eq!(status, 401, "expected 401 for unauthenticated request: {req}\n{head}");
+            assert!(head.contains("Cache-Control: no-store"), "{head}");
+            assert!(head.contains("X-Content-Type-Options: nosniff"), "{head}");
+            assert!(head.contains("X-Frame-Options: DENY"), "{head}");
+            assert!(head.contains("Referrer-Policy: no-referrer"), "{head}");
+        }
+
+        // 2. Wrong OTP is rejected with 401 and does NOT consume the valid OTP
+        let (status, _head, _body) = http_request(
+            addr,
+            "GET /?otp=deadbeef HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 401);
+
+        // 3. HEAD with valid OTP does NOT consume the OTP
+        let (status, _head, _body) = http_request(
+            addr,
+            &format!(
+                "HEAD /?otp={otp} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(status, 401);
+
+        // 4. DNS rebinding protection: disallowed Host header returns 403
+        let (status, _head, _body) = http_request(
+            addr,
+            &format!(
+                "GET /?otp={otp} HTTP/1.1\r\nHost: evil.example.com:{}\r\nConnection: close\r\n\r\n",
+                addr.port()
+            ),
+        )
+        .await;
+        assert_eq!(status, 403);
+
+        // 5. Open redirect protection + query param preservation on OTP redemption
+        let (status, head, _body) = http_request(
+            addr,
+            &format!(
+                "GET //evil.example.com/?view=chat&otp={otp} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+                addr.port()
+            ),
+        )
+        .await;
+        assert_eq!(status, 302, "expected 302 on valid OTP: {head}");
+        assert!(
+            head.lines().any(|l| l.eq_ignore_ascii_case("Location: /?view=chat")),
+            "expected safe relative redirect preserving non-otp params: {head}"
+        );
+        assert!(head.contains("Cache-Control: no-store"), "{head}");
+        let set_cookie = head
+            .lines()
+            .find_map(|l| {
+                let (k, v) = l.split_once(':')?;
+                k.eq_ignore_ascii_case("set-cookie").then(|| v.trim().to_owned())
+            })
+            .expect("Set-Cookie header");
+        assert!(set_cookie.contains("HttpOnly"), "{set_cookie}");
+        assert!(set_cookie.contains("SameSite=Strict"), "{set_cookie}");
+        let cookie_pair = set_cookie.split(';').next().unwrap().trim().to_owned();
+        let session_token = cookie_pair.split_once('=').unwrap().1;
+        assert_ne!(
+            session_token, otp,
+            "session cookie token must be distinct from the one-time OTP"
+        );
+        assert_eq!(session_token.len(), 64, "expected 256-bit hex session token");
+
+        // 6. Replaying the same OTP without the session cookie fails (single-use)
+        let (status, _head, _body) = http_request(
+            addr,
+            &format!(
+                "GET /?otp={otp} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(status, 401, "OTP must be strictly single-use");
+
+        // 7. Re-clicking the startup URL in an already-authenticated browser redirects cleanly
+        let (status, head, _body) = http_request(
+            addr,
+            &format!(
+                "GET /?otp={otp} HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie_pair}\r\nConnection: close\r\n\r\n"
+            ),
+        )
+        .await;
+        assert_eq!(status, 302, "authenticated revisit should redirect: {head}");
+        assert!(
+            head.lines().any(|l| l.eq_ignore_ascii_case("Location: /")),
+            "{head}"
+        );
+
+        // 8. Forged session cookie is rejected
+        let (status, _head, _body) = http_request(
+            addr,
+            "GET /api/health HTTP/1.1\r\nHost: localhost\r\nCookie: git_scope_session=forgedtoken\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(status, 401);
+
+        // 9. CSRF defense: cross-origin Origin or Sec-Fetch-Site: cross-site rejected with 403
+        let rpc_body = r#"{"method":"list","args":[]}"#;
+        let (status, _head, _body) = http_request(
+            addr,
+            &format!(
+                "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie_pair}\r\nOrigin: http://evil.example.com\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                rpc_body.len(),
+                rpc_body
+            ),
+        )
+        .await;
+        assert_eq!(status, 403, "cross-origin Origin header must be rejected");
+
+        let (status, _head, _body) = http_request(
+            addr,
+            &format!(
+                "POST /api/rpc HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie_pair}\r\nSec-Fetch-Site: cross-site\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                rpc_body.len(),
+                rpc_body
+            ),
+        )
+        .await;
+        assert_eq!(status, 403, "Sec-Fetch-Site: cross-site must be rejected");
+
+        // 10. Same-origin authenticated POST succeeds
+        let (status, head, _body) = http_request(
+            addr,
+            &format!(
+                "POST /api/rpc HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nCookie: {cookie_pair}\r\nOrigin: http://127.0.0.1:{}\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                addr.port(),
+                addr.port(),
+                rpc_body.len(),
+                rpc_body
+            ),
+        )
+        .await;
+        assert_eq!(status, 200, "same-origin authenticated RPC should succeed: {head}");
 
         handle.abort();
     });
@@ -320,15 +538,20 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
             .await
             .expect("bind");
         let addr = server.addr();
+        let otp = server.otp().to_owned();
 
         let handle = tokio::spawn(async move {
             let _ = server.serve().await;
         });
 
+        let cookie = authenticate_with_otp(addr, &otp).await;
+
         // 1. Health advertises chat support
         let (status, _head, body) = http_request(
             addr,
-            "GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            &format!(
+                "GET /api/health HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
         )
         .await;
         assert_eq!(status, 200);
@@ -338,7 +561,9 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
         // 2. Chat config endpoint
         let (status, _head, body) = http_request(
             addr,
-            "GET /api/chat/config HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            &format!(
+                "GET /api/chat/config HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
         )
         .await;
         assert_eq!(status, 200);
@@ -356,7 +581,7 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
         let (status, _head, body) = http_request(
             addr,
             &format!(
-                "POST /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 log_req.len(),
                 log_req
             ),
@@ -377,7 +602,7 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
         let (status, _head, body) = http_request(
             addr,
             &format!(
-                "POST /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 diff_req.len(),
                 diff_req
             ),
@@ -392,7 +617,9 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
         // 4. List sessions shows both
         let (status, _head, body) = http_request(
             addr,
-            "GET /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            &format!(
+                "GET /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
         )
         .await;
         assert_eq!(status, 200);
@@ -402,7 +629,7 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
         // 5. Connect to SSE stream for the log session and send a direct `/tool git_log` command
         let mut sse_stream = TcpStream::connect(addr).await.expect("connect sse");
         let sse_req = format!(
-            "GET /api/chat/sessions/{log_id}/events HTTP/1.1\r\nHost: localhost\r\nAccept: text/event-stream\r\n\r\n"
+            "GET /api/chat/sessions/{log_id}/events HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nAccept: text/event-stream\r\n\r\n"
         );
         sse_stream
             .write_all(sse_req.as_bytes())
@@ -427,7 +654,7 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
         let (status, _head, body) = http_request(
             addr,
             &format!(
-                "POST /api/chat/sessions/{log_id}/messages HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/chat/sessions/{log_id}/messages HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 msg_body.len(),
                 msg_body
             ),
@@ -464,7 +691,7 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
         let (status, _head, _body) = http_request(
             addr,
             &format!(
-                "DELETE /api/chat/sessions/{diff_id} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+                "DELETE /api/chat/sessions/{diff_id} HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
             ),
         )
         .await;
@@ -472,7 +699,9 @@ fn scope_http_server_chat_sessions_and_sse_workflow() {
 
         let (status, _head, body) = http_request(
             addr,
-            "GET /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            &format!(
+                "GET /api/chat/sessions HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
         )
         .await;
         assert_eq!(status, 200);
@@ -496,15 +725,20 @@ fn scope_http_server_config_and_provider_keys_workflow() {
             .await
             .expect("bind");
         let addr = server.addr();
+        let otp = server.otp().to_owned();
 
         let handle = tokio::spawn(async move {
             let _ = server.serve().await;
         });
 
+        let cookie = authenticate_with_otp(addr, &otp).await;
+
         // 1. Health advertises config support
         let (status, _head, body) = http_request(
             addr,
-            "GET /api/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            &format!(
+                "GET /api/health HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
         )
         .await;
         assert_eq!(status, 200);
@@ -514,7 +748,9 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         // 2. GET /api/config returns entries & providers
         let (status, _head, body) = http_request(
             addr,
-            "GET /api/config HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            &format!(
+                "GET /api/config HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
         )
         .await;
         assert_eq!(status, 200);
@@ -531,7 +767,7 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         let (status, _head, body) = http_request(
             addr,
             &format!(
-                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 set_model.len(),
                 set_model
             ),
@@ -551,7 +787,7 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         let (status, _head, body) = http_request(
             addr,
             &format!(
-                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 set_custom.len(),
                 set_custom
             ),
@@ -570,7 +806,7 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         let (status, _head, _body) = http_request(
             addr,
             &format!(
-                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 bad_key.len(),
                 bad_key
             ),
@@ -589,7 +825,7 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         let (status, _head, body) = http_request(
             addr,
             &format!(
-                "POST /api/config/provider HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/config/provider HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 set_prov_local.len(),
                 set_prov_local
             ),
@@ -618,7 +854,7 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         let (status, _head, body) = http_request(
             addr,
             &format!(
-                "POST /api/config/provider HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/config/provider HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 set_prov_sess.len(),
                 set_prov_sess
             ),
@@ -646,7 +882,7 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         let (status, _head, body) = http_request(
             addr,
             &format!(
-                "POST /api/config/provider HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/config/provider HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 clear_sess.len(),
                 clear_sess
             ),
@@ -672,7 +908,7 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         let (status, _head, body) = http_request(
             addr,
             &format!(
-                "POST /api/config/unset HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/config/unset HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 unset_custom.len(),
                 unset_custom
             ),
@@ -696,7 +932,7 @@ fn scope_http_server_config_and_provider_keys_workflow() {
         let (status, _head, _body) = http_request(
             addr,
             &format!(
-                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "POST /api/config/set HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 set_tools.len(),
                 set_tools
             ),
@@ -706,7 +942,9 @@ fn scope_http_server_config_and_provider_keys_workflow() {
 
         let (status, _head, body) = http_request(
             addr,
-            "GET /api/config/mcs-tools?extra=git HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            &format!(
+                "GET /api/config/mcs-tools?extra=git HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            ),
         )
         .await;
         assert_eq!(status, 200, "GET /api/config/mcs-tools failed: {body}");
@@ -856,20 +1094,29 @@ fn scope_http_watchers_api_lifecycle() {
         .expect("bind server")
         .with_watchers_dir(watchers_dir.clone());
     let addr = server.addr();
+    let otp = server.otp().to_owned();
     let handle = tokio::spawn(async move {
         let _ = server.serve().await;
     });
 
+    let cookie = authenticate_with_otp(addr, &otp).await;
+
     // 1. Health check advertises watchers support
-    let (status, _, health_body) =
-        http_request(addr, "GET /api/health HTTP/1.1\r\nHost: localhost\r\n\r\n").await;
+    let (status, _, health_body) = http_request(
+        addr,
+        &format!("GET /api/health HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\n\r\n"),
+    )
+    .await;
     assert_eq!(status, 200);
     let health: Value = serde_json::from_str(&health_body).expect("health json");
     assert_eq!(health["watchers"], json!(true));
 
     // 2. Initial GET /api/watchers returns empty watcher list
-    let (status, _, body) =
-        http_request(addr, "GET /api/watchers HTTP/1.1\r\nHost: localhost\r\n\r\n").await;
+    let (status, _, body) = http_request(
+        addr,
+        &format!("GET /api/watchers HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\n\r\n"),
+    )
+    .await;
     assert_eq!(status, 200);
     let snap: Value = serde_json::from_str(&body).expect("watchers snapshot json");
     assert_eq!(snap["currentBranch"], json!("main"));
@@ -878,7 +1125,9 @@ fn scope_http_watchers_api_lifecycle() {
     // 3. Reject invalid watcher ID (path traversal)
     let (status, _, _) = http_request(
         addr,
-        "DELETE /api/watchers/..%2Fescape HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        &format!(
+            "DELETE /api/watchers/..%2Fescape HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\n\r\n"
+        ),
     )
     .await;
     assert_eq!(status, 400);
@@ -896,7 +1145,7 @@ fn scope_http_watchers_api_lifecycle() {
         }))
         .unwrap();
         let start_req = format!(
-            "POST /api/watchers/start HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            "POST /api/watchers/start HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
             start_payload.len(),
             start_payload
         );
@@ -915,14 +1164,14 @@ fn scope_http_watchers_api_lifecycle() {
         // Modify a file and trigger immediate SIGUSR1 flush
         std::fs::write(root.join("watched.txt"), "hello from watcher test\n").unwrap();
         let flush_req = format!(
-            "POST /api/watchers/{id}/flush HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"
+            "POST /api/watchers/{id}/flush HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Length: 0\r\n\r\n"
         );
         let (status, _, flush_body) = http_request(addr, &flush_req).await;
         assert_eq!(status, 200, "flush failed: {flush_body}");
 
         // Read logs
         let logs_req = format!(
-            "GET /api/watchers/{id}/logs?lines=50 HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            "GET /api/watchers/{id}/logs?lines=50 HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\n\r\n"
         );
         let (status, _, logs_body) = http_request(addr, &logs_req).await;
         assert_eq!(status, 200, "logs failed: {logs_body}");
@@ -931,14 +1180,14 @@ fn scope_http_watchers_api_lifecycle() {
 
         // Refuse deleting while running
         let del_running_req = format!(
-            "DELETE /api/watchers/{id} HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            "DELETE /api/watchers/{id} HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\n\r\n"
         );
         let (status, _, _) = http_request(addr, &del_running_req).await;
         assert_eq!(status, 400);
 
         // Stop the watcher
         let stop_req = format!(
-            "POST /api/watchers/{id}/stop HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"
+            "POST /api/watchers/{id}/stop HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Length: 0\r\n\r\n"
         );
         let (status, _, stop_body) = http_request(addr, &stop_req).await;
         assert_eq!(status, 200, "stop failed: {stop_body}");
@@ -948,14 +1197,14 @@ fn scope_http_watchers_api_lifecycle() {
         // One-shot sync while stopped
         std::fs::write(root.join("watched.txt"), "updated after stop\n").unwrap();
         let sync_req = format!(
-            "POST /api/watchers/{id}/sync HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"
+            "POST /api/watchers/{id}/sync HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\nContent-Length: 0\r\n\r\n"
         );
         let (status, _, sync_body) = http_request(addr, &sync_req).await;
         assert_eq!(status, 200, "sync failed: {sync_body}");
 
         // Delete the stopped watcher
         let del_req = format!(
-            "DELETE /api/watchers/{id} HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            "DELETE /api/watchers/{id} HTTP/1.1\r\nHost: localhost\r\nCookie: {cookie}\r\n\r\n"
         );
         let (status, _, del_body) = http_request(addr, &del_req).await;
         assert_eq!(status, 200, "delete failed: {del_body}");

@@ -2139,7 +2139,10 @@ pub async fn write_chat_sse_stream(
 ) -> std::io::Result<()> {
     let header = "HTTP/1.1 200 OK\r\n\
         Content-Type: text/event-stream; charset=utf-8\r\n\
-        Cache-Control: no-cache, no-transform\r\n\
+        Cache-Control: no-store, no-transform\r\n\
+        X-Content-Type-Options: nosniff\r\n\
+        Referrer-Policy: no-referrer\r\n\
+        Cross-Origin-Resource-Policy: same-origin\r\n\
         Connection: keep-alive\r\n\
         X-Accel-Buffering: no\r\n\r\n";
     stream.write_all(header.as_bytes()).await?;

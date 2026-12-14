@@ -432,7 +432,8 @@ pub fn render_manpage_scope() -> String {
          .SH DESCRIPTION\n\
          \\fBgit-scope\\fR starts a local HTTP server serving the embedded GitScope visual Git workspace \
          automatically bound to the current Git repository, backed by native Git operations for fast history, \
-         diff, blame, branch comparison, path filtering, MCS metadata, and code review sessions.\n\
+         diff, blame, branch comparison, path filtering, MCS metadata, and code review sessions. \
+         Access is protected by a single-use random OTP in the startup URL that exchanges for an HttpOnly SameSite=Strict session cookie.\n\
          .SH OPTIONS\n\
          .TP\n\\fB-C\\fR, \\fB--repo\\fR \\fIDIR\\fR\nRepository directory (defaults to current working directory).\n\
          .TP\n\\fB--host\\fR \\fIHOST\\fR\nBind address for the local HTTP server (default: \\fB127.0.0.1\\fR).\n\
