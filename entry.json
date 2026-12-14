@@ -17,6 +17,7 @@
     "demo": "demo/series/index.html",
     "video": "demo/demo.mp4",
     "thumbnail": "logo.svg",
+    "model": "model.js",
     "author": "SimiaCryptus",
     "license": "MIT OR Apache-2.0",
     "section": "tools",
