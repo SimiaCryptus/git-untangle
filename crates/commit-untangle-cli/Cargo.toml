@@ -39,6 +39,7 @@ indexmap.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
 tokio.workspace = true
 toml_edit.workspace = true
 tracing.workspace = true

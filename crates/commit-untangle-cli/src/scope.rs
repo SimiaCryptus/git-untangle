@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use commit_untangle_git::GitCliBackend;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,7 @@ use crate::scope_chat::{
 use crate::scope_config::{
     ScopeConfigManager, SetConfigRequest, SetProviderConfigRequest, UnsetConfigRequest,
 };
+use crate::scope_publish::{run_publish_cli, PublishArgs};
 use crate::scope_watchers::{
     RestartWatcherRequest, ScopeWatcherManager, StartWatcherRequest,
 };
@@ -44,6 +45,12 @@ const RANDOM_TOKEN_BYTES: usize = 32;
 const REVIEW_NOTES_PREFIX: &str = "refs/notes/review/";
 const REVIEW_NOTE_SUFFIX: &str = ".json";
 
+#[derive(Debug, Subcommand)]
+pub enum ScopeSubcommand {
+    /// Stage, generate directory manifests, and sync a read-only repo mirror to S3 / static HTTP
+    Publish(PublishArgs),
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "git-scope",
@@ -51,8 +58,11 @@ const REVIEW_NOTE_SUFFIX: &str = ".json";
     about = "Launch the embedded GitScope visual Git workspace for the current repository"
 )]
 pub struct ScopeCli {
+    #[command(subcommand)]
+    pub command: Option<ScopeSubcommand>,
+
     /// Repository directory (defaults to current working directory)
-    #[arg(short = 'C', long = "repo")]
+    #[arg(short = 'C', long = "repo", global = true)]
     pub repo: Option<PathBuf>,
 
     /// Bind address for the local HTTP server
@@ -114,6 +124,10 @@ where
         .repo
         .clone()
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+
+    if let Some(ScopeSubcommand::Publish(ref publish_args)) = cli.command {
+        return run_publish_cli(&repo_dir, publish_args);
+    }
 
     let (_backend, repo_info) = match GitCliBackend::discover(&repo_dir) {
         Ok(r) => r,
