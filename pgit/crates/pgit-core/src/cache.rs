@@ -610,6 +610,7 @@ pub fn same_filesystem(_a: &Path, _b: &Path) -> Option<bool> {
     None
 }
 
+#[cfg(unix)]
 fn existing_ancestor(path: &Path) -> Option<PathBuf> {
     let mut cur = path.to_path_buf();
     loop {

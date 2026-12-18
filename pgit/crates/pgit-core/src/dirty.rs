@@ -186,9 +186,11 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
         if ty.is_dir() {
             copy_dir_recursive(&from, &to)?;
         } else if ty.is_symlink() {
-            let target = std::fs::read_link(&from)?;
             #[cfg(unix)]
-            std::os::unix::fs::symlink(target, &to)?;
+            {
+                let target = std::fs::read_link(&from)?;
+                std::os::unix::fs::symlink(target, &to)?;
+            }
         } else {
             std::fs::copy(&from, &to)?;
         }
