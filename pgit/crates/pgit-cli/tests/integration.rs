@@ -652,3 +652,18 @@ fn pull_fetch_submodule_add_and_cache_management() {
         &["cache", "rm", remote_lib.to_str().unwrap()],
     );
 }
+
+#[test]
+fn help_flags_exit_successfully() {
+    let tmp = TempDir::new().unwrap();
+    let pgit_home = tmp.path().join("pgit_home");
+
+    let cache_help = assert_pgit_ok(tmp.path(), &pgit_home, &[], &["cache", "--help"]);
+    assert!(String::from_utf8_lossy(&cache_help.stdout).contains("pgit cache"));
+
+    let doctor_help = assert_pgit_ok(tmp.path(), &pgit_home, &[], &["doctor", "--help"]);
+    assert!(String::from_utf8_lossy(&doctor_help.stdout).contains("pgit doctor"));
+
+    let bad = run_pgit(tmp.path(), &pgit_home, &[], &["cache", "--not-a-flag"]);
+    assert!(!bad.status.success());
+}

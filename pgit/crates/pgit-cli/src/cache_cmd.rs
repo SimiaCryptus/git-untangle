@@ -85,10 +85,19 @@ pub fn run_cache_cmd(
     argv.push(OsString::from("pgit cache"));
     argv.extend(args.iter().cloned());
 
-    let cli = CacheCli::try_parse_from(argv).map_err(|e| {
-        let _ = e.print();
-        PgitError::Other(String::new())
-    })?;
+    let cli = match CacheCli::try_parse_from(argv) {
+        Ok(c) => c,
+        Err(e) => {
+            let kind = e.kind();
+            let _ = e.print();
+            return match kind {
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion => {
+                    Ok(())
+                }
+                _ => Err(PgitError::Other(String::new())),
+            };
+        }
+    };
 
     let cache = CacheManager::new(cfg, git);
 
@@ -208,10 +217,19 @@ pub fn run_doctor(cfg: &PgitConfig, git: &GitRunner, cwd: &Path, args: &[OsStrin
     argv.push(OsString::from("pgit doctor"));
     argv.extend(args.iter().cloned());
 
-    let cli = DoctorCli::try_parse_from(argv).map_err(|e| {
-        let _ = e.print();
-        PgitError::Other(String::new())
-    })?;
+    let cli = match DoctorCli::try_parse_from(argv) {
+        Ok(c) => c,
+        Err(e) => {
+            let kind = e.kind();
+            let _ = e.print();
+            return match kind {
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion => {
+                    Ok(())
+                }
+                _ => Err(PgitError::Other(String::new())),
+            };
+        }
+    };
 
     let cache = CacheManager::new(cfg, git);
     let report = cache.doctor(cwd)?;
