@@ -175,9 +175,8 @@ fn parse_watcher_toml(raw: &str, fallback_dir: &Path) -> Option<WatcherRecord> {
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     let remote_name = str_field("remote_name").filter(|s| !s.trim().is_empty());
-    let push_target = str_field("push_target").unwrap_or_else(|| {
-        repo_root.to_string_lossy().into_owned()
-    });
+    let push_target =
+        str_field("push_target").unwrap_or_else(|| repo_root.to_string_lossy().into_owned());
     let mirror_dir = str_field("mirror_dir")
         .map(PathBuf::from)
         .unwrap_or_else(|| fallback_dir.join(MIRROR_DIR_NAME));
@@ -265,7 +264,12 @@ impl ScopeWatcherManager {
             .map_err(|_| "HOME environment variable is not set".to_owned())
     }
 
-    fn find_binary(&self, override_path: Option<&Path>, env_var: &str, name: &str) -> Option<PathBuf> {
+    fn find_binary(
+        &self,
+        override_path: Option<&Path>,
+        env_var: &str,
+        name: &str,
+    ) -> Option<PathBuf> {
         if let Some(p) = override_path {
             if p.is_file() {
                 return Some(p.to_path_buf());
@@ -315,7 +319,8 @@ impl ScopeWatcherManager {
     pub fn snapshot(&self) -> Result<WatchersSnapshotDto, String> {
         let watchers_root = self.resolve_watchers_dir()?;
         let active_repo = self.repo.toplevel();
-        let active_repo_canon = fs::canonicalize(&active_repo).unwrap_or_else(|_| active_repo.clone());
+        let active_repo_canon =
+            fs::canonicalize(&active_repo).unwrap_or_else(|_| active_repo.clone());
         let current_branch = current_git_branch(&active_repo);
         let remotes = list_git_remotes(&active_repo);
         let records = self.load_all_records(&watchers_root)?;
@@ -372,7 +377,9 @@ impl ScopeWatcherManager {
             supported: Self::is_supported(),
             watchers_dir: watchers_root.display().to_string(),
             watcher_bin: self.resolve_watcher_bin().map(|p| p.display().to_string()),
-            git_watch_bin: self.resolve_git_watch_bin().map(|p| p.display().to_string()),
+            git_watch_bin: self
+                .resolve_git_watch_bin()
+                .map(|p| p.display().to_string()),
             repo_path: active_repo.display().to_string(),
             repo_name: self.repo.repo_name(),
             current_branch,
@@ -381,9 +388,15 @@ impl ScopeWatcherManager {
         })
     }
 
-    pub fn start_watcher(&self, req: StartWatcherRequest) -> Result<WatcherActionResponseDto, String> {
+    pub fn start_watcher(
+        &self,
+        req: StartWatcherRequest,
+    ) -> Result<WatcherActionResponseDto, String> {
         if !Self::is_supported() {
-            return Err("git-fs-watcher is only supported on Linux (requires inotify and hardlinks)".to_owned());
+            return Err(
+                "git-fs-watcher is only supported on Linux (requires inotify and hardlinks)"
+                    .to_owned(),
+            );
         }
         let watch_branch = req.watch_branch.trim().to_owned();
         if watch_branch.is_empty() {
@@ -824,7 +837,12 @@ fn inspect_mirror_status(mirror_dir: &Path) -> WatcherMirrorStatusDto {
             .output()
             .ok()
             .filter(|o| o.status.success())
-            .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u64>().ok())
+            .and_then(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .parse::<u64>()
+                    .ok()
+            })
             .unwrap_or(0)
     } else {
         0

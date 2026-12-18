@@ -41,7 +41,7 @@ _gu_usage() {
 Usage: install.sh [OPTIONS]
 
 Install the latest git-untangle release from GitHub for this OS and architecture
-(includes git-fs-watcher and git-watch on Linux).
+(includes pgit, plus git-fs-watcher and git-watch on Linux).
 
 Options:
   --local               Build and install from the local workspace (auto when run inside repo)
@@ -421,7 +421,7 @@ _gu_cleanup() {
         _gu_api_url _gu_api_json _gu_hash_file _gu_archive_path _gu_archive_name \
         _gu_sums_path _gu_expected _gu_actual _gu_ext_archive _gu_ext_dest \
         _gu_tmpdir _gu_base_url _gu_stage_name _gu_stage_dir _gu_installed \
-        _gu_bin _gu_bin_name _gu_man_dir _gu_man_file _gu_status \
+        _gu_bin _gu_bin_name _gu_pgit_bin _gu_man_dir _gu_man_file _gu_status \
         _gu_src _gu_dst _gu_cargo_bin _gu_shadow_name \
         _gu_shell_name _gu_rc_file _gu_path_line _gu_reply _gu_rc_dir _gu_norm_dir \
         2>/dev/null || true
@@ -564,6 +564,19 @@ git_untangle_install() {
             _gu_installed="${_gu_installed:+${_gu_installed}, }${_gu_bin_name}${_gu_bin_ext}"
         done
 
+        _gu_pgit_bin="./target/release/pgit${_gu_bin_ext}"
+        if [ ! -f "$_gu_pgit_bin" ]; then
+            _gu_err "expected binary not found: ${_gu_pgit_bin}"
+            _gu_cleanup
+            return 1
+        fi
+        if ! _gu_install_bin "$_gu_pgit_bin" "${_gu_install_dir}/pgit${_gu_bin_ext}"; then
+            _gu_err "failed to install pgit${_gu_bin_ext} to ${_gu_install_dir}"
+            _gu_cleanup
+            return 1
+        fi
+        _gu_installed="${_gu_installed:+${_gu_installed}, }pgit${_gu_bin_ext}"
+
         if [ "$_gu_os" = "Linux" ]; then
             if [ -f "./git-fs-watcher/Cargo.toml" ]; then
                 _gu_log "building local git-fs-watcher release binaries (git-fs-watcher, git-watch)..."
@@ -593,7 +606,7 @@ git_untangle_install() {
 
         _gu_cargo_bin="${CARGO_HOME:-${HOME}/.cargo}/bin"
         if [ "$_gu_cargo_bin" != "$_gu_install_dir" ] && [ -d "$_gu_cargo_bin" ]; then
-            for _gu_shadow_name in git-untangle git-chat git-mcs git-review git-scope git-fs-watcher git-watch; do
+            for _gu_shadow_name in git-untangle git-chat git-mcs git-review git-scope pgit git-fs-watcher git-watch; do
                 if [ -f "${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext}" ] && [ -f "${_gu_install_dir}/${_gu_shadow_name}${_gu_bin_ext}" ]; then
                     if _gu_install_bin "${_gu_install_dir}/${_gu_shadow_name}${_gu_bin_ext}" "${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext}" 2>/dev/null; then
                         _gu_log "updated shadowed ${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext}"
@@ -684,6 +697,15 @@ git_untangle_install() {
         fi
         _gu_installed="${_gu_installed:+${_gu_installed}, }${_gu_bin_name}"
     done
+
+    if [ -f "${_gu_stage_dir}/pgit${_gu_bin_ext}" ]; then
+        if ! _gu_install_bin "${_gu_stage_dir}/pgit${_gu_bin_ext}" "${_gu_install_dir}/pgit${_gu_bin_ext}"; then
+            _gu_err "failed to install pgit${_gu_bin_ext} to ${_gu_install_dir}"
+            _gu_cleanup
+            return 1
+        fi
+        _gu_installed="${_gu_installed:+${_gu_installed}, }pgit${_gu_bin_ext}"
+    fi
 
     if [ -z "$_gu_installed" ]; then
         _gu_err "no git-* binaries found in ${_gu_archive_name}"

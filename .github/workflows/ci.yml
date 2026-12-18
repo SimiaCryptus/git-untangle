@@ -41,6 +41,8 @@ jobs:
           cargo run --bin git-untangle -- --generate-completions bash > /dev/null
           cargo run --bin git-untangle -- --generate-manpage > /dev/null
           cargo run --bin git-chat -- --generate-manpage > /dev/null
+          cargo run --bin pgit -- cache --help > /dev/null
+          cargo run --bin pgit -- doctor > /dev/null
         shell: bash
       - name: Test and build git-fs-watcher (Linux)
         if: runner.os == 'Linux'

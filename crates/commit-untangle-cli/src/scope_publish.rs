@@ -485,8 +485,7 @@ fn copy_tracked_worktree(repo_root: &Path, stage_dir: &Path) -> Result<()> {
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::copy(&src, &dst)
-            .with_context(|| format!("copying tracked file {}", src.display()))?;
+        fs::copy(&src, &dst).with_context(|| format!("copying tracked file {}", src.display()))?;
     }
     Ok(())
 }
@@ -528,7 +527,10 @@ pub fn sanitize_git_config(raw: &str) -> (String, usize) {
             continue;
         }
         let lower = trimmed.to_ascii_lowercase();
-        if lower.starts_with("extraheader") || lower.starts_with("bare = true") || lower == "bare=true" {
+        if lower.starts_with("extraheader")
+            || lower.starts_with("bare = true")
+            || lower == "bare=true"
+        {
             continue;
         }
         let (clean_line, count) = strip_url_credentials(line);
@@ -779,7 +781,11 @@ pub fn build_s3_sync_plan(
 ) -> Vec<SyncCommand> {
     let target = s3_target.trim_end_matches('/');
     let stage_str = stage_dir.to_string_lossy().to_string();
-    let objects_local = stage_dir.join(".git").join("objects").to_string_lossy().to_string();
+    let objects_local = stage_dir
+        .join(".git")
+        .join("objects")
+        .to_string_lossy()
+        .to_string();
     let objects_remote = format!("{target}/.git/objects");
 
     let mut common_flags: Vec<String> = Vec::new();
@@ -984,9 +990,9 @@ fn percent_encode_query_value(input: &str) -> String {
 fn shell_join(args: &[String]) -> String {
     args.iter()
         .map(|a| {
-            if a.chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | ':' | '*'))
-            {
+            if a.chars().all(|c| {
+                c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | ':' | '*')
+            }) {
                 a.clone()
             } else {
                 format!("'{}'", a.replace('\'', "'\\''"))
@@ -1044,7 +1050,9 @@ mod tests {
 
         assert!(plan[1].label.contains("Phase B"));
         assert!(plan[1].args.contains(&"--delete".to_string()));
-        assert!(plan[1].args.contains(&"no-cache, must-revalidate".to_string()));
+        assert!(plan[1]
+            .args
+            .contains(&"no-cache, must-revalidate".to_string()));
 
         assert!(plan[2].label.contains("Phase C"));
         assert!(plan[2].args.contains(&"--delete".to_string()));
@@ -1088,7 +1096,11 @@ mod tests {
         fs::write(repo.join(".env"), "SECRET_KEY=do-not-publish\n").unwrap();
         fs::write(repo.join(".gitignore"), ".env\n").unwrap();
 
-        run_git(Some(&repo), &["add", "README.md", "src/lib.rs", ".gitignore"]).unwrap();
+        run_git(
+            Some(&repo),
+            &["add", "README.md", "src/lib.rs", ".gitignore"],
+        )
+        .unwrap();
         run_git(Some(&repo), &["commit", "-m", "Initial commit"]).unwrap();
         run_git(
             Some(&repo),

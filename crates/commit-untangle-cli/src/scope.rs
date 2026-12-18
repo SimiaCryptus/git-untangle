@@ -24,9 +24,7 @@ use crate::scope_config::{
     ScopeConfigManager, SetConfigRequest, SetProviderConfigRequest, UnsetConfigRequest,
 };
 use crate::scope_publish::{run_publish_cli, PublishArgs};
-use crate::scope_watchers::{
-    RestartWatcherRequest, ScopeWatcherManager, StartWatcherRequest,
-};
+use crate::scope_watchers::{RestartWatcherRequest, ScopeWatcherManager, StartWatcherRequest};
 use crate::{emit_cost_report, EXIT_OK, EXIT_PRECONDITION, EXIT_USAGE_OR_CONFIG};
 
 mod embedded_assets {
@@ -1876,8 +1874,7 @@ impl ScopeRepo {
             let mut sub_canon_opt = None;
 
             if initialized {
-                let sub_canon =
-                    std::fs::canonicalize(&sub_dir).unwrap_or_else(|_| sub_dir.clone());
+                let sub_canon = std::fs::canonicalize(&sub_dir).unwrap_or_else(|_| sub_dir.clone());
                 sub_canon_opt = Some(sub_canon.clone());
                 checked_out_oid =
                     Self::git_string_in(&sub_canon, &["rev-parse", "--verify", "HEAD"])
@@ -1889,10 +1886,11 @@ impl ScopeRepo {
                         .ok()
                         .map(|s| s.trim().to_owned())
                         .filter(|s| !s.is_empty());
-                checked_out_message = Self::git_string_in(&sub_canon, &["log", "-1", "--format=%s"])
-                    .ok()
-                    .map(|s| s.trim().to_owned())
-                    .filter(|s| !s.is_empty());
+                checked_out_message =
+                    Self::git_string_in(&sub_canon, &["log", "-1", "--format=%s"])
+                        .ok()
+                        .map(|s| s.trim().to_owned())
+                        .filter(|s| !s.is_empty());
                 dirty = Self::git_string_in(&sub_canon, &["status", "--porcelain"])
                     .ok()
                     .map(|s| !s.trim().is_empty())
@@ -1977,14 +1975,11 @@ impl ScopeRepo {
         name_or_path: &str,
     ) -> Option<&'a GitSubmoduleInfoDto> {
         let norm = Self::normalize_submodule_path(name_or_path);
-        submodules
-            .iter()
-            .find(|s| s.full_path == norm)
-            .or_else(|| {
-                submodules
-                    .iter()
-                    .find(|s| s.path == norm || s.name == name_or_path || s.name == norm)
-            })
+        submodules.iter().find(|s| s.full_path == norm).or_else(|| {
+            submodules
+                .iter()
+                .find(|s| s.path == norm || s.name == name_or_path || s.name == norm)
+        })
     }
 
     fn parent_dir_for(&self, parent_path: Option<&str>) -> Result<PathBuf, String> {
@@ -2041,11 +2036,8 @@ impl ScopeRepo {
         let sub_dir = PathBuf::from(repo_path);
         let max_n = limit.max(1).to_string();
         let fmt = "%H%x1f%P%x1f%an%x1f%at%x1f%B%x1e";
-        let out = Self::git_string_in(
-            &sub_dir,
-            &["log", "-n", &max_n, &format!("--format={fmt}")],
-        )
-        .unwrap_or_default();
+        let out = Self::git_string_in(&sub_dir, &["log", "-n", &max_n, &format!("--format={fmt}")])
+            .unwrap_or_default();
         let mut commits = Vec::new();
         for rec in out.split('\x1e') {
             let trimmed = rec.trim();
@@ -2057,10 +2049,7 @@ impl ScopeRepo {
                 continue;
             }
             let oid = parts[0].trim().to_owned();
-            let parents: Vec<String> = parts[1]
-                .split_whitespace()
-                .map(ToOwned::to_owned)
-                .collect();
+            let parents: Vec<String> = parts[1].split_whitespace().map(ToOwned::to_owned).collect();
             let author = parts[2].trim().to_owned();
             let time = parts[3].trim().parse::<i64>().unwrap_or(0);
             let message = parts[4].trim().to_owned();
@@ -3981,10 +3970,7 @@ impl ScopeServer {
         let auth = Arc::new(auth);
         let repo = Arc::new(ScopeRepo::new(toplevel.clone(), commit_limit));
         let config = Arc::new(ScopeConfigManager::new(toplevel.clone()));
-        let chat = Arc::new(ChatSessionManager::new(
-            toplevel,
-            Arc::clone(&config),
-        ));
+        let chat = Arc::new(ChatSessionManager::new(toplevel, Arc::clone(&config)));
         let watchers = Arc::new(ScopeWatcherManager::new(Arc::clone(&repo)));
         Ok(Self {
             listener,
@@ -4005,9 +3991,8 @@ impl ScopeServer {
     }
 
     pub fn with_watchers_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.watchers = Arc::new(
-            ScopeWatcherManager::new(Arc::clone(&self.repo)).with_watchers_dir(dir),
-        );
+        self.watchers =
+            Arc::new(ScopeWatcherManager::new(Arc::clone(&self.repo)).with_watchers_dir(dir));
         self
     }
 
@@ -4017,7 +4002,10 @@ impl ScopeServer {
 
     /// Initial launch URL containing the single-use OTP token.
     pub fn url(&self) -> String {
-        format!("http://{}/?{OTP_QUERY_PARAM}={}", self.addr, self.initial_otp)
+        format!(
+            "http://{}/?{OTP_QUERY_PARAM}={}",
+            self.addr, self.initial_otp
+        )
     }
 
     /// Base URL without the one-time login query parameter.
@@ -4067,8 +4055,8 @@ impl ScopeServer {
             let watchers = Arc::clone(&self.watchers);
             let assets_dir = self.assets_dir.clone();
             tokio::spawn(async move {
-                let _ = handle_connection(stream, auth, repo, config, chat, watchers, assets_dir)
-                    .await;
+                let _ =
+                    handle_connection(stream, auth, repo, config, chat, watchers, assets_dir).await;
             });
         }
     }
@@ -5867,7 +5855,6 @@ fn guess_mime(path: &str) -> &'static str {
     }
 }
 
-
 #[cfg(test)]
 mod submodule_tests {
     use super::*;
@@ -5903,10 +5890,7 @@ mod submodule_tests {
 
     #[test]
     fn nested_submodules_ancestors_and_switch_repo() {
-        let tmp = std::env::temp_dir().join(format!(
-            "gitscope-nested-submodules-{}",
-            now_millis()
-        ));
+        let tmp = std::env::temp_dir().join(format!("gitscope-nested-submodules-{}", now_millis()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -5957,7 +5941,9 @@ mod submodule_tests {
 
         // 1. From root: listSubmodules discovers mid (depth 0) and mid/leaf (depth 1)
         let root_repo = ScopeRepo::new(root_dir.clone(), 100);
-        let root_snap = root_repo.list_submodules().expect("list_submodules at root");
+        let root_snap = root_repo
+            .list_submodules()
+            .expect("list_submodules at root");
         assert!(root_snap.has_gitmodules);
         assert!(root_snap.ancestors.is_empty());
         assert_eq!(root_snap.submodules.len(), 2);

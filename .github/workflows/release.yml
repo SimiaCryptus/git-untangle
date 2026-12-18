@@ -69,6 +69,7 @@ jobs:
             cp "$BIN_DIR/${bin}${EXT}" "$STAGE/"
             "$BIN_DIR/${bin}${EXT}" --generate-manpage > "$STAGE/man/${bin}.1"
           done
+          cp "$BIN_DIR/pgit${EXT}" "$STAGE/"
           if [[ "${{ runner.os }}" == "Linux" ]]; then
             GFW_BIN_DIR="git-fs-watcher/target/${{ matrix.target }}/release"
             cp "$GFW_BIN_DIR/git-fs-watcher" "$STAGE/"

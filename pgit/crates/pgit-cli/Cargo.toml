@@ -1,0 +1,19 @@
+[package]
+name = "pgit-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "pgit"
+path = "src/main.rs"
+
+[dependencies]
+pgit-core.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

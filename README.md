@@ -16,6 +16,7 @@ For a non-technical overview and visual walkthrough, see [COGNOTIK.md](COGNOTIK.
 - `crates/commit-untangle-git`: Git execution substrate (diff extraction, worktree isolation, DAG commit materialization, Git notes, restricted-`PATH` MCS runner).
 - `crates/commit-untangle-llm`: Multi-provider LLM client (Anthropic, Gemini, OpenAI, OpenRouter, Ollama) with JSONL cassette record/replay.
 - `crates/commit-untangle-cli`: CLI binaries (`git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-scope`, `git-mcp`) and embedded GitScope HTTP server.
+- `pgit/`: Central bare-repository cache and acquisition-interposition wrapper (`pgit`) for fast, hardlink-backed clones and recursive/branch-local submodule materialization (see [pgit/README.md](pgit/README.md)).
 - `gitscope/`: Local-first React/TypeScript/Vite visual Git PWA & embedded server UI.
 
 ## Installation
@@ -50,7 +51,7 @@ git submodule update --init --recursive
 cargo install --path crates/commit-untangle-cli
 ```
 
-This installs `git-untangle`, `git-chat`, `git-mcs`, `git-review`, and `git-scope` onto `PATH` (plus `git-fs-watcher` and `git-watch` on Linux via `./install.sh`). Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
+This installs `git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-scope`, and `pgit` onto `PATH` (plus `git-fs-watcher` and `git-watch` on Linux via `./install.sh`). Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
 
 ```bash
 git untangle HEAD --no-llm

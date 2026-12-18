@@ -229,7 +229,10 @@ async fn authenticate_with_otp(addr: std::net::SocketAddr, otp: &str) -> String 
         addr.port()
     );
     let (status, head, _body) = http_request(addr, &req).await;
-    assert_eq!(status, 302, "expected 302 redirect on OTP redemption: {head}");
+    assert_eq!(
+        status, 302,
+        "expected 302 redirect on OTP redemption: {head}"
+    );
     let set_cookie = head
         .lines()
         .find_map(|l| {
@@ -1076,7 +1079,6 @@ fn scope_rpc_supports_branch_switch_rebase_untangle_and_mcs() {
         }
     }
 }
-
 
 #[test]
 fn scope_http_watchers_api_lifecycle() {
