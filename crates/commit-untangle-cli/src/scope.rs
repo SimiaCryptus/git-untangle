@@ -1646,10 +1646,9 @@ impl ScopeRepo {
                 "shallow" => {
                     entry.shallow = Some(val.eq_ignore_ascii_case("true") || val == "1");
                 }
-                "ignore"
-                    if !val.is_empty() => {
-                        entry.ignore = Some(val);
-                    }
+                "ignore" if !val.is_empty() => {
+                    entry.ignore = Some(val);
+                }
                 _ => {}
             }
         }

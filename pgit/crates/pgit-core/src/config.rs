@@ -18,7 +18,6 @@ pub enum DirtySubmodulePolicy {
     Park,
 }
 
-
 impl DirtySubmodulePolicy {
     pub fn parse(s: &str) -> Result<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
