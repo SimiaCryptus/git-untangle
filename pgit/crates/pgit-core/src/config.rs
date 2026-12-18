@@ -7,8 +7,10 @@ use crate::error::{PgitError, Result};
 /// Policy when switching branches causes a dirty/unpushed submodule to disappear.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[derive(Default)]
 pub enum DirtySubmodulePolicy {
     /// Abort before switching if any disappearing submodule is dirty or has unpushed commits.
+    #[default]
     Abort,
     /// Allow the switch and leave the dirty submodule directory untouched on disk.
     Leave,
@@ -16,11 +18,6 @@ pub enum DirtySubmodulePolicy {
     Park,
 }
 
-impl Default for DirtySubmodulePolicy {
-    fn default() -> Self {
-        Self::Abort
-    }
-}
 
 impl DirtySubmodulePolicy {
     pub fn parse(s: &str) -> Result<Self> {
