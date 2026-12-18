@@ -3,8 +3,8 @@
   "slug": "07-git-mcp",
   "title": "Episode 7 — Connecting Any AI Agent to Your Repo with git mcp",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T14:12:33.312Z",
-  "clockOriginEpochMs": 1796911892615,
+  "generatedAt": "2026-12-18T17:33:50.044Z",
+  "clockOriginEpochMs": 1797615169720,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -18,21 +18,21 @@
   },
   "segments": {
     "introSplash": {
-      "startMs": 3,
-      "endMs": 2503,
-      "durationMs": 2500,
+      "startMs": 4,
+      "endMs": 2492,
+      "durationMs": 2488,
       "label": "Connect Any AI Agent with git mcp"
     },
     "gameplay": {
-      "startMs": 2503,
-      "endMs": 51460,
-      "durationMs": 48957,
+      "startMs": 2492,
+      "endMs": 51463,
+      "durationMs": 48971,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 51460,
-      "endMs": 55333,
-      "durationMs": 3873,
+      "startMs": 51463,
+      "endMs": 55339,
+      "durationMs": 3876,
       "label": "Explore git-untangle · GitScope"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 7: git mcp toolsets, read-only filtering, and client config generation",
         "status": "passed",
         "startMs": 0,
-        "endMs": 55334,
-        "durationMs": 55401
+        "endMs": 55341,
+        "durationMs": 55406
       }
     ]
   },
@@ -49,12 +49,12 @@
     {
       "kind": "splash_intro",
       "label": "Connect Any AI Agent with git mcp",
-      "startMs": 3,
-      "endMs": 2503,
+      "startMs": 4,
+      "endMs": 2492,
       "box": {
         "x": 166.1,
         "y": 308,
-        "width": 1107.8,
+        "width": 1107.7,
         "height": 410.2,
         "normX": 0.1154,
         "normY": 0.308,
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2500
+      "durationMs": 2488
     },
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 4317,
-      "endMs": 4946,
+      "startMs": 4342,
+      "endMs": 4964,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -105,16 +105,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 2928
+        "glideStartMs": 2963
       },
       "id": 2,
-      "durationMs": 629
+      "durationMs": 622
     },
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 5966,
-      "endMs": 6517,
+      "startMs": 5980,
+      "endMs": 6495,
       "point": {
         "x": 140,
         "y": 327.3,
@@ -137,16 +137,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 4947
+        "glideStartMs": 4965
       },
       "id": 3,
-      "durationMs": 551
+      "durationMs": 515
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 6525,
-      "endMs": 17485,
+      "startMs": 6502,
+      "endMs": 17462,
       "durationMs": 10960,
       "data": {
         "cueIndex": 1,
@@ -159,8 +159,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 17948,
-      "endMs": 26748,
+      "startMs": 17917,
+      "endMs": 26717,
       "durationMs": 8800,
       "data": {
         "cueIndex": 2,
@@ -173,8 +173,8 @@
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 18632,
-      "endMs": 18827,
+      "startMs": 18607,
+      "endMs": 18808,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -197,16 +197,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17967
+        "glideStartMs": 17942
       },
       "id": 6,
-      "durationMs": 195
+      "durationMs": 201
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 18827,
-      "endMs": 19653,
+      "startMs": 18808,
+      "endMs": 19638,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -231,13 +231,13 @@
         "text": "git mcp tools"
       },
       "id": 7,
-      "durationMs": 826
+      "durationMs": 830
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 20324,
-      "endMs": 20651,
+      "startMs": 20306,
+      "endMs": 20625,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -261,16 +261,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19653
+        "glideStartMs": 19638
       },
       "id": 8,
-      "durationMs": 327
+      "durationMs": 319
     },
     {
       "kind": "screenshot",
       "label": "mcp-tools-all",
-      "startMs": 27215,
-      "endMs": 27375,
+      "startMs": 27189,
+      "endMs": 27348,
       "data": {
         "slug": "mcp-tools-all",
         "narrative": "Full MCP tool listing across all bundled toolsets.",
@@ -278,13 +278,13 @@
         "index": 1
       },
       "id": 9,
-      "durationMs": 160
+      "durationMs": 159
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 27375,
-      "endMs": 39695,
+      "startMs": 27348,
+      "endMs": 39668,
       "durationMs": 12320,
       "data": {
         "cueIndex": 3,
@@ -297,8 +297,8 @@
     {
       "kind": "click",
       "label": "Clear output",
-      "startMs": 28048,
-      "endMs": 28403,
+      "startMs": 28030,
+      "endMs": 28393,
       "point": {
         "x": 1360.4,
         "y": 97.5,
@@ -321,16 +321,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 27375
+        "glideStartMs": 27348
       },
       "id": 11,
-      "durationMs": 355
+      "durationMs": 363
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 29146,
-      "endMs": 29332,
+      "startMs": 29098,
+      "endMs": 29298,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -353,16 +353,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 28432
+        "glideStartMs": 28412
       },
       "id": 12,
-      "durationMs": 186
+      "durationMs": 200
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 29332,
-      "endMs": 31456,
+      "startMs": 29298,
+      "endMs": 31445,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -387,13 +387,13 @@
         "text": "git mcp tools --toolset log,diff,review --read-only"
       },
       "id": 13,
-      "durationMs": 2124
+      "durationMs": 2147
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 32103,
-      "endMs": 32412,
+      "startMs": 32105,
+      "endMs": 32426,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -417,16 +417,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 31456
+        "glideStartMs": 31445
       },
       "id": 14,
-      "durationMs": 309
+      "durationMs": 321
     },
     {
       "kind": "screenshot",
       "label": "mcp-tools-readonly",
-      "startMs": 40159,
-      "endMs": 40303,
+      "startMs": 40138,
+      "endMs": 40295,
       "data": {
         "slug": "mcp-tools-readonly",
         "narrative": "Scoped read-only MCP toolset hiding mutating operations.",
@@ -434,13 +434,13 @@
         "index": 2
       },
       "id": 15,
-      "durationMs": 144
+      "durationMs": 157
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 40303,
-      "endMs": 50863,
+      "startMs": 40295,
+      "endMs": 50855,
       "durationMs": 10560,
       "data": {
         "cueIndex": 4,
@@ -453,8 +453,8 @@
     {
       "kind": "click",
       "label": "Clear output",
-      "startMs": 40977,
-      "endMs": 41339,
+      "startMs": 40983,
+      "endMs": 41350,
       "point": {
         "x": 1360.4,
         "y": 97.5,
@@ -477,16 +477,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 40303
+        "glideStartMs": 40295
       },
       "id": 17,
-      "durationMs": 362
+      "durationMs": 367
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 42056,
-      "endMs": 42238,
+      "startMs": 42058,
+      "endMs": 42256,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -509,16 +509,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 41357
+        "glideStartMs": 41372
       },
       "id": 18,
-      "durationMs": 182
+      "durationMs": 198
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 42238,
-      "endMs": 44421,
+      "startMs": 42256,
+      "endMs": 44450,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -543,13 +543,13 @@
         "text": "git mcp config --toolset log,diff,review --read-only"
       },
       "id": 19,
-      "durationMs": 2183
+      "durationMs": 2194
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 45067,
-      "endMs": 45380,
+      "startMs": 45108,
+      "endMs": 45433,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -573,16 +573,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 44421
+        "glideStartMs": 44450
       },
       "id": 20,
-      "durationMs": 313
+      "durationMs": 325
     },
     {
       "kind": "screenshot",
       "label": "mcp-config-json",
-      "startMs": 51326,
-      "endMs": 51456,
+      "startMs": 51322,
+      "endMs": 51458,
       "data": {
         "slug": "mcp-config-json",
         "narrative": "Ready-to-paste mcpServers JSON config generated by git mcp config.",
@@ -590,13 +590,13 @@
         "index": 3
       },
       "id": 21,
-      "durationMs": 130
+      "durationMs": 136
     },
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · GitScope",
-      "startMs": 51460,
-      "endMs": 55333,
+      "startMs": 51463,
+      "endMs": 55339,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -624,7 +624,7 @@
         }
       },
       "id": 22,
-      "durationMs": 3873
+      "durationMs": 3876
     }
   ]
 }

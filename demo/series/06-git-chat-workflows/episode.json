@@ -3,7 +3,7 @@
   "slug": "06-git-chat-workflows",
   "title": "Episode 6 — Everyday AI Git Workflows: Log, Diff, Commit & Mergetool",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T14:11:32.067Z",
+  "generatedAt": "2026-12-18T17:32:49.193Z",
   "theme": "highContrast",
   "stats": {
     "sectionsTotal": 1,
@@ -18,7 +18,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 61.4,
+    "durationSec": 61.32,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",
@@ -36,7 +36,7 @@
         {
           "kind": "command",
           "text": "git chat --model openai::demo-model --prompt \"Summarize this diff\" diff HEAD~2..HEAD",
-          "output": "MCS-plan.md                   | 10 +++++-----\n README.md                     | 26 ++++++++++++++------------\n TOOL-README.md                | 10 +++++-----\n config/demo.toml              |  3 +++\n design.md                     | 24 ++++++++++++------------\n docs/commands/git-chat.md     | 10 +++++-----\n docs/commands/git-mcs.md      |  6 +++---\n docs/commands/git-review.md   |  2 +-\n docs/commands/git-untangle.md | 14 +++++++-------\n 9 files changed, 55 insertions(+), 50 deletions(-)\n create mode 100644 config/demo.toml\nInspected the repository using MCP tools and completed the requested check.\nAI Cost Report (git-chat diff):\n  Model: openai::demo-model (1 call)\n  Tokens: 120 input + 80 output = 200 total\n  Estimated cost: unknown (unrecognized model pricing)"
+          "output": "MCS-plan.md                   | 10 +++++-----\n README.md                     | 30 ++++++++++++++++--------------\n TOOL-README.md.tmp            |  0\n config/demo.toml              |  3 +++\n design.md                     | 24 ++++++++++++------------\n docs/commands/git-chat.md     | 10 +++++-----\n docs/commands/git-mcs.md      |  6 +++---\n docs/commands/git-review.md   |  2 +-\n docs/commands/git-untangle.md | 14 +++++++-------\n 9 files changed, 52 insertions(+), 47 deletions(-)\n create mode 100644 TOOL-README.md.tmp\n create mode 100644 config/demo.toml\nInspected the repository using MCP tools and completed the requested check.\nAI Cost Report (git-chat diff):\n  Model: openai::demo-model (1 call)\n  Tokens: 120 input + 80 output = 200 total\n  Estimated cost: unknown (unrecognized model pricing)"
         },
         {
           "kind": "screenshot",
@@ -67,7 +67,7 @@
           "alt": "MCP-driven merge conflict resolution via git chat mergetool."
         }
       ],
-      "durationMs": 61039
+      "durationMs": 60907
     }
   ]
 }

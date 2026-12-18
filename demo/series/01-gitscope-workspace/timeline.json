@@ -3,8 +3,8 @@
   "slug": "01-gitscope-workspace",
   "title": "Episode 1 — Meet GitScope: Dockable Visual Git Inspection",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T14:05:30.845Z",
-  "clockOriginEpochMs": 1796911473425,
+  "generatedAt": "2026-12-18T17:26:48.364Z",
+  "clockOriginEpochMs": 1797614751178,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 52640,
-    "rawVideoDurationMs": 52120
+    "durationMs": 52760,
+    "rawVideoDurationMs": 52240
   },
   "segments": {
     "introSplash": {
-      "startMs": 15,
-      "endMs": 2560,
-      "durationMs": 2545,
+      "startMs": 16,
+      "endMs": 2562,
+      "durationMs": 2546,
       "label": "Meet GitScope"
     },
     "gameplay": {
-      "startMs": 2560,
-      "endMs": 48267,
-      "durationMs": 45707,
+      "startMs": 2562,
+      "endMs": 48401,
+      "durationMs": 45839,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 48267,
-      "endMs": 52164,
-      "durationMs": 3897,
+      "startMs": 48401,
+      "endMs": 52304,
+      "durationMs": 3903,
       "label": "Explore git-untangle · GitScope"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 1: Meet GitScope — dockable panels, diff/file viewer, branch compare, and working files",
         "status": "passed",
         "startMs": 0,
-        "endMs": 52166,
-        "durationMs": 52278
+        "endMs": 52306,
+        "durationMs": 52417
       }
     ]
   },
@@ -49,8 +49,8 @@
     {
       "kind": "splash_intro",
       "label": "Meet GitScope",
-      "startMs": 15,
-      "endMs": 2560,
+      "startMs": 16,
+      "endMs": 2562,
       "box": {
         "x": 165.1,
         "y": 305.5,
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2545
+      "durationMs": 2546
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3611,
-      "endMs": 13451,
+      "startMs": 3705,
+      "endMs": 13545,
       "durationMs": 9840,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "screenshot",
       "label": "history-overview",
-      "startMs": 13958,
-      "endMs": 14170,
+      "startMs": 14060,
+      "endMs": 14279,
       "data": {
         "slug": "history-overview",
         "narrative": "GitScope History workspace with Commit Graph, Commit Inspector, and Monaco diff editor.",
@@ -102,13 +102,13 @@
         "index": 1
       },
       "id": 3,
-      "durationMs": 212
+      "durationMs": 219
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 14171,
-      "endMs": 22651,
+      "startMs": 14279,
+      "endMs": 22759,
       "durationMs": 8480,
       "data": {
         "cueIndex": 2,
@@ -121,8 +121,8 @@
     {
       "kind": "click",
       "label": "Columns",
-      "startMs": 15053,
-      "endMs": 15997,
+      "startMs": 15173,
+      "endMs": 16112,
       "point": {
         "x": 1219.3,
         "y": 87.5,
@@ -146,16 +146,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 14171
+        "glideStartMs": 14280
       },
       "id": 5,
-      "durationMs": 944
+      "durationMs": 939
     },
     {
       "kind": "click",
       "label": "Default",
-      "startMs": 16997,
-      "endMs": 17743,
+      "startMs": 17141,
+      "endMs": 17894,
       "point": {
         "x": 1136.8,
         "y": 87.5,
@@ -179,16 +179,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15997
+        "glideStartMs": 16113
       },
       "id": 6,
-      "durationMs": 746
+      "durationMs": 753
     },
     {
       "kind": "click",
       "label": "Float Commit inspector",
-      "startMs": 18762,
-      "endMs": 19775,
+      "startMs": 18949,
+      "endMs": 19976,
       "point": {
         "x": 1337,
         "y": 133.5,
@@ -212,16 +212,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17743
+        "glideStartMs": 17895
       },
       "id": 7,
-      "durationMs": 1013
+      "durationMs": 1027
     },
     {
       "kind": "click",
       "label": "Dock Commit inspector",
-      "startMs": 20782,
-      "endMs": 21577,
+      "startMs": 21091,
+      "endMs": 21860,
       "point": {
         "x": 1019.4,
         "y": 87.5,
@@ -245,16 +245,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19795
+        "glideStartMs": 20000
       },
       "id": 8,
-      "durationMs": 795
+      "durationMs": 769
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 23119,
-      "endMs": 32159,
+      "startMs": 23236,
+      "endMs": 32276,
       "durationMs": 9040,
       "data": {
         "cueIndex": 3,
@@ -267,8 +267,8 @@
     {
       "kind": "click",
       "label": "Next change",
-      "startMs": 24117,
-      "endMs": 24895,
+      "startMs": 24227,
+      "endMs": 24997,
       "point": {
         "x": 704,
         "y": 585.5,
@@ -292,24 +292,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 23119
+        "glideStartMs": 23236
       },
       "id": 10,
-      "durationMs": 778
+      "durationMs": 770
     },
     {
       "kind": "click",
       "label": "File",
-      "startMs": 25749,
-      "endMs": 26615,
+      "startMs": 25865,
+      "endMs": 26750,
       "point": {
         "x": 609.6,
         "y": 585.5,
-        "normX": 0.4234,
+        "normX": 0.4233,
         "normY": 0.5855
       },
       "box": {
-        "x": 593.3,
+        "x": 593.2,
         "y": 575,
         "width": 32.7,
         "height": 21,
@@ -324,24 +324,24 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 24895
+        "glideStartMs": 24998
       },
       "id": 11,
-      "durationMs": 866
+      "durationMs": 885
     },
     {
       "kind": "click",
       "label": "Diff",
-      "startMs": 27574,
-      "endMs": 28242,
+      "startMs": 27707,
+      "endMs": 28408,
       "point": {
-        "x": 590,
+        "x": 589.9,
         "y": 585.5,
         "normX": 0.4097,
         "normY": 0.5855
       },
       "box": {
-        "x": 573.2,
+        "x": 573.1,
         "y": 575,
         "width": 33.6,
         "height": 21,
@@ -356,16 +356,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 26638
+        "glideStartMs": 26775
       },
       "id": 12,
-      "durationMs": 668
+      "durationMs": 701
     },
     {
       "kind": "click",
       "label": "Focus file history",
-      "startMs": 29218,
-      "endMs": 30134,
+      "startMs": 29437,
+      "endMs": 30359,
       "point": {
         "x": 772.9,
         "y": 585.5,
@@ -377,7 +377,7 @@
         "y": 571,
         "width": 91.8,
         "height": 29,
-        "normX": 0.5049,
+        "normX": 0.5048,
         "normY": 0.571,
         "normWidth": 0.0638,
         "normHeight": 0.029
@@ -390,16 +390,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 28261
+        "glideStartMs": 28428
       },
       "id": 13,
-      "durationMs": 916
+      "durationMs": 922
     },
     {
       "kind": "click",
       "label": "Clear filter",
-      "startMs": 30938,
-      "endMs": 31507,
+      "startMs": 31178,
+      "endMs": 31737,
       "point": {
         "x": 885.7,
         "y": 170.5,
@@ -423,16 +423,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 30143
+        "glideStartMs": 30381
       },
       "id": 14,
-      "durationMs": 569
+      "durationMs": 559
     },
     {
       "kind": "screenshot",
       "label": "diff-and-file-focus",
-      "startMs": 32649,
-      "endMs": 32886,
+      "startMs": 32773,
+      "endMs": 32988,
       "data": {
         "slug": "diff-and-file-focus",
         "narrative": "Monaco Diff/File viewer with hunk navigation and file history focus.",
@@ -440,13 +440,13 @@
         "index": 2
       },
       "id": 15,
-      "durationMs": 237
+      "durationMs": 215
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 32886,
-      "endMs": 39126,
+      "startMs": 32988,
+      "endMs": 39228,
       "durationMs": 6240,
       "data": {
         "cueIndex": 4,
@@ -459,8 +459,8 @@
     {
       "kind": "click",
       "label": "Compare branches",
-      "startMs": 33743,
-      "endMs": 34339,
+      "startMs": 33882,
+      "endMs": 34492,
       "point": {
         "x": 185.3,
         "y": 133.5,
@@ -483,16 +483,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 32886
+        "glideStartMs": 32988
       },
       "id": 17,
-      "durationMs": 596
+      "durationMs": 610
     },
     {
       "kind": "select",
       "label": "Base branch",
-      "startMs": 34372,
-      "endMs": 35814,
+      "startMs": 34517,
+      "endMs": 35942,
       "point": {
         "x": 149.4,
         "y": 178.5,
@@ -518,13 +518,13 @@
         "value": "feature/telemetry"
       },
       "id": 18,
-      "durationMs": 1442
+      "durationMs": 1425
     },
     {
       "kind": "screenshot",
       "label": "compare-branches",
-      "startMs": 39595,
-      "endMs": 39771,
+      "startMs": 39706,
+      "endMs": 39889,
       "data": {
         "slug": "compare-branches",
         "narrative": "Compare branches mode inspecting demo/scope-case-study against feature/telemetry.",
@@ -532,13 +532,13 @@
         "index": 3
       },
       "id": 19,
-      "durationMs": 176
+      "durationMs": 183
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 39771,
-      "endMs": 47611,
+      "startMs": 39889,
+      "endMs": 47729,
       "durationMs": 7840,
       "data": {
         "cueIndex": 5,
@@ -551,8 +551,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 40544,
-      "endMs": 41081,
+      "startMs": 40639,
+      "endMs": 41181,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -577,16 +577,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 39771
+        "glideStartMs": 39890
       },
       "id": 21,
-      "durationMs": 537
+      "durationMs": 542
     },
     {
       "kind": "click",
       "label": "Working files 1",
-      "startMs": 42008,
-      "endMs": 42573,
+      "startMs": 42064,
+      "endMs": 42626,
       "point": {
         "x": 140,
         "y": 201.3,
@@ -609,16 +609,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 41081
+        "glideStartMs": 41182
       },
       "id": 22,
-      "durationMs": 565
+      "durationMs": 562
     },
     {
       "kind": "screenshot",
       "label": "working-files",
-      "startMs": 48084,
-      "endMs": 48249,
+      "startMs": 48205,
+      "endMs": 48377,
       "data": {
         "slug": "working-files",
         "narrative": "Working files view displaying live unstaged workspace edits.",
@@ -626,13 +626,13 @@
         "index": 4
       },
       "id": 23,
-      "durationMs": 165
+      "durationMs": 172
     },
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · GitScope",
-      "startMs": 48267,
-      "endMs": 52164,
+      "startMs": 48401,
+      "endMs": 52304,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -649,18 +649,18 @@
         "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
         "theme": "highContrast",
         "qrBox": {
-          "x": 945.6,
-          "y": 377.6,
-          "width": 254.1,
-          "height": 280.7,
-          "normX": 0.6566,
-          "normY": 0.3776,
-          "normWidth": 0.1765,
-          "normHeight": 0.2807
+          "x": 946,
+          "y": 374.8,
+          "width": 254.7,
+          "height": 281.3,
+          "normX": 0.657,
+          "normY": 0.3748,
+          "normWidth": 0.1769,
+          "normHeight": 0.2813
         }
       },
       "id": 24,
-      "durationMs": 3897
+      "durationMs": 3903
     }
   ]
 }

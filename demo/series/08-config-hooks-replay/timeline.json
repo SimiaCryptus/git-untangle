@@ -3,8 +3,8 @@
   "slug": "08-config-hooks-replay",
   "title": "Episode 8 — Workspace Config, Hooks & Deterministic LLM Replay",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-10T14:13:50.235Z",
-  "clockOriginEpochMs": 1796911953880,
+  "generatedAt": "2026-12-18T17:35:03.035Z",
+  "clockOriginEpochMs": 1797615230586,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 70680,
-    "rawVideoDurationMs": 70160
+    "durationMs": 67480,
+    "rawVideoDurationMs": 66960
   },
   "segments": {
     "introSplash": {
-      "startMs": 3,
-      "endMs": 2487,
-      "durationMs": 2484,
+      "startMs": 4,
+      "endMs": 2510,
+      "durationMs": 2506,
       "label": "Config, Hooks & Replay"
     },
     "gameplay": {
-      "startMs": 2487,
-      "endMs": 66398,
-      "durationMs": 63911,
+      "startMs": 2510,
+      "endMs": 63131,
+      "durationMs": 60621,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 66398,
-      "endMs": 70272,
-      "durationMs": 3874,
+      "startMs": 63131,
+      "endMs": 67012,
+      "durationMs": 3881,
       "label": "Explore git-untangle · GitScope"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 8: GitScope Config UI, Git Hooks manager, and deterministic cassette replay",
         "status": "passed",
         "startMs": 0,
-        "endMs": 70272,
-        "durationMs": 70341
+        "endMs": 67014,
+        "durationMs": 67081
       }
     ]
   },
@@ -49,17 +49,17 @@
     {
       "kind": "splash_intro",
       "label": "Config, Hooks & Replay",
-      "startMs": 3,
-      "endMs": 2487,
+      "startMs": 4,
+      "endMs": 2510,
       "box": {
-        "x": 168.4,
-        "y": 313.7,
-        "width": 1103.2,
-        "height": 408.5,
-        "normX": 0.1169,
-        "normY": 0.3137,
-        "normWidth": 0.7661,
-        "normHeight": 0.4085
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.7,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
       },
       "data": {
         "badge": "Episode 8",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2484
+      "durationMs": 2506
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2941,
-      "endMs": 13661,
+      "startMs": 2990,
+      "endMs": 13710,
       "durationMs": 10720,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 14170,
-      "endMs": 24570,
+      "startMs": 14224,
+      "endMs": 24624,
       "durationMs": 10400,
       "data": {
         "cueIndex": 2,
@@ -107,8 +107,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 15117,
-      "endMs": 15733,
+      "startMs": 15160,
+      "endMs": 15776,
       "point": {
         "x": 133.6,
         "y": 28.5,
@@ -133,7 +133,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 14171
+        "glideStartMs": 14224
       },
       "id": 4,
       "durationMs": 616
@@ -141,21 +141,21 @@
     {
       "kind": "click",
       "label": "Config",
-      "startMs": 16804,
-      "endMs": 17367,
+      "startMs": 16775,
+      "endMs": 17330,
       "point": {
         "x": 140,
-        "y": 411.3,
+        "y": 453.3,
         "normX": 0.0972,
-        "normY": 0.4113
+        "normY": 0.4533
       },
       "box": {
         "x": 35,
-        "y": 392.3,
+        "y": 434.3,
         "width": 210,
         "height": 38,
         "normX": 0.0243,
-        "normY": 0.3923,
+        "normY": 0.4343,
         "normWidth": 0.1458,
         "normHeight": 0.038
       },
@@ -165,16 +165,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15733
+        "glideStartMs": 15776
       },
       "id": 5,
-      "durationMs": 563
+      "durationMs": 555
     },
     {
       "kind": "click",
       "label": "Untangle Pipeline",
-      "startMs": 18101,
-      "endMs": 18690,
+      "startMs": 18053,
+      "endMs": 18660,
       "point": {
         "x": 148,
         "y": 486.9,
@@ -198,16 +198,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17376
+        "glideStartMs": 17341
       },
       "id": 6,
-      "durationMs": 589
+      "durationMs": 607
     },
     {
       "kind": "screenshot",
       "label": "config-view",
-      "startMs": 25038,
-      "endMs": 25167,
+      "startMs": 25098,
+      "endMs": 25237,
       "data": {
         "slug": "config-view",
         "narrative": "GitScope Config view displaying untangle.* settings and MCS tool allowlist.",
@@ -215,13 +215,13 @@
         "index": 1
       },
       "id": 7,
-      "durationMs": 129
+      "durationMs": 139
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 25167,
-      "endMs": 33087,
+      "startMs": 25237,
+      "endMs": 33157,
       "durationMs": 7920,
       "data": {
         "cueIndex": 3,
@@ -234,8 +234,8 @@
     {
       "kind": "click",
       "label": "Git Hooks",
-      "startMs": 25869,
-      "endMs": 26466,
+      "startMs": 25929,
+      "endMs": 26522,
       "point": {
         "x": 148,
         "y": 273.1,
@@ -259,16 +259,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 25167
+        "glideStartMs": 25237
       },
       "id": 9,
-      "durationMs": 597
+      "durationMs": 593
     },
     {
       "kind": "click",
       "label": "pre-commit",
-      "startMs": 27186,
-      "endMs": 27759,
+      "startMs": 27274,
+      "endMs": 27864,
       "point": {
         "x": 355.5,
         "y": 451,
@@ -292,16 +292,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 26476
+        "glideStartMs": 26532
       },
       "id": 10,
-      "durationMs": 573
+      "durationMs": 590
     },
     {
       "kind": "screenshot",
       "label": "hooks-view",
-      "startMs": 33556,
-      "endMs": 33698,
+      "startMs": 33631,
+      "endMs": 33781,
       "data": {
         "slug": "hooks-view",
         "narrative": "GitScope Hooks manager inspecting the repository pre-commit hook.",
@@ -309,13 +309,13 @@
         "index": 2
       },
       "id": 11,
-      "durationMs": 142
+      "durationMs": 150
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 33698,
-      "endMs": 43458,
+      "startMs": 33781,
+      "endMs": 43541,
       "durationMs": 9760,
       "data": {
         "cueIndex": 4,
@@ -328,8 +328,8 @@
     {
       "kind": "click",
       "label": "Toggle navigation",
-      "startMs": 34476,
-      "endMs": 35017,
+      "startMs": 34573,
+      "endMs": 35132,
       "point": {
         "x": 132.6,
         "y": 28.5,
@@ -354,16 +354,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 33698
+        "glideStartMs": 33781
       },
       "id": 13,
-      "durationMs": 541
+      "durationMs": 559
     },
     {
       "kind": "click",
       "label": "Terminal",
-      "startMs": 35900,
-      "endMs": 36415,
+      "startMs": 36040,
+      "endMs": 36563,
       "point": {
         "x": 140,
         "y": 327.3,
@@ -386,16 +386,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 35017
+        "glideStartMs": 35132
       },
       "id": 14,
-      "durationMs": 515
+      "durationMs": 523
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 37118,
-      "endMs": 37313,
+      "startMs": 37246,
+      "endMs": 37457,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -418,16 +418,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 36435
+        "glideStartMs": 36581
       },
       "id": 15,
-      "durationMs": 195
+      "durationMs": 211
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 37313,
-      "endMs": 39186,
+      "startMs": 37457,
+      "endMs": 39337,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -452,13 +452,13 @@
         "text": "git config --local --get-regexp ^untangle\\."
       },
       "id": 16,
-      "durationMs": 1873
+      "durationMs": 1880
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 39850,
-      "endMs": 40171,
+      "startMs": 40029,
+      "endMs": 40352,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -482,16 +482,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 39186
+        "glideStartMs": 39337
       },
       "id": 17,
-      "durationMs": 321
+      "durationMs": 323
     },
     {
       "kind": "click",
       "label": "Git command",
-      "startMs": 41432,
-      "endMs": 41622,
+      "startMs": 41610,
+      "endMs": 41819,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -514,16 +514,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 40757
+        "glideStartMs": 40944
       },
       "id": 18,
-      "durationMs": 190
+      "durationMs": 209
     },
     {
       "kind": "type",
       "label": "Git command",
-      "startMs": 41622,
-      "endMs": 44278,
+      "startMs": 41819,
+      "endMs": 44490,
       "point": {
         "x": 693.5,
         "y": 555.8,
@@ -548,13 +548,13 @@
         "text": "git untangle HEAD~1 --no-llm --record-llm /tmp/demo-cassette.jsonl"
       },
       "id": 19,
-      "durationMs": 2656
+      "durationMs": 2671
     },
     {
       "kind": "click",
       "label": "Run command",
-      "startMs": 44942,
-      "endMs": 45272,
+      "startMs": 45200,
+      "endMs": 45527,
       "point": {
         "x": 1346.9,
         "y": 555.8,
@@ -578,16 +578,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 44278
+        "glideStartMs": 44490
       },
       "id": 20,
-      "durationMs": 330
+      "durationMs": 327
     },
     {
       "kind": "screenshot",
       "label": "terminal-config-cassette",
-      "startMs": 66252,
-      "endMs": 66394,
+      "startMs": 62982,
+      "endMs": 63128,
       "data": {
         "slug": "terminal-config-cassette",
         "narrative": "Verifying local untangle.* config and recording a deterministic cassette.",
@@ -595,13 +595,13 @@
         "index": 3
       },
       "id": 21,
-      "durationMs": 142
+      "durationMs": 146
     },
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · GitScope",
-      "startMs": 66398,
-      "endMs": 70272,
+      "startMs": 63131,
+      "endMs": 67012,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -629,7 +629,7 @@
         }
       },
       "id": 22,
-      "durationMs": 3874
+      "durationMs": 3881
     }
   ]
 }
