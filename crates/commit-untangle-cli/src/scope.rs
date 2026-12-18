@@ -3646,7 +3646,7 @@ impl ScopeRepo {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
 
-        let (backend, _) = GitCliBackend::discover(&self.toplevel())
+        let (backend, _) = GitCliBackend::discover(self.toplevel())
             .map_err(|e| format!("failed to open git repository: {e}"))?;
         let report = crate::review::recollect_review_session(
             &backend,
