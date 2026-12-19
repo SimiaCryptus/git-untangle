@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "slug": "03-git-review-notes",
+  "title": "Episode 3 — Git-Native Code Reviews (git review)",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-19T19:25:48.706Z",
+  "theme": "dark",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 33.76,
+    "cueCount": 3
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 3: Create, annotate, inspect, and verify a git review session",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "command",
+          "text": "git review start security-audit"
+        },
+        {
+          "kind": "screenshot",
+          "text": "Starting a named review session in Git notes.",
+          "imageRelPath": "screenshots/01-review-start.webp",
+          "alt": "Starting a named review session in Git notes."
+        },
+        {
+          "kind": "command",
+          "text": "git review add -p src/auth.ts --span 11:1-13:1 -m 'Ensure refreshToken is rotated on each use.'"
+        },
+        {
+          "kind": "screenshot",
+          "text": "Adding a line-anchored review comment.",
+          "imageRelPath": "screenshots/02-review-add.webp",
+          "alt": "Adding a line-anchored review comment."
+        },
+        {
+          "kind": "command",
+          "text": "git review show HEAD && git review verify && git review end"
+        },
+        {
+          "kind": "screenshot",
+          "text": "Displaying attached review notes, validating schema, and ending the session.",
+          "imageRelPath": "screenshots/03-review-show-verify.webp",
+          "alt": "Displaying attached review notes, validating schema, and ending the session."
+        }
+      ],
+      "durationMs": 33346
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "slug": "01-install-and-cli-suite",
+  "title": "Episode 1 — Install & CLI Suite Overview",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-19T19:24:16.613Z",
+  "theme": "dark",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 42.88,
+    "cueCount": 4
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 1: Verify git-untangle binaries and Git subcommand discovery",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "command",
+          "text": "git untangle --version && git review --version && git mcs --version"
+        },
+        {
+          "kind": "screenshot",
+          "text": "Native Git subcommand discovery for git-untangle tools.",
+          "imageRelPath": "screenshots/01-cli-versions.webp",
+          "alt": "Native Git subcommand discovery for git-untangle tools."
+        },
+        {
+          "kind": "command",
+          "text": "git-untangle --help"
+        },
+        {
+          "kind": "screenshot",
+          "text": "git-untangle usage and key options.",
+          "imageRelPath": "screenshots/02-untangle-help.webp",
+          "alt": "git-untangle usage and key options."
+        },
+        {
+          "kind": "command",
+          "text": "git-review --help"
+        },
+        {
+          "kind": "screenshot",
+          "text": "git review subcommands backed by Git notes.",
+          "imageRelPath": "screenshots/03-review-help.webp",
+          "alt": "git review subcommands backed by Git notes."
+        }
+      ],
+      "durationMs": 42692
+    }
+  ]
+}

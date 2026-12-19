@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "slug": "02-deterministic-untangle",
+  "title": "Episode 2 — Deterministic Commit Decomposition",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-19T19:25:04.910Z",
+  "clockOriginEpochMs": 1797708263807,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 37440,
+    "rawVideoDurationMs": 36920
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 161,
+      "endMs": 2630,
+      "durationMs": 2469,
+      "label": "Deterministic Commit Untangling"
+    },
+    "gameplay": {
+      "startMs": 2630,
+      "endMs": 33026,
+      "durationMs": 30396,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 33026,
+      "endMs": 36904,
+      "durationMs": 3878,
+      "label": "Explore git-untangle · Atomic Commit DAGs"
+    },
+    "sections": [
+      {
+        "title": "Episode 2: Decompose a tangled commit with git untangle --no-llm",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 37162,
+        "durationMs": 37221
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Deterministic Commit Untangling",
+      "startMs": 161,
+      "endMs": 2630,
+      "box": {
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
+      },
+      "data": {
+        "badge": "Episode 2",
+        "title": "Deterministic Commit Untangling",
+        "subtitle": "Split a multi-concern commit into atomic commits while proving byte-for-byte tree equivalence.",
+        "commands": [
+          "git show --stat HEAD",
+          "git untangle HEAD --no-llm",
+          "git log --graph"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2469
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 3243,
+      "endMs": 10523,
+      "durationMs": 7280,
+      "data": {
+        "cueIndex": 1,
+        "text": "Here is a single tangled commit that mixes authentication changes, metrics refactoring, and documentation updates.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "screenshot",
+      "label": "tangled-commit",
+      "startMs": 10983,
+      "endMs": 11397,
+      "data": {
+        "slug": "tangled-commit",
+        "narrative": "Single tangled commit touching auth, metrics, and docs.",
+        "imageRelPath": "screenshots/01-tangled-commit.webp",
+        "index": 1
+      },
+      "id": 3,
+      "durationMs": 414
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 11397,
+      "endMs": 23557,
+      "durationMs": 12160,
+      "data": {
+        "cueIndex": 2,
+        "text": "Run git untangle HEAD --no-llm to decompose the commit deterministically into an ordered DAG of atomic commits with zero network or API calls.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
+    },
+    {
+      "kind": "marker",
+      "label": "untangled",
+      "startMs": 24013,
+      "endMs": 24013,
+      "id": 5,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "untangle-output",
+      "startMs": 24016,
+      "endMs": 24433,
+      "data": {
+        "slug": "untangle-output",
+        "narrative": "Deterministic decomposition into atomic commits on untangle/demo.",
+        "imageRelPath": "screenshots/02-untangle-output.webp",
+        "index": 2
+      },
+      "id": 6,
+      "durationMs": 417
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 24433,
+      "endMs": 32113,
+      "durationMs": 7680,
+      "data": {
+        "cueIndex": 3,
+        "text": "Inspect the generated branch graph and compare tree hashes to verify byte-for-byte final tree equivalence with the original commit.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 7
+    },
+    {
+      "kind": "screenshot",
+      "label": "tree-equivalence",
+      "startMs": 32570,
+      "endMs": 33023,
+      "data": {
+        "slug": "tree-equivalence",
+        "narrative": "Atomic commit graph and verified byte-for-byte tree equivalence.",
+        "imageRelPath": "screenshots/03-tree-equivalence.webp",
+        "index": 3
+      },
+      "id": 8,
+      "durationMs": 453
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore git-untangle · Atomic Commit DAGs",
+      "startMs": 33026,
+      "endMs": 36904,
+      "box": {
+        "x": 168.4,
+        "y": 234.1,
+        "width": 1103.2,
+        "height": 567.8,
+        "normX": 0.1169,
+        "normY": 0.2341,
+        "normWidth": 0.7661,
+        "normHeight": 0.5678
+      },
+      "data": {
+        "heading": "Explore git-untangle · Atomic Commit DAGs",
+        "repoUrl": "https://github.com/SimiaCryptus/git-untangle",
+        "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
+        "theme": "system",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 9,
+      "durationMs": 3878
+    }
+  ]
+}

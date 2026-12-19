@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "slug": "03-git-review-notes",
+  "title": "Episode 3 — Git-Native Code Reviews (git review)",
+  "projectName": "git-untangle",
+  "generatedAt": "2026-12-19T19:25:48.705Z",
+  "clockOriginEpochMs": 1797708311833,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 33760,
+    "rawVideoDurationMs": 33240
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 151,
+      "endMs": 2619,
+      "durationMs": 2468,
+      "label": "Git-Native Code Reviews"
+    },
+    "gameplay": {
+      "startMs": 2619,
+      "endMs": 29156,
+      "durationMs": 26537,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 29156,
+      "endMs": 33035,
+      "durationMs": 3879,
+      "label": "Explore git-untangle · Atomic Commit DAGs"
+    },
+    "sections": [
+      {
+        "title": "Episode 3: Create, annotate, inspect, and verify a git review session",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 33294,
+        "durationMs": 33346
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Git-Native Code Reviews",
+      "startMs": 151,
+      "endMs": 2619,
+      "box": {
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
+      },
+      "data": {
+        "badge": "Episode 3",
+        "title": "Git-Native Code Reviews",
+        "subtitle": "Attach line-anchored review comments in refs/notes/review and validate them with git review.",
+        "commands": [
+          "git review start",
+          "git review add",
+          "git review show",
+          "git review verify"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2468
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 3226,
+      "endMs": 13706,
+      "durationMs": 10480,
+      "data": {
+        "cueIndex": 1,
+        "text": "git review stores structured code review sessions directly in Git notes under refs/notes/review, keeping reviews versioned and portable with the repository.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "screenshot",
+      "label": "review-start",
+      "startMs": 14163,
+      "endMs": 14590,
+      "data": {
+        "slug": "review-start",
+        "narrative": "Starting a named review session in Git notes.",
+        "imageRelPath": "screenshots/01-review-start.webp",
+        "index": 1
+      },
+      "id": 3,
+      "durationMs": 427
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 14590,
+      "endMs": 20030,
+      "durationMs": 5440,
+      "data": {
+        "cueIndex": 2,
+        "text": "Attach inline review comments anchored to specific file paths and line spans on HEAD.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
+    },
+    {
+      "kind": "marker",
+      "label": "review-comment-added",
+      "startMs": 20484,
+      "endMs": 20484,
+      "id": 5,
+      "durationMs": 0
+    },
+    {
+      "kind": "screenshot",
+      "label": "review-add",
+      "startMs": 20489,
+      "endMs": 20938,
+      "data": {
+        "slug": "review-add",
+        "narrative": "Adding a line-anchored review comment.",
+        "imageRelPath": "screenshots/02-review-add.webp",
+        "index": 2
+      },
+      "id": 6,
+      "durationMs": 449
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 20938,
+      "endMs": 28218,
+      "durationMs": 7280,
+      "data": {
+        "cueIndex": 3,
+        "text": "Display all comments attached to the commit, validate the review notes against the schema, and close the active session cleanly.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 7
+    },
+    {
+      "kind": "screenshot",
+      "label": "review-show-verify",
+      "startMs": 28707,
+      "endMs": 29153,
+      "data": {
+        "slug": "review-show-verify",
+        "narrative": "Displaying attached review notes, validating schema, and ending the session.",
+        "imageRelPath": "screenshots/03-review-show-verify.webp",
+        "index": 3
+      },
+      "id": 8,
+      "durationMs": 446
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore git-untangle · Atomic Commit DAGs",
+      "startMs": 29156,
+      "endMs": 33035,
+      "box": {
+        "x": 168.4,
+        "y": 234.1,
+        "width": 1103.2,
+        "height": 567.8,
+        "normX": 0.1169,
+        "normY": 0.2341,
+        "normWidth": 0.7661,
+        "normHeight": 0.5678
+      },
+      "data": {
+        "heading": "Explore git-untangle · Atomic Commit DAGs",
+        "repoUrl": "https://github.com/SimiaCryptus/git-untangle",
+        "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
+        "theme": "system",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 9,
+      "durationMs": 3879
+    }
+  ]
+}
