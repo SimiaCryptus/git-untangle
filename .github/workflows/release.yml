@@ -30,32 +30,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: gitscope/package-lock.json
-      - name: Build GitScope UI bundle
-        working-directory: gitscope
-        env:
-          VITE_GITSCOPE_MODE: server
-        run: |
-          npm ci
-          npm run build
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
       - name: Build release binaries
         run: cargo build --release --locked --target ${{ matrix.target }} --bins
-      - name: Build git-fs-watcher release workspace (Linux)
-        if: runner.os == 'Linux'
-        working-directory: git-fs-watcher
-        run: |
-          cargo build --release --workspace --locked --target ${{ matrix.target }}
-          "target/${{ matrix.target }}/release/git-fs-watcher" --help > /dev/null
-          "target/${{ matrix.target }}/release/git-watch" --help > /dev/null
       - name: Package binaries, completions, and manpages
         shell: bash
         run: |
@@ -69,16 +48,7 @@ jobs:
             cp "$BIN_DIR/${bin}${EXT}" "$STAGE/"
             "$BIN_DIR/${bin}${EXT}" --generate-manpage > "$STAGE/man/${bin}.1"
           done
-          cp "$BIN_DIR/pgit${EXT}" "$STAGE/"
-          if [[ "${{ runner.os }}" == "Linux" ]]; then
-            GFW_BIN_DIR="git-fs-watcher/target/${{ matrix.target }}/release"
-            cp "$GFW_BIN_DIR/git-fs-watcher" "$STAGE/"
-            cp "$GFW_BIN_DIR/git-watch" "$STAGE/"
-            mkdir -p "$STAGE/lib" "$STAGE/include"
-            cp "$GFW_BIN_DIR/libgit_fs_watcher.so" "$STAGE/lib/"
-            cp "$GFW_BIN_DIR/libgit_fs_watcher.a" "$STAGE/lib/"
-            cp "git-fs-watcher/include/git_fs_watcher.h" "$STAGE/include/"
-          fi
+          cp "$BIN_DIR/git-mcp${EXT}" "$STAGE/"
           for bin in git-untangle git-mcs git-review; do
             "$BIN_DIR/${bin}${EXT}" --generate-completions bash > "$STAGE/completions/${bin}.bash"
             "$BIN_DIR/${bin}${EXT}" --generate-completions zsh > "$STAGE/completions/_${bin}"

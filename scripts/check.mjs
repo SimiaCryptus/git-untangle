@@ -1,21 +1,19 @@
 #!/usr/bin/env node
 /**
- * Fail-at-end local & CI quality gate for Git Untangle + GitScope.
+ * Fail-at-end local & CI quality gate for Git Untangle.
  *
- *   node scripts/check.mjs                       # run all gates
- *   node scripts/check.mjs --only fmt,test       # subset
- *   node scripts/check.mjs --skip gitscope:test  # skip specific gate(s)
- *   node scripts/check.mjs --fail-fast           # stop on first failure
+ *   node scripts/check.mjs                # run all gates
+ *   node scripts/check.mjs --only fmt     # subset
+ *   node scripts/check.mjs --skip clippy  # skip specific gate(s)
+ *   node scripts/check.mjs --fail-fast    # stop on first failure
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const gitscopeDir = path.join(root, 'gitscope');
-const hasGitscopeModules = existsSync(path.join(gitscopeDir, 'node_modules'));
 
 const { values: args } = parseArgs({
   options: {
@@ -39,18 +37,6 @@ const ALL_STEPS = [
     name: 'test',
     cmd: 'cargo test --workspace',
   },
-  {
-    name: 'gitscope:typecheck',
-    cwd: gitscopeDir,
-    cmd: hasGitscopeModules ? 'npm run typecheck' : null,
-    skipReason: hasGitscopeModules ? null : 'gitscope/node_modules not installed',
-  },
-  {
-    name: 'gitscope:test',
-    cwd: gitscopeDir,
-    cmd: hasGitscopeModules ? 'npm test' : null,
-    skipReason: hasGitscopeModules ? null : 'gitscope/node_modules not installed',
-  },
 ];
 
 const parseList = (val) =>
@@ -68,18 +54,6 @@ const steps = ALL_STEPS.filter(
 );
 
 function runStep(step) {
-  if (!step.cmd) {
-    console.log(`  SKIP: ${step.skipReason ?? 'not applicable'}`);
-    return Promise.resolve({
-      name: step.name,
-      cmd: null,
-      fix: step.fix ?? null,
-      status: 'skip',
-      reason: step.skipReason ?? null,
-      code: 0,
-      durationMs: 0,
-    });
-  }
   return new Promise((resolve) => {
     const start = performance.now();
     const child = spawn(step.cmd, {
@@ -105,7 +79,7 @@ function runStep(step) {
 
 const results = [];
 for (const step of steps) {
-  console.log(`\n==> [${step.name}] ${step.cmd ?? `(skipped: ${step.skipReason})`}`);
+  console.log(`\n==> [${step.name}] ${step.cmd}`);
   const res = await runStep(step);
   results.push(res);
   if (args['fail-fast'] && res.status === 'fail') break;
@@ -121,7 +95,7 @@ writeFileSync(
 
 console.log('\n=== Check Summary ===');
 for (const r of results) {
-  const badge = r.status === 'pass' ? 'PASS' : r.status === 'skip' ? 'SKIP' : 'FAIL';
+  const badge = r.status === 'pass' ? 'PASS' : 'FAIL';
   const sec = (r.durationMs / 1000).toFixed(2);
   console.log(`  ${badge.padEnd(5)} ${r.name.padEnd(20)} (${sec}s)`);
 }

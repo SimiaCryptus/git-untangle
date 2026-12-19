@@ -5,20 +5,20 @@ use std::path::{Path, PathBuf};
 fn main() {
     println!("cargo:rerun-if-env-changed=GITSCOPE_DIST_DIR");
 
-    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let dist_dir = env::var_os("GITSCOPE_DIST_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| manifest_dir.join("../../gitscope/dist-server"));
-
-    println!("cargo:rerun-if-changed={}", dist_dir.display());
+    let dist_dir = env::var_os("GITSCOPE_DIST_DIR").map(PathBuf::from);
+    if let Some(ref dir) = dist_dir {
+        println!("cargo:rerun-if-changed={}", dir.display());
+    }
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let dest_path = out_dir.join("gitscope_assets.rs");
 
     let mut files = Vec::new();
-    if dist_dir.join("index.html").is_file() {
-        collect_files(&dist_dir, &dist_dir, &mut files);
-        files.sort_by(|a, b| a.0.cmp(&b.0));
+    if let Some(ref dir) = dist_dir {
+        if dir.join("index.html").is_file() {
+            collect_files(dir, dir, &mut files);
+            files.sort_by(|a, b| a.0.cmp(&b.0));
+        }
     }
 
     let mut code = String::new();

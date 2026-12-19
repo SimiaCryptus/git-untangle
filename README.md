@@ -8,16 +8,14 @@
 
 `git-untangle` decomposes a large or tangled Git commit—or a multi-commit range (`A..B`, `A...B`)—into an ordered DAG of coherent, atomic operations, optionally refined by an LLM and verified via intermediate builds, while guaranteeing byte-for-byte final tree equivalence (`HEAD^{tree} == tip^{tree}`).
 
-For a non-technical overview and visual walkthrough, see [COGNOTIK.md](COGNOTIK.md) or launch [GitScope](https://gitscope.cognotik.com/).
+For the overarching suite (including embedded GitScope UI, `pgit`, and `git-fs-watcher`), see [SimiaCryptus/git-tools](https://github.com/SimiaCryptus/git-tools) or launch [GitScope](https://gitscope.cognotik.com/).
 
 ## Architecture
 
 - `crates/commit-untangle-core`: Pure deterministic engine (zero-context hunk algebra, mechanical detectors, TF-bounded Jaccard + Union-Find clustering, Tarjan SCC contraction, MDL scoring, review note schemas).
 - `crates/commit-untangle-git`: Git execution substrate (diff extraction, worktree isolation, DAG commit materialization, Git notes, restricted-`PATH` MCS runner).
 - `crates/commit-untangle-llm`: Multi-provider LLM client (Anthropic, Gemini, OpenAI, OpenRouter, Ollama) with JSONL cassette record/replay.
-- `crates/commit-untangle-cli`: CLI binaries (`git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-scope`, `git-mcp`) and embedded GitScope HTTP server.
-- `pgit/`: Central bare-repository cache and acquisition-interposition wrapper (`pgit`) for fast, hardlink-backed clones and recursive/branch-local submodule materialization (see [pgit/README.md](pgit/README.md)).
-- `gitscope/`: Local-first React/TypeScript/Vite visual Git PWA & embedded server UI.
+- `crates/commit-untangle-cli`: CLI binaries (`git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-scope`, `git-mcp`) and GitScope HTTP server (optionally embeds a GitScope UI bundle via `GITSCOPE_DIST_DIR`, or serves `--assets-dir` at runtime).
 
 ## Installation
 
@@ -38,20 +36,17 @@ source <(curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/
 ### From Source (Local Installer / Cargo)
 
 ```bash
-# Ensure submodules (gitscope, git-fs-watcher) are initialized
-git submodule update --init --recursive
-
-# Optional: build the embedded GitScope server UI bundle before installing (see https://github.com/SimiaCryptus/gitscope)
-(cd gitscope && npm ci && npm run build:server)
-
-# Build and install all binaries (including git-fs-watcher and git-watch on Linux) into ~/.local/bin
+# Build and install all git-untangle binaries into ~/.local/bin
 ./install.sh --local
 
-# Or install the core Rust CLI crates directly via Cargo
+# Optional: embed a prebuilt GitScope server UI bundle into git-scope
+GITSCOPE_DIST_DIR=/path/to/gitscope/dist-server ./install.sh --local
+
+# Or install the CLI crate directly via Cargo
 cargo install --path crates/commit-untangle-cli
 ```
 
-This installs `git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-scope`, and `pgit` onto `PATH` (plus `git-fs-watcher` and `git-watch` on Linux via `./install.sh`). Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
+This installs `git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-scope`, and `git-mcp` onto `PATH`. For the unified suite installer (including embedded GitScope UI, `pgit`, and `git-fs-watcher`), see [SimiaCryptus/git-tools](https://github.com/SimiaCryptus/git-tools). Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
 
 ```bash
 git untangle HEAD --no-llm

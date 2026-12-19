@@ -172,7 +172,7 @@ where
         println!("  URL: {url}");
         if !server.has_ui_assets() {
             eprintln!(
-                "  warning: embedded GitScope UI bundle is not built; run `cd gitscope && npm run build:server` and rebuild `git-scope` (or pass --assets-dir)."
+                "  warning: embedded GitScope UI bundle is not built; pass --assets-dir <path>, rebuild with GITSCOPE_DIST_DIR=<gitscope/dist-server>, or install via SimiaCryptus/git-tools."
             );
         }
         println!("  Press Ctrl+C to stop.");
