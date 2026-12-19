@@ -1494,7 +1494,7 @@ fn cmd_verify(backend: &GitCliBackend, args: ReviewVerifyArgs) -> Result<i32> {
 ///   and removes notes on all other commits in `source_session`.
 /// - If `fork_session` is `Some(new_name)`: creates/replaces `new_name` on `target_commit_oid`
 ///   (removing any other commit notes on `new_name`), leaving `source_session` untouched.
-pub(crate) fn recollect_review_session(
+pub fn recollect_review_session(
     backend: &GitCliBackend,
     source_session_raw: &str,
     target_rev: &str,
