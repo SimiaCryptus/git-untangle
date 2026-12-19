@@ -21,10 +21,6 @@ name = "git-review"
 path = "src/bin/git_review.rs"
 
 [[bin]]
-name = "git-scope"
-path = "src/bin/git_scope.rs"
-
-[[bin]]
 name = "git-mcp"
 path = "src/bin/git_mcp.rs"
 

@@ -15,7 +15,7 @@ For the overarching suite (including embedded GitScope UI, `pgit`, and `git-fs-w
 - `crates/commit-untangle-core`: Pure deterministic engine (zero-context hunk algebra, mechanical detectors, TF-bounded Jaccard + Union-Find clustering, Tarjan SCC contraction, MDL scoring, review note schemas).
 - `crates/commit-untangle-git`: Git execution substrate (diff extraction, worktree isolation, DAG commit materialization, Git notes, restricted-`PATH` MCS runner).
 - `crates/commit-untangle-llm`: Multi-provider LLM client (Anthropic, Gemini, OpenAI, OpenRouter, Ollama) with JSONL cassette record/replay.
-- `crates/commit-untangle-cli`: CLI binaries (`git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-scope`, `git-mcp`) and GitScope HTTP server (optionally embeds a GitScope UI bundle via `GITSCOPE_DIST_DIR`, or serves `--assets-dir` at runtime).
+- `crates/commit-untangle-cli`: CLI binaries (`git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-mcp`).
 
 ## Installation
 
@@ -39,14 +39,11 @@ source <(curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/
 # Build and install all git-untangle binaries into ~/.local/bin
 ./install.sh --local
 
-# Optional: embed a prebuilt GitScope server UI bundle into git-scope
-GITSCOPE_DIST_DIR=/path/to/gitscope/dist-server ./install.sh --local
-
 # Or install the CLI crate directly via Cargo
 cargo install --path crates/commit-untangle-cli
 ```
 
-This installs `git-untangle`, `git-chat`, `git-mcs`, `git-review`, `git-scope`, and `git-mcp` onto `PATH`. For the unified suite installer (including embedded GitScope UI, `pgit`, and `git-fs-watcher`), see [SimiaCryptus/git-tools](https://github.com/SimiaCryptus/git-tools). Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
+This installs `git-untangle`, `git-chat`, `git-mcs`, `git-review`, and `git-mcp` onto `PATH`. For `git-scope`, see [SimiaCryptus/gitscope](https://github.com/SimiaCryptus/gitscope); for the unified suite installer, see [SimiaCryptus/git-tools](https://github.com/SimiaCryptus/git-tools). Because Git automatically discovers `git-*` executables on `PATH`, you can invoke them immediately as Git subcommands:
 
 ```bash
 git untangle HEAD --no-llm

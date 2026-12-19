@@ -41,9 +41,9 @@ _gu_usage() {
 Usage: install.sh [OPTIONS]
 
 Install the latest git-untangle release from GitHub for this OS and architecture
-(git-untangle, git-chat, git-mcs, git-review, git-scope, git-mcp).
-For the full suite including embedded GitScope UI, pgit, and git-fs-watcher,
-use SimiaCryptus/git-tools.
+(git-untangle, git-chat, git-mcs, git-review, git-mcp).
+For git-scope, see SimiaCryptus/gitscope; for the full suite including git-scope,
+pgit, and git-fs-watcher, use SimiaCryptus/git-tools.
 
 Options:
   --local               Build and install from the local workspace (auto when run inside repo)
@@ -548,7 +548,7 @@ git_untangle_install() {
         _gu_man_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/man/man1"
         mkdir -p "$_gu_man_dir" 2>/dev/null || true
 
-        for _gu_bin_name in git-untangle git-chat git-mcs git-review git-scope git-mcp; do
+        for _gu_bin_name in git-untangle git-chat git-mcs git-review git-mcp; do
             _gu_bin="./target/release/${_gu_bin_name}${_gu_bin_ext}"
             if [ ! -f "$_gu_bin" ]; then
                 _gu_err "expected binary not found: ${_gu_bin}"
@@ -568,7 +568,7 @@ git_untangle_install() {
 
         _gu_cargo_bin="${CARGO_HOME:-${HOME}/.cargo}/bin"
         if [ "$_gu_cargo_bin" != "$_gu_install_dir" ] && [ -d "$_gu_cargo_bin" ]; then
-            for _gu_shadow_name in git-untangle git-chat git-mcs git-review git-scope git-mcp; do
+            for _gu_shadow_name in git-untangle git-chat git-mcs git-review git-mcp; do
                 if [ -f "${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext}" ] && [ -f "${_gu_install_dir}/${_gu_shadow_name}${_gu_bin_ext}" ]; then
                     if _gu_install_bin "${_gu_install_dir}/${_gu_shadow_name}${_gu_bin_ext}" "${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext}" 2>/dev/null; then
                         _gu_log "updated shadowed ${_gu_cargo_bin}/${_gu_shadow_name}${_gu_bin_ext}"

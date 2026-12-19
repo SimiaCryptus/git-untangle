@@ -44,7 +44,7 @@ jobs:
           EXT=""
           if [[ "${{ matrix.os }}" == windows-* ]]; then EXT=".exe"; fi
           BIN_DIR="target/${{ matrix.target }}/release"
-          for bin in git-untangle git-chat git-mcs git-review git-scope; do
+          for bin in git-untangle git-chat git-mcs git-review; do
             cp "$BIN_DIR/${bin}${EXT}" "$STAGE/"
             "$BIN_DIR/${bin}${EXT}" --generate-manpage > "$STAGE/man/${bin}.1"
           done

@@ -11,11 +11,6 @@ pub mod mcs;
 pub mod packaging;
 pub mod report;
 pub mod review;
-pub mod scope;
-pub mod scope_chat;
-pub mod scope_config;
-pub mod scope_publish;
-pub mod scope_watchers;
 pub mod viewer;
 
 use std::collections::{BTreeSet, HashMap};
@@ -88,9 +83,6 @@ where
         }
         if stem == "git-review" {
             return entrypoint_review(collected);
-        }
-        if stem == "git-scope" {
-            return entrypoint_scope(collected);
         }
         if stem == "git-mcp" {
             return entrypoint_mcp(collected);
@@ -170,14 +162,6 @@ where
     T: Into<OsString> + Clone,
 {
     review::entrypoint_review(args)
-}
-
-pub fn entrypoint_scope<I, T>(args: I) -> i32
-where
-    I: IntoIterator<Item = T>,
-    T: Into<OsString> + Clone,
-{
-    scope::entrypoint_scope(args)
 }
 
 pub fn entrypoint_mcp<I, T>(args: I) -> i32
@@ -389,12 +373,6 @@ where
             forwarded.extend(collected.into_iter().skip(2));
             entrypoint_mcs(forwarded)
         }
-        "scope" => {
-            let mut forwarded = Vec::with_capacity(collected.len());
-            forwarded.push(OsString::from("git-scope"));
-            forwarded.extend(collected.into_iter().skip(2));
-            entrypoint_scope(forwarded)
-        }
         "mcp" => {
             let mut forwarded = Vec::with_capacity(collected.len());
             forwarded.push(OsString::from("git-mcp"));
@@ -428,7 +406,7 @@ fn print_fatal_llm_error(err: &LlmError) {
 /// Emits the AI cost report at the end of a run if any AI calls were made.
 /// - If `cost_report_path` is `Some(path)`, appends a single JSONL line to `path`.
 /// - Otherwise, prints the human-readable cost report to stdout.
-pub(crate) fn emit_cost_report(
+pub fn emit_cost_report(
     tracker: &UsageTracker,
     command: &str,
     cost_report_path: Option<&std::path::Path>,
