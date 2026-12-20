@@ -2,13 +2,13 @@
 
 [![CI](https://github.com/SimiaCryptus/git-untangle/actions/workflows/ci.yml/badge.svg)](https://github.com/SimiaCryptus/git-untangle/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](Cargo.toml)
-[![GitScope Web App](https://img.shields.io/badge/app-gitscope.cognotik.com-0ea5e9.svg)](https://gitscope.cognotik.com/)
+[![GitScope Web App](https://img.shields.io/badge/app-git.cognotik.com%2Fscope-0ea5e9.svg)](https://git.cognotik.com/scope/)
 
 > **Git is the execution substrate, Rust owns the invariants, and the LLM proposes semantic graph edits.**
 
 `git-untangle` decomposes a large or tangled Git commit—or a multi-commit range (`A..B`, `A...B`)—into an ordered DAG of coherent, atomic operations, optionally refined by an LLM and verified via intermediate builds, while guaranteeing byte-for-byte final tree equivalence (`HEAD^{tree} == tip^{tree}`).
 
-For the overarching suite (including embedded GitScope UI, `pgit`, and `git-fs-watcher`), see [SimiaCryptus/git-tools](https://github.com/SimiaCryptus/git-tools) or launch [GitScope](https://gitscope.cognotik.com/).
+For the overarching suite (including embedded GitScope UI, `pgit`, and `git-fs-watcher`), see [SimiaCryptus/git-tools](https://github.com/SimiaCryptus/git-tools) or launch [GitScope](https://git.cognotik.com/scope/).
 
 ## Architecture
 
