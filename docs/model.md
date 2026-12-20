@@ -43,16 +43,16 @@ erDiagram
 - **`FileChange`**: Per-path delta carrying `status` (`A`, `D`, `M`, `R`), `old_path`/`new_path`, tree entry modes (`100644`, `100755`, `120000`, `160000`), `old_content`/`new_content`, optional `move_item`, zero or more `hunk_items`, optional `whole_file_item` (for additions, deletions, binaries, or type changes), and a `generated` flag.
 - **`ChangeItem`**: The atomic unit of decomposition (`id`, `kind`, `file`, optional `hunk`, `removed_bytes`, `added_bytes`, optional literal substitution `(a, b)`, deterministic `SHA-1` fingerprint, and derived lexical token/symbol sets).
 
-| `ItemKind` | Mechanical | Granularity | Semantics |
-| :--- | :---: | :--- | :--- |
-| `EDIT` | No | Hunk | Semantic textual modification |
-| `WHITESPACE` | Yes | Hunk | Pure whitespace change (bytes identical after stripping whitespace) |
-| `REORDER` | Yes | Hunk | Pure line permutation ($\ge 2$ lines; multiset of lines unchanged) |
-| `BULK_REPLACE` | Yes | Hunk | Identifier-bounded literal substitution $a \mapsto b$ occurring $\ge k_{\min}$ times |
-| `MOVE` | Yes | Path | Pure file rename `old_path -> new_path` orthogonal to content hunks |
-| `ADD_FILE` | No | Whole file | Creation of a new file |
-| `DELETE_FILE` | No | Whole file | Deletion of an existing file |
-| `REPLACE_FILE` | No | Whole file | Atomic binary, mode/type-change, or non-round-trippable replacement |
+| `ItemKind`     | Mechanical | Granularity | Semantics                                                                            |
+| :------------- | :--------: | :---------- | :----------------------------------------------------------------------------------- |
+| `EDIT`         |     No     | Hunk        | Semantic textual modification                                                        |
+| `WHITESPACE`   |    Yes     | Hunk        | Pure whitespace change (bytes identical after stripping whitespace)                  |
+| `REORDER`      |    Yes     | Hunk        | Pure line permutation ($\ge 2$ lines; multiset of lines unchanged)                   |
+| `BULK_REPLACE` |    Yes     | Hunk        | Identifier-bounded literal substitution $a \mapsto b$ occurring $\ge k_{\min}$ times |
+| `MOVE`         |    Yes     | Path        | Pure file rename `old_path -> new_path` orthogonal to content hunks                  |
+| `ADD_FILE`     |     No     | Whole file  | Creation of a new file                                                               |
+| `DELETE_FILE`  |     No     | Whole file  | Deletion of an existing file                                                         |
+| `REPLACE_FILE` |     No     | Whole file  | Atomic binary, mode/type-change, or non-round-trippable replacement                  |
 
 - **`Operation`**: A non-empty subset of `ChangeItem`s representing one coherent logical change (`id`, `name`, `description`, `category`, `item_ids`, `mechanical`, `rule`, `confidence`, `verified`, `suspicious`).
 - **`ChangeGraph`**: Directed graph $G = (\mathcal{O}, E)$ where each edge $(u, v, \text{kind}, \text{reason}) \in E$ asserts that operation $u$ must precede operation $v$ (`syntactic`, `structural`, `semantic`, or `verification`).
@@ -63,21 +63,21 @@ erDiagram
 
 ### 3.1 Commit Decomposition Invariants
 
-| ID | Name | Formal Statement |
-| :--- | :--- | :--- |
-| **I1** | **Total Partition** | After partitioning, $\mathcal{O} = \{O_1, \dots, O_m\}$ is an exact partition of $\mathcal{I}$: $\bigcup_k O_k = \mathcal{I}$, $O_j \cap O_k = \emptyset$ ($j \neq k$), and $O_k \neq \emptyset$. |
-| **I2** | **Subset Commutativity** | For every file $f$ and every subset $S \subseteq \mathcal{I}$, the materialized file state $\text{fileState}(f, S)$ is uniquely determined and independent of the order in which items of $S$ are accumulated. |
-| **I3** | **Boundary Identity** | $\text{fileState}(f, \emptyset) = \text{state}(f, T_{\text{base}})$ and $\text{fileState}(f, \mathcal{I}) = \text{state}(f, T_{\text{tip}})$ byte-for-byte for every file $f$. |
-| **I4** | **DAG Acyclicity** | Prior to linearization and commit emission, $G = (\mathcal{O}, E)$ is strictly acyclic. Any syntactic or verification-induced cycle is contracted into a single operation; any cycle-inducing LLM proposal is rejected. |
-| **I5** | **Git Tree Equivalence** | The final sink commit $C_{\text{head}}$ satisfies $C_{\text{head}}\text{^{tree}} = T_{\text{tip}}\text{^{tree}}$ across all blobs, paths, and tracked file modes. |
+| ID     | Name                     | Formal Statement                                                                                                                                                                                                        |
+| :----- | :----------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **I1** | **Total Partition**      | After partitioning, $\mathcal{O} = \{O_1, \dots, O_m\}$ is an exact partition of $\mathcal{I}$: $\bigcup_k O_k = \mathcal{I}$, $O_j \cap O_k = \emptyset$ ($j \neq k$), and $O_k \neq \emptyset$.                       |
+| **I2** | **Subset Commutativity** | For every file $f$ and every subset $S \subseteq \mathcal{I}$, the materialized file state $\text{fileState}(f, S)$ is uniquely determined and independent of the order in which items of $S$ are accumulated.          |
+| **I3** | **Boundary Identity**    | $\text{fileState}(f, \emptyset) = \text{state}(f, T_{\text{base}})$ and $\text{fileState}(f, \mathcal{I}) = \text{state}(f, T_{\text{tip}})$ byte-for-byte for every file $f$.                                          |
+| **I4** | **DAG Acyclicity**       | Prior to linearization and commit emission, $G = (\mathcal{O}, E)$ is strictly acyclic. Any syntactic or verification-induced cycle is contracted into a single operation; any cycle-inducing LLM proposal is rejected. |
+| **I5** | **Git Tree Equivalence** | The final sink commit $C_{\text{head}}$ satisfies $C_{\text{head}}\text{^{tree}} = T_{\text{tip}}\text{^{tree}}$ across all blobs, paths, and tracked file modes.                                                       |
 
 ### 3.2 Minimum Change Script Invariants
 
-| ID | Name | Formal Statement |
-| :--- | :--- | :--- |
-| **M1** | **Exact Reconstruction** | Executing body $B$ on $T_{\text{base}}$ in a restricted sandbox and then applying residual $R$ yields $T_{\text{tip}}$ byte-for-byte. |
-| **M2** | **Monotonic MDL Improvement** | A candidate $(B', R')$ replaces incumbent $(B, R)$ iff $\text{cost}(B', R') \le \text{cost}(B, R) - \delta_{\min}$ ($\delta_{\min} \ge 1$) under the chosen metric (bytes or lines). |
-| **M3** | **Non-Destructive Storage** | Accepted scripts are attached as Git notes (`refs/notes/mcs`); existing commit OIDs and parent chains are never mutated unless the user explicitly invokes `--split` (`git replace`). |
+| ID     | Name                          | Formal Statement                                                                                                                                                                      |
+| :----- | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **M1** | **Exact Reconstruction**      | Executing body $B$ on $T_{\text{base}}$ in a restricted sandbox and then applying residual $R$ yields $T_{\text{tip}}$ byte-for-byte.                                                 |
+| **M2** | **Monotonic MDL Improvement** | A candidate $(B', R')$ replaces incumbent $(B, R)$ iff $\text{cost}(B', R') \le \text{cost}(B, R) - \delta_{\min}$ ($\delta_{\min} \ge 1$) under the chosen metric (bytes or lines).  |
+| **M3** | **Non-Destructive Storage**   | Accepted scripts are attached as Git notes (`refs/notes/mcs`); existing commit OIDs and parent chains are never mutated unless the user explicitly invokes `--split` (`git replace`). |
 
 ---
 
@@ -100,6 +100,7 @@ flowchart TD
 For each modified text file, zero-context hunks are extracted directly from the base-to-tip diff. Given any subset $H \subseteq \text{hunks}(f)$, hunks are sorted by `(start, old_count)` and applied in a single forward pass over base lines, copying untouched slices verbatim and splicing `new_lines` in place of `[start .. start + old_count)`.
 
 Because no two hunks share a base line range, the reconstruction function $\text{apply}(f_{\text{base}}, H)$ is:
+
 - **Conflict-free** for all $2^{|\text{hunks}(f)|}$ subsets.
 - **Order-independent** (invariant **I2**).
 - **Verified upfront**: before Stage 2, the engine asserts $\text{apply}(f_{\text{base}}, \text{all\_hunks}) = f_{\text{tip}}$ byte-for-byte; any file failing round-trip (binary, encoding anomaly, mode/type change) falls back to an atomic `REPLACE_FILE` item, preserving **I3**.
@@ -109,6 +110,7 @@ File renames (`old_path != new_path`) are decomposed into an orthogonal `MOVE` i
 ### 4.2 Mechanical Classification
 
 Deterministic detectors isolate low-signal churn before semantic clustering:
+
 - **`WHITESPACE`**: `strip_ws(removed_bytes) == strip_ws(added_bytes)`.
 - **`REORDER`**: $|old\_lines| = |new\_lines| \ge 2$, line sequences differ, but sorted multisets are identical.
 - **`BULK_REPLACE`**: Compute longest common prefix and suffix on changed line pairs, back off to identifier boundaries (`[A-Za-z0-9_]`), and promote any literal substitution $(a, b)$ occurring in at least `bulk_min` (default `3`) hunks.
@@ -125,6 +127,7 @@ $$
 Pairs meeting threshold $\tau$ (default `0.5`) are unioned via disjoint-set (Union-Find). Any cluster exceeding `max_cluster_size` (default `40`) is recursively re-clustered with threshold $\tau + 0.2$ until bounded.
 
 When an LLM is enabled, it operates strictly through a **constrained proposal algebra**:
+
 - `merge_clusters(ids[])`
 - `split_cluster(id, partitions[][])`
 - `move_items(item_ids[], target_op)`
@@ -192,13 +195,13 @@ Given $(T_{\text{base}}, T_{\text{tip}})$ with baseline unified diff $D$ of cost
 
 Let $F$ be the number of changed files, $N = |\mathcal{I}|$ the number of `ChangeItem`s, $L$ the total diff lines, and $M = |\mathcal{O}| \le N$ the number of operations:
 
-| Stage | Time Complexity | Space Complexity | Determinism (`--no-llm`) |
-| :--- | :--- | :--- | :--- |
-| Stage 1 (Hunks & Classification) | $O(L \log L)$ | $O(L)$ | Fully deterministic |
-| Stage 2A (TF-bounded Jaccard + Union-Find) | $O(N \cdot \bar{k} \cdot C_{\max})$ where $C_{\max}$ is the inverted-index frequency cap | $O(N \cdot \bar{k})$ | Fully deterministic |
-| Stage 3A (Syntactic Edges + Tarjan SCC + Kahn) | $O(M + |E| \log M)$ | $O(M + |E|)$ | Fully deterministic |
-| Stage 4 (Build Verification) | $O(M \cdot T_{\text{build}} \cdot R_{\max})$ | $O(\text{worktree})$ | Deterministic given deterministic build |
-| Stage 5 (Transitive Reduction & Emission) | $O(M \cdot |E| + F \cdot M)$ | $O(M^2 + L)$ | Deterministic trees (commit SHAs vary only with timestamps if unpinned) |
+| Stage                                          | Time Complexity                                                                          | Space Complexity     | Determinism (`--no-llm`)                |
+| :--------------------------------------------- | :--------------------------------------------------------------------------------------- | :------------------- | :-------------------------------------- |
+| Stage 1 (Hunks & Classification)               | $O(L \log L)$                                                                            | $O(L)$               | Fully deterministic                     |
+| Stage 2A (TF-bounded Jaccard + Union-Find)     | $O(N \cdot \bar{k} \cdot C_{\max})$ where $C_{\max}$ is the inverted-index frequency cap | $O(N \cdot \bar{k})$ | Fully deterministic                     |
+| Stage 3A (Syntactic Edges + Tarjan SCC + Kahn) | $O(M +                                                                                   | E                    | \log M)$                                | $O(M +       | E                                                                       | )$  | Fully deterministic |
+| Stage 4 (Build Verification)                   | $O(M \cdot T_{\text{build}} \cdot R_{\max})$                                             | $O(\text{worktree})$ | Deterministic given deterministic build |
+| Stage 5 (Transitive Reduction & Emission)      | $O(M \cdot                                                                               | E                    | + F \cdot M)$                           | $O(M^2 + L)$ | Deterministic trees (commit SHAs vary only with timestamps if unpinned) |
 
 ---
 

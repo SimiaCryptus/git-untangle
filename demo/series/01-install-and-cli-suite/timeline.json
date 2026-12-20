@@ -65,11 +65,7 @@
         "badge": "Episode 1",
         "title": "Install & CLI Suite Overview",
         "subtitle": "Verify git-untangle, git-review, git-mcs, git-chat, and git-mcp as native Git subcommands.",
-        "commands": [
-          "git untangle --version",
-          "git untangle --help",
-          "git review --help"
-        ],
+        "commands": ["git untangle --version", "git untangle --help", "git review --help"],
         "theme": "system"
       },
       "id": 1,

@@ -1,66 +1,98 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-theme="dark" data-default-theme="dark">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Episode 1 — Install &amp; CLI Suite Overview</title>
-  <meta name="demo-duration" content="42.9s" />
-  <meta name="demo-tts-provider" content="elevenlabs" />
-  <meta name="demo-cue-count" content="4" />
-  <meta name="demo-timeline" content="timeline.json" />
-  <link rel="stylesheet" href="../../demo.css" />
-</head>
-<body>
-  <header class="site-header">
-    <div class="site-header-inner">
-      <div class="site-header-top">
-        <nav class="breadcrumbs"><a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a></nav>
-        
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Episode 1 — Install &amp; CLI Suite Overview</title>
+    <meta name="demo-duration" content="42.9s" />
+    <meta name="demo-tts-provider" content="elevenlabs" />
+    <meta name="demo-cue-count" content="4" />
+    <meta name="demo-timeline" content="timeline.json" />
+    <link rel="stylesheet" href="../../demo.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <nav class="breadcrumbs">
+            <a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a>
+          </nav>
+        </div>
+        <h1>Episode 1 — Install &amp; CLI Suite Overview</h1>
+        <ul class="meta-list">
+          <li><strong>Generated:</strong> 2026-12-19T19:24:16.613Z</li>
+          <li><strong>Tests:</strong> 1/1 passed</li>
+          <li><strong>Screenshots:</strong> 3</li>
+          <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
+          <li>
+            <strong>Video:</strong> <a href="video.mp4">video.mp4</a> (42.9s, 4 cues via
+            <code>elevenlabs</code>)
+          </li>
+          <li>
+            <strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a>
+          </li>
+        </ul>
       </div>
-      <h1>Episode 1 — Install &amp; CLI Suite Overview</h1>
-      <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-19T19:24:16.613Z</li>
-        <li><strong>Tests:</strong> 1/1 passed</li>
-        <li><strong>Screenshots:</strong> 3</li>
-        <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (42.9s, 4 cues via <code>elevenlabs</code>)</li>
-        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
-      </ul>
-    </div>
-  </header>
-  <main>
-    <section class="video-section">
-      <h2>Narrated Video</h2>
-      <video class="video-player" controls preload="metadata" src="video.mp4">
-        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
-      </video>
-      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
-    </section>
-    <section class="report-section">
-      <h2>1. Episode 1: Verify git-untangle binaries and Git subcommand discovery <span class="status-badge passed">PASS (42.7s)</span></h2>
+    </header>
+    <main>
+      <section class="video-section">
+        <h2>Narrated Video</h2>
+        <video class="video-player" controls preload="metadata" src="video.mp4">
+          <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+        </video>
+        <p class="video-links">
+          Download: <a href="video.mp4">video.mp4</a> · Subtitles:
+          <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a>
+        </p>
+      </section>
+      <section class="report-section">
+        <h2>
+          1. Episode 1: Verify git-untangle binaries and Git subcommand discovery
+          <span class="status-badge passed">PASS (42.7s)</span>
+        </h2>
         <div class="command-block">
-          <div class="command-label">Executed command: <code>git untangle --version &amp;&amp; git review --version &amp;&amp; git mcs --version</code></div>
+          <div class="command-label">
+            Executed command:
+            <code
+              >git untangle --version &amp;&amp; git review --version &amp;&amp; git mcs
+              --version</code
+            >
+          </div>
         </div>
         <figure class="screenshot-card">
           <figcaption>Native Git subcommand discovery for git-untangle tools.</figcaption>
-          <img src="screenshots/01-cli-versions.webp" alt="Native Git subcommand discovery for git-untangle tools." loading="lazy" />
+          <img
+            src="screenshots/01-cli-versions.webp"
+            alt="Native Git subcommand discovery for git-untangle tools."
+            loading="lazy"
+          />
         </figure>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git-untangle --help</code></div>
         </div>
         <figure class="screenshot-card">
           <figcaption>git-untangle usage and key options.</figcaption>
-          <img src="screenshots/02-untangle-help.webp" alt="git-untangle usage and key options." loading="lazy" />
+          <img
+            src="screenshots/02-untangle-help.webp"
+            alt="git-untangle usage and key options."
+            loading="lazy"
+          />
         </figure>
         <div class="command-block">
           <div class="command-label">Executed command: <code>git-review --help</code></div>
         </div>
         <figure class="screenshot-card">
           <figcaption>git review subcommands backed by Git notes.</figcaption>
-          <img src="screenshots/03-review-help.webp" alt="git review subcommands backed by Git notes." loading="lazy" />
+          <img
+            src="screenshots/03-review-help.webp"
+            alt="git review subcommands backed by Git notes."
+            loading="lazy"
+          />
         </figure>
-    </section>
-  </main>
-  <footer class="site-footer">Generated by <code>git-untangle</code> Playwright demo suite.</footer>
-</body>
+      </section>
+    </main>
+    <footer class="site-footer">
+      Generated by <code>git-untangle</code> Playwright demo suite.
+    </footer>
+  </body>
 </html>

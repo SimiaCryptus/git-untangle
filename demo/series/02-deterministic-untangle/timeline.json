@@ -65,11 +65,7 @@
         "badge": "Episode 2",
         "title": "Deterministic Commit Untangling",
         "subtitle": "Split a multi-concern commit into atomic commits while proving byte-for-byte tree equivalence.",
-        "commands": [
-          "git show --stat HEAD",
-          "git untangle HEAD --no-llm",
-          "git log --graph"
-        ],
+        "commands": ["git show --stat HEAD", "git untangle HEAD --no-llm", "git log --graph"],
         "theme": "system"
       },
       "id": 1,

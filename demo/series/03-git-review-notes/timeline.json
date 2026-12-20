@@ -65,12 +65,7 @@
         "badge": "Episode 3",
         "title": "Git-Native Code Reviews",
         "subtitle": "Attach line-anchored review comments in refs/notes/review and validate them with git review.",
-        "commands": [
-          "git review start",
-          "git review add",
-          "git review show",
-          "git review verify"
-        ],
+        "commands": ["git review start", "git review add", "git review show", "git review verify"],
         "theme": "system"
       },
       "id": 1,

@@ -68,10 +68,10 @@ Static HTTP servers do not expose POSIX `readdir()` or `stat()`. To let `isomorp
 
 ### 3.1 Repository Layout Modes
 
-| Mode | What is synced to S3 | Working files in GitScope | Best for |
-| :--- | :--- | :--- | :--- |
-| **`git-only`** *(default)* | `.git/` + manifests only | Derived directly from `HEAD^{tree}` via `isomorphic-git` | Fastest sync, smallest bucket footprint, zero duplicate files |
-| **`full`** (`--layout full`) | `.git/` + tracked working-tree files + manifests | Read directly from HTTP paths | Hosting raw files alongside Git history, or publishing uncommitted snapshots |
+| Mode                         | What is synced to S3                             | Working files in GitScope                                | Best for                                                                     |
+| :--------------------------- | :----------------------------------------------- | :------------------------------------------------------- | :--------------------------------------------------------------------------- |
+| **`git-only`** _(default)_   | `.git/` + manifests only                         | Derived directly from `HEAD^{tree}` via `isomorphic-git` | Fastest sync, smallest bucket footprint, zero duplicate files                |
+| **`full`** (`--layout full`) | `.git/` + tracked working-tree files + manifests | Read directly from HTTP paths                            | Hosting raw files alongside Git history, or publishing uncommitted snapshots |
 
 ### 3.2 Root Manifest (`.gitscope-manifest.json`)
 
@@ -94,9 +94,7 @@ Placed at `<repo-prefix>/.gitscope-manifest.json`. This is the single entrypoint
     "looseObjectCount": 0
   },
   "inlineDirs": {
-    ".": [
-      { "name": ".git", "type": "dir" }
-    ],
+    ".": [{ "name": ".git", "type": "dir" }],
     ".git": [
       { "name": "HEAD", "type": "file", "size": 23, "mtimeMs": 1765985400000 },
       { "name": "config", "type": "file", "size": 142, "mtimeMs": 1765985400000 },
@@ -104,9 +102,7 @@ Placed at `<repo-prefix>/.gitscope-manifest.json`. This is the single entrypoint
       { "name": "objects", "type": "dir" },
       { "name": "refs", "type": "dir" }
     ],
-    ".git/objects": [
-      { "name": "pack", "type": "dir" }
-    ],
+    ".git/objects": [{ "name": "pack", "type": "dir" }],
     ".git/objects/pack": [
       { "name": "pack-7a2b...c9.idx", "type": "file", "size": 148200, "mtimeMs": 1765985400000 },
       { "name": "pack-7a2b...c9.pack", "type": "file", "size": 4671200, "mtimeMs": 1765985400000 }
@@ -129,7 +125,7 @@ Placed at `<repo-prefix>/.gitscope-manifest.json`. This is the single entrypoint
 - `revision`: Opaque string updated on every publish; used by the client to detect updates on Refresh and bust stale mutable-file caches.
 - `layout`: `"git-only"` or `"full"`.
 - `indexFile`: Filename of per-directory listing files (default `".gitscope-index.json"`).
-- `inlineDirs` *(optional optimization)*: Pre-populated directory listings for `.git/` metadata directories (excluding large loose-object fanout buckets if any). When present, GitScope boots `snapshot()` without issuing separate directory-index HTTP requests for `.git`, `.git/refs/*`, or `.git/objects/pack`.
+- `inlineDirs` _(optional optimization)_: Pre-populated directory listings for `.git/` metadata directories (excluding large loose-object fanout buckets if any). When present, GitScope boots `snapshot()` without issuing separate directory-index HTTP requests for `.git`, `.git/refs/*`, or `.git/objects/pack`.
 
 ### 3.3 Per-Directory Listing File (`.gitscope-index.json`)
 
@@ -185,11 +181,11 @@ Extend `WorkspaceBackendKind` and `WorkspaceRecord`:
 
 ```ts
 // src/types.ts
-export type WorkspaceBackendKind = "idb" | "local-fs" | "http-fs" | "server";
+export type WorkspaceBackendKind = 'idb' | 'local-fs' | 'http-fs' | 'server';
 
 export type HttpMountInfo = {
-  url: string;                    // Normalized base URL (trailing slash stripped)
-  layout: "git-only" | "full";
+  url: string; // Normalized base URL (trailing slash stripped)
+  layout: 'git-only' | 'full';
   revision?: string;
 };
 ```
@@ -268,7 +264,7 @@ export interface HttpFsAdapter {
    - Display a `HTTP (read-only)` badge in the workspace header and sidebar list.
    - Expose the **Refresh** button (already enabled for `local-fs` and `server`) for `http-fs` so users can pull newly published commits.
    - Disable or hide write-only UI controls (working-file editing/saving, staging, committing, hook editing, submodule mutation) when `snapshot.backend === "http-fs"`.
-   - *(Optional follow-up)* Add a **"Copy to local browser workspace"** action that materializes the mounted HTTP repo into IndexedDB if the user wants to experiment locally.
+   - _(Optional follow-up)_ Add a **"Copy to local browser workspace"** action that materializes the mounted HTTP repo into IndexedDB if the user wants to experiment locally.
 
 ---
 
@@ -304,19 +300,19 @@ git scope publish s3://my-public-repos/git-untangle --dry-run
 
 #### Options & Git Config Defaults
 
-| Flag | Git Config Key | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `<TARGET>` | `gitscope.publishTarget` | *(required unless `--output-dir`)* | S3 destination URI (`s3://bucket/prefix`) |
-| `--output-dir <PATH>` | — | *(temp dir)* | Write staged repo + manifests to a local directory (skips S3 upload when `<TARGET>` is omitted) |
-| `--layout <MODE>` | `gitscope.publishLayout` | `git-only` | `git-only` (`.git/` only) or `full` (`.git/` + tracked working files) |
-| `--no-pack` | — | `false` | Sync existing `.git/objects/` as-is instead of packing into a consolidated `.pack`/`.idx` + `packed-refs` |
-| `--include-hooks` | — | `false` | Include `.git/hooks/` (excluded by default for safety) |
-| `--no-delete` | — | `false` | Do not delete stale remote files removed from the local mirror |
-| `--public-url <URL>` | `gitscope.publishPublicUrl` | *(derived if possible)* | Public HTTP(S) base URL corresponding to `<TARGET>`, used to print the shareable GitScope link |
-| `--gitscope-url <URL>` | `gitscope.url` | `https://gitscope.cognotik.com` | GitScope web app base URL for the printed link |
-| `--profile <NAME>` | `gitscope.awsProfile` | *(env default)* | AWS CLI profile passed to `aws s3 sync` |
-| `--endpoint-url <URL>` | `gitscope.s3EndpointUrl` | *(AWS default)* | Custom S3-compatible endpoint (R2, MinIO, DigitalOcean Spaces) |
-| `--dry-run` | — | `false` | Print manifest stats and exact sync operations without modifying S3 |
+| Flag                   | Git Config Key              | Default                            | Description                                                                                               |
+| :--------------------- | :-------------------------- | :--------------------------------- | :-------------------------------------------------------------------------------------------------------- |
+| `<TARGET>`             | `gitscope.publishTarget`    | _(required unless `--output-dir`)_ | S3 destination URI (`s3://bucket/prefix`)                                                                 |
+| `--output-dir <PATH>`  | —                           | _(temp dir)_                       | Write staged repo + manifests to a local directory (skips S3 upload when `<TARGET>` is omitted)           |
+| `--layout <MODE>`      | `gitscope.publishLayout`    | `git-only`                         | `git-only` (`.git/` only) or `full` (`.git/` + tracked working files)                                     |
+| `--no-pack`            | —                           | `false`                            | Sync existing `.git/objects/` as-is instead of packing into a consolidated `.pack`/`.idx` + `packed-refs` |
+| `--include-hooks`      | —                           | `false`                            | Include `.git/hooks/` (excluded by default for safety)                                                    |
+| `--no-delete`          | —                           | `false`                            | Do not delete stale remote files removed from the local mirror                                            |
+| `--public-url <URL>`   | `gitscope.publishPublicUrl` | _(derived if possible)_            | Public HTTP(S) base URL corresponding to `<TARGET>`, used to print the shareable GitScope link            |
+| `--gitscope-url <URL>` | `gitscope.url`              | `https://gitscope.cognotik.com`    | GitScope web app base URL for the printed link                                                            |
+| `--profile <NAME>`     | `gitscope.awsProfile`       | _(env default)_                    | AWS CLI profile passed to `aws s3 sync`                                                                   |
+| `--endpoint-url <URL>` | `gitscope.s3EndpointUrl`    | _(AWS default)_                    | Custom S3-compatible endpoint (R2, MinIO, DigitalOcean Spaces)                                            |
+| `--dry-run`            | —                           | `false`                            | Print manifest stats and exact sync operations without modifying S3                                       |
 
 ### 5.2 Staging, Packing & Sanitization Pipeline
 
@@ -364,7 +360,7 @@ aws s3 sync "<stage>/.git/objects" "s3://<bucket>/<prefix>/.git/objects" \
 ```
 
 > [!TIP]
-> Because `.git/objects/pack/pack-<hash>.pack` filenames are content-addressed, unchanged packfiles are skipped by `aws s3 sync` automatically. Running Phase C *after* Phase B ensures readers never hit a missing packfile during a repack.
+> Because `.git/objects/pack/pack-<hash>.pack` filenames are content-addressed, unchanged packfiles are skipped by `aws s3 sync` automatically. Running Phase C _after_ Phase B ensures readers never hit a missing packfile during a repack.
 
 ---
 
@@ -377,10 +373,7 @@ Because GitScope runs in the browser at `https://gitscope.cognotik.com` (or `htt
 ```json
 [
   {
-    "AllowedOrigins": [
-      "https://gitscope.cognotik.com",
-      "http://127.0.0.1:5175"
-    ],
+    "AllowedOrigins": ["https://gitscope.cognotik.com", "http://127.0.0.1:5175"],
     "AllowedMethods": ["GET", "HEAD"],
     "AllowedHeaders": ["*"],
     "ExposeHeaders": ["ETag", "Content-Length"],
@@ -389,7 +382,7 @@ Because GitScope runs in the browser at `https://gitscope.cognotik.com` (or `htt
 ]
 ```
 
-*(Use `"AllowedOrigins": ["*"]` if you want any self-hosted GitScope instance to mount the bucket.)*
+_(Use `"AllowedOrigins": ["*"]` if you want any self-hosted GitScope instance to mount the bucket.)_
 
 ### 6.2 Public S3 Static Website Bucket Policy
 
@@ -412,17 +405,18 @@ For a public S3 website bucket (note that S3 website endpoints are HTTP-only unl
 
 > [!IMPORTANT]
 > **HTTPS & Mixed Content:** When GitScope is served over `https://gitscope.cognotik.com`, browsers block `fetch()` to plain `http://` S3 website URLs (`http://<bucket>.s3-website-<region>.amazonaws.com/...`). Use either:
+>
 > - The bucket's HTTPS virtual-hosted REST URL (`https://<bucket>.s3.<region>.amazonaws.com/<prefix>`), which supports public `GetObject` + CORS over HTTPS with zero extra infrastructure, **or**
 > - A CloudFront distribution with OAC + a CORS Response Headers Policy (matching `gitscope/terraform/s3.tf` and `cloudfront.tf`), which also adds automatic Brotli/Gzip compression for JSON manifests and packfiles.
 
 ### 6.3 Cache-Control Summary
 
-| Path Pattern | `Cache-Control` | Rationale |
-| :--- | :--- | :--- |
-| `.git/objects/**` | `public, max-age=31536000, immutable` | Packfiles and loose objects are content-addressed and never mutated in place |
-| `.git/HEAD`, `.git/packed-refs`, `.git/refs/**` | `no-cache, must-revalidate` | Branches, tags, and notes move on every publish |
-| `.gitscope-manifest.json`, `**/.gitscope-index.json` | `no-cache, must-revalidate` | Must reflect newly added/removed files immediately on Refresh |
-| Working-tree files (`full` mode) | `public, max-age=300` (or `no-cache`) | Short cache or ETag revalidation |
+| Path Pattern                                         | `Cache-Control`                       | Rationale                                                                    |
+| :--------------------------------------------------- | :------------------------------------ | :--------------------------------------------------------------------------- |
+| `.git/objects/**`                                    | `public, max-age=31536000, immutable` | Packfiles and loose objects are content-addressed and never mutated in place |
+| `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`      | `no-cache, must-revalidate`           | Branches, tags, and notes move on every publish                              |
+| `.gitscope-manifest.json`, `**/.gitscope-index.json` | `no-cache, must-revalidate`           | Must reflect newly added/removed files immediately on Refresh                |
+| Working-tree files (`full` mode)                     | `public, max-age=300` (or `no-cache`) | Short cache or ETag revalidation                                             |
 
 ---
 
@@ -433,7 +427,7 @@ For a public S3 website bucket (note that S3 website endpoints are HTTP-only unl
 - **Submodules (`160000` gitlinks):** GitScope displays submodule entries from `.gitmodules` and tree gitlinks read-only. Browsing into a submodule requires that submodule to be separately mounted or published.
 - **Symlinks (`120000`):** Handled identically to `fsa-adapter.ts` (`readlink` throws `EINVAL`; GitScope tolerates symlinks in trees as non-editable entries).
 - **Special Characters in Filenames:** `HttpFsAdapter` encodes each path segment individually (`encodeURIComponent`) so files containing spaces, `#`, `%`, or `?` resolve cleanly against S3 keys.
-- **CORS & Auth Errors:** `HttpFsAdapter` distinguishes network/CORS failures (`TypeError: Failed to fetch`) from HTTP `403`/`404` and surfaces actionable diagnostics in GitScope (e.g., *"Failed to fetch `.gitscope-manifest.json` — verify HTTPS and S3 bucket CORS configuration"*).
+- **CORS & Auth Errors:** `HttpFsAdapter` distinguishes network/CORS failures (`TypeError: Failed to fetch`) from HTTP `403`/`404` and surfaces actionable diagnostics in GitScope (e.g., _"Failed to fetch `.gitscope-manifest.json` — verify HTTPS and S3 bucket CORS configuration"_).
 
 ---
 
@@ -458,9 +452,9 @@ For a public S3 website bucket (note that S3 website endpoints are HTTP-only unl
 
 ## 9. Implementation Roadmap
 
-| Phase | Scope | Key Deliverables |
-| :--- | :--- | :--- |
-| **Phase 1** | **Manifest Contract & `HttpFsAdapter`** | Define `HttpRepoManifest` / `HttpDirIndex` types; implement `gitscope/src/fs/http-adapter.ts` + unit tests; extend `WorkspaceBackendKind` and `WorkspaceRegistry`. |
-| **Phase 2** | **GitScope Engine, URL State & UI** | Add `openHttpRepo`, `snapshot()` `git-only` fast path, read-only guards, `?repo=` URL mounting, and "Mount HTTP / S3 URL" UI in `gitscope/src/main.tsx`. |
+| Phase       | Scope                                         | Key Deliverables                                                                                                                                                             |
+| :---------- | :-------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Phase 1** | **Manifest Contract & `HttpFsAdapter`**       | Define `HttpRepoManifest` / `HttpDirIndex` types; implement `gitscope/src/fs/http-adapter.ts` + unit tests; extend `WorkspaceBackendKind` and `WorkspaceRegistry`.           |
+| **Phase 2** | **GitScope Engine, URL State & UI**           | Add `openHttpRepo`, `snapshot()` `git-only` fast path, read-only guards, `?repo=` URL mounting, and "Mount HTTP / S3 URL" UI in `gitscope/src/main.tsx`.                     |
 | **Phase 3** | **Local CLI Publisher (`git scope publish`)** | Implement `crates/commit-untangle-cli/src/scope_publish.rs` (staging/packing, `.git/config` sanitization, manifest generation, `--output-dir`, and two-phase `aws s3 sync`). |
-| **Phase 4** | **E2E Verification & Hosting Docs** | Add Playwright static-HTTP E2E test, optional `.gitscope-catalog.json` browser support, and Terraform/AWS S3 CORS example snippets. |
+| **Phase 4** | **E2E Verification & Hosting Docs**           | Add Playwright static-HTTP E2E test, optional `.gitscope-catalog.json` browser support, and Terraform/AWS S3 CORS example snippets.                                          |

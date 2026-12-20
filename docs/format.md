@@ -6,15 +6,15 @@ This document specifies all persistent data formats, JSON schemas, Git notes for
 
 ## 1. Format Inventory
 
-| Format | Location / Transport | Encoding / MIME | Schema Version |
-| :--- | :--- | :--- | :--- |
-| **Untangle Analysis Artifact** | `<output-dir>/<short-id>_graph.json` | UTF-8 JSON (`application/json`) | Unversioned v1 object |
-| **Untangle Patch Series** | `<output-dir>/patches/*.patch` | Raw bytes / Unified diff (`text/x-patch`) | Standard Git unified diff |
-| **Minimum Change Script Note** | Git notes `refs/notes/mcs` | UTF-8 POSIX shell script (`text/x-shellscript`) | `mcs-format: 1` |
-| **Code Review Session Note** | Git notes `refs/notes/review/<name>.json` | UTF-8 JSON (`application/json`) | `"version": 1` |
-| **MCP Wire & Client Config** | stdio JSON-RPC 2.0 / `mcpServers` JSON | UTF-8 JSON (`application/json`) | MCP 2024-11-05 / JSON-RPC 2.0 |
-| **LLM Cassette** | `--record-llm` / `--replay-llm` `*.jsonl` | UTF-8 JSON Lines (`application/x-ndjson`) | Line-delimited JSON |
-| **Configuration** | `.git/config`, `~/.gitconfig`, `$XDG_CONFIG_HOME/git-untangle/config.toml` | Git config / TOML (`application/toml`) | v1 |
+| Format                         | Location / Transport                                                       | Encoding / MIME                                 | Schema Version                |
+| :----------------------------- | :------------------------------------------------------------------------- | :---------------------------------------------- | :---------------------------- |
+| **Untangle Analysis Artifact** | `<output-dir>/<short-id>_graph.json`                                       | UTF-8 JSON (`application/json`)                 | Unversioned v1 object         |
+| **Untangle Patch Series**      | `<output-dir>/patches/*.patch`                                             | Raw bytes / Unified diff (`text/x-patch`)       | Standard Git unified diff     |
+| **Minimum Change Script Note** | Git notes `refs/notes/mcs`                                                 | UTF-8 POSIX shell script (`text/x-shellscript`) | `mcs-format: 1`               |
+| **Code Review Session Note**   | Git notes `refs/notes/review/<name>.json`                                  | UTF-8 JSON (`application/json`)                 | `"version": 1`                |
+| **MCP Wire & Client Config**   | stdio JSON-RPC 2.0 / `mcpServers` JSON                                     | UTF-8 JSON (`application/json`)                 | MCP 2024-11-05 / JSON-RPC 2.0 |
+| **LLM Cassette**               | `--record-llm` / `--replay-llm` `*.jsonl`                                  | UTF-8 JSON Lines (`application/x-ndjson`)       | Line-delimited JSON           |
+| **Configuration**              | `.git/config`, `~/.gitconfig`, `$XDG_CONFIG_HOME/git-untangle/config.toml` | Git config / TOML (`application/toml`)          | v1                            |
 
 ---
 
@@ -26,14 +26,14 @@ Emitted when `--emit json` is active (enabled by default alongside `branch`, `re
 
 ```ts
 interface AnalysisArtifact {
-  commit: string;               // Full 40-char tip commit OID
-  parent: string;               // Full 40-char base commit OID
-  subject: string;              // Commit subject (or range summary)
-  range: RangeArtifact | null;  // Populated for multi-commit ranges (A..B, A...B)
-  exact_reconstruction: boolean;// True iff all items round-trip byte-for-byte to tip
+  commit: string; // Full 40-char tip commit OID
+  parent: string; // Full 40-char base commit OID
+  subject: string; // Commit subject (or range summary)
+  range: RangeArtifact | null; // Populated for multi-commit ranges (A..B, A...B)
+  exact_reconstruction: boolean; // True iff all items round-trip byte-for-byte to tip
   operations: OperationArtifact[];
   edges: EdgeArtifact[];
-  order: string[];              // Topologically sorted operation IDs (e.g. ["op1", "op2"])
+  order: string[]; // Topologically sorted operation IDs (e.g. ["op1", "op2"])
   verification: VerificationReport;
   series: SeriesArtifact;
 }
@@ -41,63 +41,69 @@ interface AnalysisArtifact {
 interface RangeArtifact {
   base: string;
   tip: string;
-  symmetric: boolean;           // True for A...B merge-base ranges
+  symmetric: boolean; // True for A...B merge-base ranges
   base_is_ancestor: boolean;
   commits: { sha: string; subject: string }[];
 }
 
 interface OperationArtifact {
-  id: string;                   // Stable ID ("op1", "op2", ...)
+  id: string; // Stable ID ("op1", "op2", ...)
   name: string;
   description: string;
-  category: string;             // e.g. "mechanical", "generated", "feature", "refactor"
-  commit: string | null;        // Emitted Git commit OID (null in --dry-run)
-  base_commit: string | null;   // Base commit OID for this operation
-  merge_parents: string[];      // Prerequisite commit OIDs merged before this op
+  category: string; // e.g. "mechanical", "generated", "feature", "refactor"
+  commit: string | null; // Emitted Git commit OID (null in --dry-run)
+  base_commit: string | null; // Base commit OID for this operation
+  merge_parents: string[]; // Prerequisite commit OIDs merged before this op
   mechanical: boolean;
-  rule: string | null;          // Detector rule (e.g. "bulk_replace:Old->New")
-  confidence: number;           // [0.0, 1.0]
-  verified: boolean | null;     // null if --verify not used
+  rule: string | null; // Detector rule (e.g. "bulk_replace:Old->New")
+  confidence: number; // [0.0, 1.0]
+  verified: boolean | null; // null if --verify not used
   suspicious: boolean;
   suspicion_reason: string | null;
-  files: string[];              // Distinct repository-relative POSIX paths
+  files: string[]; // Distinct repository-relative POSIX paths
   items: ItemArtifact[];
 }
 
 interface ItemArtifact {
-  id: string;                   // Stable ID ("i1", "i2", ...)
+  id: string; // Stable ID ("i1", "i2", ...)
   kind:
-    | "EDIT" | "WHITESPACE" | "REORDER" | "BULK_REPLACE"
-    | "MOVE" | "ADD_FILE" | "DELETE_FILE" | "REPLACE_FILE";
-  file: string;                 // Display path (new_path ?? old_path)
+    | 'EDIT'
+    | 'WHITESPACE'
+    | 'REORDER'
+    | 'BULK_REPLACE'
+    | 'MOVE'
+    | 'ADD_FILE'
+    | 'DELETE_FILE'
+    | 'REPLACE_FILE';
+  file: string; // Display path (new_path ?? old_path)
   old_path: string | null;
-  line_start: number | null;    // 1-based line number in base file
+  line_start: number | null; // 1-based line number in base file
   old_line_count: number | null;
   new_line_count: number | null;
-  fingerprint: string;          // SHA-1 hex of path + NUL + removed + NUL + added
+  fingerprint: string; // SHA-1 hex of path + NUL + removed + NUL + added
   commit: string | null;
   commit_subject?: string;
   commit_body?: string;
-  diff: string | null;          // Relative path to .patch file when emitted
-  diff_preview?: string;        // Optional inline UTF-8 lossy diff preview
-  defines: string[];            // Symbols defined/removed by this item
+  diff: string | null; // Relative path to .patch file when emitted
+  diff_preview?: string; // Optional inline UTF-8 lossy diff preview
+  defines: string[]; // Symbols defined/removed by this item
   substitution: [string, string] | null; // [from, to] for BULK_REPLACE
 }
 
 interface EdgeArtifact {
-  before: string;               // Source operation ID
-  after: string;                // Dependent operation ID
-  kind: "syntactic" | "structural" | "semantic" | "verification";
+  before: string; // Source operation ID
+  after: string; // Dependent operation ID
+  kind: 'syntactic' | 'structural' | 'semantic' | 'verification';
   reason: string;
 }
 
 interface SeriesArtifact {
-  layout: "dag";
-  head: string | null;          // Sink commit OID
+  layout: 'dag';
+  head: string | null; // Sink commit OID
   tree_matches: boolean | null; // Byte-for-byte tree equivalence assertion
-  branch: string | null;        // Created branch name (e.g. "untangle/a1b2c3d")
+  branch: string | null; // Created branch name (e.g. "untangle/a1b2c3d")
   branch_error: string | null;
-  replace_ref?: string;         // Installed refs/replace/<oid> when --replace is set
+  replace_ref?: string; // Installed refs/replace/<oid> when --replace is set
   replace_error?: string;
   item_commits: number;
   merge_commits: string[];
@@ -235,27 +241,27 @@ Stored as a Git note attached to each reviewed commit OID under `refs/notes/revi
 
 ```ts
 interface ReviewSessionNotePayload {
-  version: 1;                   // Schema version (currently 1)
-  session: string;              // Normalized session slug matching <name>
-  commitOid: string;            // Full 40-char commit OID
+  version: 1; // Schema version (currently 1)
+  session: string; // Normalized session slug matching <name>
+  commitOid: string; // Full 40-char commit OID
   comments: ReviewComment[];
 }
 
 interface ReviewComment {
-  id: string;                   // UUID v4
-  session: string;              // Normalized session slug
-  commitOid: string;            // Full 40-char commit OID
-  path: string;                 // Repository-relative POSIX path
-  startLine: number;            // 1-based inclusive
-  startColumn: number;          // 1-based inclusive
-  endLine: number;              // 1-based inclusive (>= startLine)
-  endColumn: number;            // 1-based inclusive
-  side: "original" | "modified";// Diff pane side ("original" = before, "modified" = after/source)
-  selectedText?: string;        // Optional code excerpt (truncated to 400 chars on write)
-  body: string;                 // Non-empty reviewer comment
-  author: string;               // Reviewer display name (default: git user.name or "GitScope User")
-  createdAt: number;            // Unix epoch milliseconds
-  updatedAt?: number;           // Optional last-edit Unix epoch milliseconds
+  id: string; // UUID v4
+  session: string; // Normalized session slug
+  commitOid: string; // Full 40-char commit OID
+  path: string; // Repository-relative POSIX path
+  startLine: number; // 1-based inclusive
+  startColumn: number; // 1-based inclusive
+  endLine: number; // 1-based inclusive (>= startLine)
+  endColumn: number; // 1-based inclusive
+  side: 'original' | 'modified'; // Diff pane side ("original" = before, "modified" = after/source)
+  selectedText?: string; // Optional code excerpt (truncated to 400 chars on write)
+  body: string; // Non-empty reviewer comment
+  author: string; // Reviewer display name (default: git user.name or "GitScope User")
+  createdAt: number; // Unix epoch milliseconds
+  updatedAt?: number; // Optional last-edit Unix epoch milliseconds
 }
 ```
 
@@ -294,15 +300,15 @@ interface ReviewComment {
 
 ### 5.1 Toolsets & Capability Boundaries
 
-| Toolset (`--toolset`) | Scope | Read-Only Safe? |
-| :--- | :--- | :--- |
-| `log` | Revision history, search, blame, refs, notes | Yes |
-| `diff` | Scoped diff stats, patches, pickaxe search, before/after blobs | Yes |
-| `review` | Review session listing, code-quoted comments, rubric, comment CRUD | Filtered when `--read-only` |
-| `commit` | Staged diff inspection, commit prompt, and `commit` execution | Filtered when `--read-only` |
-| `mergetool` | 3-way conflict inspection and resolution | Filtered when `--read-only` |
-| `git` | General `git_run` command dispatch | Disabled when `--read-only` |
-| `all` | Union of all toolsets above (default) | Filtered when `--read-only` |
+| Toolset (`--toolset`) | Scope                                                              | Read-Only Safe?             |
+| :-------------------- | :----------------------------------------------------------------- | :-------------------------- |
+| `log`                 | Revision history, search, blame, refs, notes                       | Yes                         |
+| `diff`                | Scoped diff stats, patches, pickaxe search, before/after blobs     | Yes                         |
+| `review`              | Review session listing, code-quoted comments, rubric, comment CRUD | Filtered when `--read-only` |
+| `commit`              | Staged diff inspection, commit prompt, and `commit` execution      | Filtered when `--read-only` |
+| `mergetool`           | 3-way conflict inspection and resolution                           | Filtered when `--read-only` |
+| `git`                 | General `git_run` command dispatch                                 | Disabled when `--read-only` |
+| `all`                 | Union of all toolsets above (default)                              | Filtered when `--read-only` |
 
 Use `git mcp tools --json` to dump the exact machine-readable JSON Schema (`inputSchema`) of every tool in the selected toolset.
 
