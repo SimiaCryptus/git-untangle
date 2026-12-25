@@ -1,18 +1,18 @@
 WEBVTT
 
 1
-00:00:03.117 --> 00:00:12.637
+00:00:03.172 --> 00:00:12.692
 git-untangle ships a suite of native Git subcommands: git untangle, git review, git mcs, git chat, and git mcp.
 
 2
-00:00:13.091 --> 00:00:21.651
+00:00:13.146 --> 00:00:21.706
 Once installed onto your PATH, Git discovers every git-* binary automatically so you can invoke them as first-class Git subcommands.
 
 3
-00:00:22.532 --> 00:00:30.052
+00:00:22.609 --> 00:00:30.129
 Run git untangle --help to inspect deterministic decomposition, verification, and emit options.
 
 4
-00:00:30.979 --> 00:00:37.459
+00:00:31.059 --> 00:00:37.539
 Inspect git review and git mcs to see Git-notes-backed code reviews and Minimum Change Scripts.
 

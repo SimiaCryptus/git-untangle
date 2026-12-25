@@ -3,8 +3,8 @@
   "slug": "02-deterministic-untangle",
   "title": "Episode 2 — Deterministic Commit Decomposition",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-19T19:25:04.910Z",
-  "clockOriginEpochMs": 1797708263807,
+  "generatedAt": "2026-12-25T05:01:02.877Z",
+  "clockOriginEpochMs": 1798174821842,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 37440,
-    "rawVideoDurationMs": 36920
+    "durationMs": 37520,
+    "rawVideoDurationMs": 37000
   },
   "segments": {
     "introSplash": {
-      "startMs": 161,
-      "endMs": 2630,
-      "durationMs": 2469,
+      "startMs": 154,
+      "endMs": 2619,
+      "durationMs": 2465,
       "label": "Deterministic Commit Untangling"
     },
     "gameplay": {
-      "startMs": 2630,
-      "endMs": 33026,
-      "durationMs": 30396,
+      "startMs": 2619,
+      "endMs": 32953,
+      "durationMs": 30334,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 33026,
-      "endMs": 36904,
-      "durationMs": 3878,
+      "startMs": 32953,
+      "endMs": 36827,
+      "durationMs": 3874,
       "label": "Explore git-untangle · Atomic Commit DAGs"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 2: Decompose a tangled commit with git untangle --no-llm",
         "status": "passed",
         "startMs": 0,
-        "endMs": 37162,
-        "durationMs": 37221
+        "endMs": 37087,
+        "durationMs": 37150
       }
     ]
   },
@@ -49,8 +49,8 @@
     {
       "kind": "splash_intro",
       "label": "Deterministic Commit Untangling",
-      "startMs": 161,
-      "endMs": 2630,
+      "startMs": 154,
+      "endMs": 2619,
       "box": {
         "x": 168.4,
         "y": 313.7,
@@ -65,17 +65,21 @@
         "badge": "Episode 2",
         "title": "Deterministic Commit Untangling",
         "subtitle": "Split a multi-concern commit into atomic commits while proving byte-for-byte tree equivalence.",
-        "commands": ["git show --stat HEAD", "git untangle HEAD --no-llm", "git log --graph"],
+        "commands": [
+          "git show --stat HEAD",
+          "git untangle HEAD --no-llm",
+          "git log --graph"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2469
+      "durationMs": 2465
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3243,
-      "endMs": 10523,
+      "startMs": 3138,
+      "endMs": 10418,
       "durationMs": 7280,
       "data": {
         "cueIndex": 1,
@@ -88,8 +92,8 @@
     {
       "kind": "screenshot",
       "label": "tangled-commit",
-      "startMs": 10983,
-      "endMs": 11397,
+      "startMs": 10876,
+      "endMs": 11304,
       "data": {
         "slug": "tangled-commit",
         "narrative": "Single tangled commit touching auth, metrics, and docs.",
@@ -97,13 +101,13 @@
         "index": 1
       },
       "id": 3,
-      "durationMs": 414
+      "durationMs": 428
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 11397,
-      "endMs": 23557,
+      "startMs": 11304,
+      "endMs": 23464,
       "durationMs": 12160,
       "data": {
         "cueIndex": 2,
@@ -116,16 +120,16 @@
     {
       "kind": "marker",
       "label": "untangled",
-      "startMs": 24013,
-      "endMs": 24013,
+      "startMs": 23917,
+      "endMs": 23917,
       "id": 5,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "untangle-output",
-      "startMs": 24016,
-      "endMs": 24433,
+      "startMs": 23921,
+      "endMs": 24364,
       "data": {
         "slug": "untangle-output",
         "narrative": "Deterministic decomposition into atomic commits on untangle/demo.",
@@ -133,13 +137,13 @@
         "index": 2
       },
       "id": 6,
-      "durationMs": 417
+      "durationMs": 443
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 24433,
-      "endMs": 32113,
+      "startMs": 24364,
+      "endMs": 32044,
       "durationMs": 7680,
       "data": {
         "cueIndex": 3,
@@ -152,8 +156,8 @@
     {
       "kind": "screenshot",
       "label": "tree-equivalence",
-      "startMs": 32570,
-      "endMs": 33023,
+      "startMs": 32504,
+      "endMs": 32950,
       "data": {
         "slug": "tree-equivalence",
         "narrative": "Atomic commit graph and verified byte-for-byte tree equivalence.",
@@ -161,13 +165,13 @@
         "index": 3
       },
       "id": 8,
-      "durationMs": 453
+      "durationMs": 446
     },
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · Atomic Commit DAGs",
-      "startMs": 33026,
-      "endMs": 36904,
+      "startMs": 32953,
+      "endMs": 36827,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -195,7 +199,7 @@
         }
       },
       "id": 9,
-      "durationMs": 3878
+      "durationMs": 3874
     }
   ]
 }

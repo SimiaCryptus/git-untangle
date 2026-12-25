@@ -1,14 +1,14 @@
 WEBVTT
 
 1
-00:00:03.226 --> 00:00:13.706
+00:00:03.215 --> 00:00:13.695
 git review stores structured code review sessions directly in Git notes under refs/notes/review, keeping reviews versioned and portable with the repository.
 
 2
-00:00:14.590 --> 00:00:20.030
+00:00:14.582 --> 00:00:20.022
 Attach inline review comments anchored to specific file paths and line spans on HEAD.
 
 3
-00:00:20.938 --> 00:00:28.218
+00:00:20.937 --> 00:00:28.217
 Display all comments attached to the commit, validate the review notes against the schema, and close the active session cleanly.
 

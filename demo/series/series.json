@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-19T19:25:48.899Z",
+  "generatedAt": "2026-12-25T05:01:39.961Z",
   "episodes": [
     {
       "slug": "01-install-and-cli-suite",
       "title": "Episode 1 — Install & CLI Suite Overview",
       "duration": "42.9s",
-      "durationSec": 42.88,
+      "durationSec": 42.92,
       "provider": "elevenlabs",
       "cueCount": 4,
       "hasVideo": true,
@@ -20,8 +20,8 @@
     {
       "slug": "02-deterministic-untangle",
       "title": "Episode 2 — Deterministic Commit Decomposition",
-      "duration": "37.4s",
-      "durationSec": 37.44,
+      "duration": "37.5s",
+      "durationSec": 37.52,
       "provider": "elevenlabs",
       "cueCount": 3,
       "hasVideo": true,
@@ -34,8 +34,8 @@
     {
       "slug": "03-git-review-notes",
       "title": "Episode 3 — Git-Native Code Reviews (git review)",
-      "duration": "33.8s",
-      "durationSec": 33.76,
+      "duration": "33.6s",
+      "durationSec": 33.56,
       "provider": "elevenlabs",
       "cueCount": 3,
       "hasVideo": true,

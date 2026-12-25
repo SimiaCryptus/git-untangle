@@ -3,8 +3,8 @@
   "slug": "01-install-and-cli-suite",
   "title": "Episode 1 — Install & CLI Suite Overview",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-19T19:24:16.611Z",
-  "clockOriginEpochMs": 1797708209660,
+  "generatedAt": "2026-12-25T05:00:21.735Z",
+  "clockOriginEpochMs": 1798174774725,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 42880,
-    "rawVideoDurationMs": 42360
+    "durationMs": 42920,
+    "rawVideoDurationMs": 42400
   },
   "segments": {
     "introSplash": {
-      "startMs": 116,
-      "endMs": 2637,
-      "durationMs": 2521,
+      "startMs": 130,
+      "endMs": 2664,
+      "durationMs": 2534,
       "label": "Install & CLI Suite Overview"
     },
     "gameplay": {
-      "startMs": 2637,
-      "endMs": 38452,
-      "durationMs": 35815,
+      "startMs": 2664,
+      "endMs": 38534,
+      "durationMs": 35870,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 38452,
-      "endMs": 42346,
-      "durationMs": 3894,
+      "startMs": 38534,
+      "endMs": 42425,
+      "durationMs": 3891,
       "label": "Explore git-untangle · Atomic Commit DAGs"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 1: Verify git-untangle binaries and Git subcommand discovery",
         "status": "passed",
         "startMs": 0,
-        "endMs": 42600,
-        "durationMs": 42692
+        "endMs": 42682,
+        "durationMs": 42772
       }
     ]
   },
@@ -49,33 +49,37 @@
     {
       "kind": "splash_intro",
       "label": "Install & CLI Suite Overview",
-      "startMs": 116,
-      "endMs": 2637,
+      "startMs": 130,
+      "endMs": 2664,
       "box": {
-        "x": 166.1,
-        "y": 308,
-        "width": 1107.7,
-        "height": 410.2,
-        "normX": 0.1154,
-        "normY": 0.308,
-        "normWidth": 0.7693,
-        "normHeight": 0.4102
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
       },
       "data": {
         "badge": "Episode 1",
         "title": "Install & CLI Suite Overview",
         "subtitle": "Verify git-untangle, git-review, git-mcs, git-chat, and git-mcp as native Git subcommands.",
-        "commands": ["git untangle --version", "git untangle --help", "git review --help"],
+        "commands": [
+          "git untangle --version",
+          "git untangle --help",
+          "git review --help"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2521
+      "durationMs": 2534
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3117,
-      "endMs": 12637,
+      "startMs": 3172,
+      "endMs": 12692,
       "durationMs": 9520,
       "data": {
         "cueIndex": 1,
@@ -88,8 +92,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 13091,
-      "endMs": 21651,
+      "startMs": 13146,
+      "endMs": 21706,
       "durationMs": 8560,
       "data": {
         "cueIndex": 2,
@@ -102,8 +106,8 @@
     {
       "kind": "screenshot",
       "label": "cli-versions",
-      "startMs": 22113,
-      "endMs": 22532,
+      "startMs": 22174,
+      "endMs": 22609,
       "data": {
         "slug": "cli-versions",
         "narrative": "Native Git subcommand discovery for git-untangle tools.",
@@ -111,13 +115,13 @@
         "index": 1
       },
       "id": 4,
-      "durationMs": 419
+      "durationMs": 435
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 22532,
-      "endMs": 30052,
+      "startMs": 22609,
+      "endMs": 30129,
       "durationMs": 7520,
       "data": {
         "cueIndex": 3,
@@ -130,16 +134,16 @@
     {
       "kind": "marker",
       "label": "untangle-help",
-      "startMs": 30505,
-      "endMs": 30505,
+      "startMs": 30583,
+      "endMs": 30583,
       "id": 6,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "untangle-help",
-      "startMs": 30509,
-      "endMs": 30979,
+      "startMs": 30588,
+      "endMs": 31059,
       "data": {
         "slug": "untangle-help",
         "narrative": "git-untangle usage and key options.",
@@ -147,13 +151,13 @@
         "index": 2
       },
       "id": 7,
-      "durationMs": 470
+      "durationMs": 471
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 30979,
-      "endMs": 37459,
+      "startMs": 31059,
+      "endMs": 37539,
       "durationMs": 6480,
       "data": {
         "cueIndex": 4,
@@ -166,8 +170,8 @@
     {
       "kind": "screenshot",
       "label": "review-help",
-      "startMs": 37915,
-      "endMs": 38444,
+      "startMs": 37998,
+      "endMs": 38526,
       "data": {
         "slug": "review-help",
         "narrative": "git review subcommands backed by Git notes.",
@@ -175,13 +179,13 @@
         "index": 3
       },
       "id": 9,
-      "durationMs": 529
+      "durationMs": 528
     },
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · Atomic Commit DAGs",
-      "startMs": 38452,
-      "endMs": 42346,
+      "startMs": 38534,
+      "endMs": 42425,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -198,18 +202,18 @@
         "installCmd": "curl -fsSL https://raw.githubusercontent.com/SimiaCryptus/git-untangle/main/install.sh | sh",
         "theme": "system",
         "qrBox": {
-          "x": 946.1,
-          "y": 374.8,
-          "width": 254.7,
-          "height": 281.3,
-          "normX": 0.657,
-          "normY": 0.3748,
-          "normWidth": 0.1769,
-          "normHeight": 0.2813
+          "x": 946.5,
+          "y": 372.2,
+          "width": 255.2,
+          "height": 281.9,
+          "normX": 0.6573,
+          "normY": 0.3722,
+          "normWidth": 0.1772,
+          "normHeight": 0.2819
         }
       },
       "id": 10,
-      "durationMs": 3894
+      "durationMs": 3891
     }
   ]
 }

@@ -3,8 +3,8 @@
   "slug": "03-git-review-notes",
   "title": "Episode 3 — Git-Native Code Reviews (git review)",
   "projectName": "git-untangle",
-  "generatedAt": "2026-12-19T19:25:48.705Z",
-  "clockOriginEpochMs": 1797708311833,
+  "generatedAt": "2026-12-25T05:01:39.774Z",
+  "clockOriginEpochMs": 1798174862977,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 33760,
-    "rawVideoDurationMs": 33240
+    "durationMs": 33560,
+    "rawVideoDurationMs": 33040
   },
   "segments": {
     "introSplash": {
       "startMs": 151,
-      "endMs": 2619,
-      "durationMs": 2468,
+      "endMs": 2615,
+      "durationMs": 2464,
       "label": "Git-Native Code Reviews"
     },
     "gameplay": {
-      "startMs": 2619,
-      "endMs": 29156,
-      "durationMs": 26537,
+      "startMs": 2615,
+      "endMs": 29120,
+      "durationMs": 26505,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 29156,
-      "endMs": 33035,
-      "durationMs": 3879,
+      "startMs": 29120,
+      "endMs": 33001,
+      "durationMs": 3881,
       "label": "Explore git-untangle · Atomic Commit DAGs"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 3: Create, annotate, inspect, and verify a git review session",
         "status": "passed",
         "startMs": 0,
-        "endMs": 33294,
-        "durationMs": 33346
+        "endMs": 33259,
+        "durationMs": 33321
       }
     ]
   },
@@ -50,7 +50,7 @@
       "kind": "splash_intro",
       "label": "Git-Native Code Reviews",
       "startMs": 151,
-      "endMs": 2619,
+      "endMs": 2615,
       "box": {
         "x": 168.4,
         "y": 313.7,
@@ -65,17 +65,22 @@
         "badge": "Episode 3",
         "title": "Git-Native Code Reviews",
         "subtitle": "Attach line-anchored review comments in refs/notes/review and validate them with git review.",
-        "commands": ["git review start", "git review add", "git review show", "git review verify"],
+        "commands": [
+          "git review start",
+          "git review add",
+          "git review show",
+          "git review verify"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2468
+      "durationMs": 2464
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3226,
-      "endMs": 13706,
+      "startMs": 3215,
+      "endMs": 13695,
       "durationMs": 10480,
       "data": {
         "cueIndex": 1,
@@ -88,8 +93,8 @@
     {
       "kind": "screenshot",
       "label": "review-start",
-      "startMs": 14163,
-      "endMs": 14590,
+      "startMs": 14152,
+      "endMs": 14582,
       "data": {
         "slug": "review-start",
         "narrative": "Starting a named review session in Git notes.",
@@ -97,13 +102,13 @@
         "index": 1
       },
       "id": 3,
-      "durationMs": 427
+      "durationMs": 430
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 14590,
-      "endMs": 20030,
+      "startMs": 14582,
+      "endMs": 20022,
       "durationMs": 5440,
       "data": {
         "cueIndex": 2,
@@ -116,16 +121,16 @@
     {
       "kind": "marker",
       "label": "review-comment-added",
-      "startMs": 20484,
-      "endMs": 20484,
+      "startMs": 20499,
+      "endMs": 20499,
       "id": 5,
       "durationMs": 0
     },
     {
       "kind": "screenshot",
       "label": "review-add",
-      "startMs": 20489,
-      "endMs": 20938,
+      "startMs": 20501,
+      "endMs": 20937,
       "data": {
         "slug": "review-add",
         "narrative": "Adding a line-anchored review comment.",
@@ -133,13 +138,13 @@
         "index": 2
       },
       "id": 6,
-      "durationMs": 449
+      "durationMs": 436
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 20938,
-      "endMs": 28218,
+      "startMs": 20937,
+      "endMs": 28217,
       "durationMs": 7280,
       "data": {
         "cueIndex": 3,
@@ -152,8 +157,8 @@
     {
       "kind": "screenshot",
       "label": "review-show-verify",
-      "startMs": 28707,
-      "endMs": 29153,
+      "startMs": 28678,
+      "endMs": 29115,
       "data": {
         "slug": "review-show-verify",
         "narrative": "Displaying attached review notes, validating schema, and ending the session.",
@@ -161,13 +166,13 @@
         "index": 3
       },
       "id": 8,
-      "durationMs": 446
+      "durationMs": 437
     },
     {
       "kind": "splash_outro",
       "label": "Explore git-untangle · Atomic Commit DAGs",
-      "startMs": 29156,
-      "endMs": 33035,
+      "startMs": 29120,
+      "endMs": 33001,
       "box": {
         "x": 168.4,
         "y": 234.1,
@@ -195,7 +200,7 @@
         }
       },
       "id": 9,
-      "durationMs": 3879
+      "durationMs": 3881
     }
   ]
 }
